@@ -372,7 +372,7 @@ fn settings_is_a_page_not_a_modal() {
     assert!(
         rig.h
             .ctx
-            .memory(|m| m.area_rect(egui::Id::new("settings")))
+            .memory(|m| m.area_rect(egui::Id::unique("settings")))
             .is_none()
     );
     assert!(rig.h.query_by_label("close").is_some());

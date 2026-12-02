@@ -52,7 +52,7 @@ jobs:
         with:
           key: ci-linux
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings -A deprecated
+      - run: cargo clippy --all-targets --locked -- -D warnings
       - run: xvfb-run -a cargo test --locked
 
   android:

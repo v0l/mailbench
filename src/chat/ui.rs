@@ -109,7 +109,7 @@ fn reaction_chip(ui: &mut Ui, text: &str, mine: bool) -> egui::Response {
     );
     let label = format!("reaction {text}");
     resp.widget_info(move || {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone())
+        egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone())
     });
     resp
 }
@@ -541,7 +541,7 @@ impl ChatView {
                             LEGEND,
                         );
                         resp.widget_info(move || {
-                            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone())
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone())
                         });
                         if resp.clicked() {
                             open = Some((m.room.clone(), Some(m.id.clone())));
@@ -642,7 +642,7 @@ impl ChatView {
                         snippet.map(|s| format!(", {s}")).unwrap_or_default()
                     );
                     resp.widget_info(move || {
-                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone())
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone())
                     });
                     if resp.clicked() {
                         open = Some((room.id.clone(), None));
@@ -777,7 +777,7 @@ impl ChatView {
                 top: 6,
                 bottom: 4,
             }))
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 self.composer(ui, &room);
             });
         self.messages(ui, &room);
@@ -883,9 +883,9 @@ impl ChatView {
         }
         let viewport_h = out.inner_rect.height();
         let max_off = (out.content_size.y - viewport_h).max(0.0);
-        self.offset = out.state.offset().y;
+        self.offset = out.state.clamped_offset().y;
         self.content_h = out.content_size.y;
-        let at_bottom = max_off - out.state.offset().y < 6.0;
+        let at_bottom = max_off - out.state.clamped_offset().y < 6.0;
         if self.to_bottom && at_bottom {
             self.to_bottom = false;
         }
@@ -908,13 +908,13 @@ impl ChatView {
             self.offset = target;
             ctx.request_repaint();
         } else if !self.ctrl.loading.get(&room.id).copied().unwrap_or(false)
-            && out.state.offset().y < 4.0
+            && out.state.clamped_offset().y < 4.0
             && !self.at_bottom_only(&out)
         {
             older = true;
         }
         if older && self.requested.is_none() {
-            self.requested = Some((room.id.clone(), out.state.offset().y, out.content_size.y));
+            self.requested = Some((room.id.clone(), out.state.clamped_offset().y, out.content_size.y));
             self.ctrl.load_history(&room.id);
         }
         if !self.at_bottom {
@@ -1096,7 +1096,7 @@ impl ChatView {
                 if !m.deleted && !m.is_local() && !failed {
                     let more = ui.interact(
                         bubble.response.rect,
-                        ui.id().with(("bubble", m.id.as_str())),
+                        ui.scope_id().with(("bubble", m.id.as_str())),
                         Sense::click(),
                     );
                     if more.hovered() {
@@ -1109,7 +1109,7 @@ impl ChatView {
                     }
                     more.widget_info({
                         let l = format!("actions for message from {name}");
-                        move || egui::WidgetInfo::labeled(egui::WidgetType::Button, true, l.clone())
+                        move || egui::WidgetInfo::labeled(egui::Role::Button, true, l.clone())
                     });
                     egui::Popup::menu(&more).show(|ui| {
                         let mut labels = vec!["reply"];
@@ -1201,7 +1201,7 @@ impl ChatView {
                 }
             });
         }
-        let id = egui::Id::new("chat-composer-text");
+        let id = egui::Id::unique("chat-composer-text");
         let focused = ui.ctx().memory(|m| m.has_focus(id));
         let enter = focused && Self::take_enter(ui.ctx());
         let over = caps

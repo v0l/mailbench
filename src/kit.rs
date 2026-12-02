@@ -584,7 +584,7 @@ fn paint_tiles(
     ratio: f32,
 ) {
     let source = std::sync::Arc::as_ptr(page) as usize;
-    let cache_id = egui::Id::new(("html-textures", page.key.id));
+    let cache_id = egui::Id::unique(("html-textures", page.key.id));
     let mut cache = ui
         .ctx()
         .data(|d| d.get_temp::<HtmlTextures>(cache_id))
@@ -823,11 +823,11 @@ pub fn message_card_head(ui: &mut Ui, h: &CardHead, narrow: bool) -> CardResp {
         label
     };
     resp.widget_info(move || {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone())
+        egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone())
     });
     let menu_label = format!("actions for {}", h.name);
     menu.widget_info(move || {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, menu_label.clone())
+        egui::WidgetInfo::labeled(egui::Role::Button, true, menu_label.clone())
     });
     if resp.hovered() || menu.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -1092,7 +1092,7 @@ pub fn attachment(ui: &mut Ui, name: &str, size: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 26.0), Sense::click());
     let label = format!("{name} {size}");
     resp.widget_info(move || {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone())
+        egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone())
     });
     let p = ui.painter();
     p.rect_filled(rect, 2.0, if resp.hovered() { BAND } else { WELL });
@@ -1211,7 +1211,7 @@ pub fn chip_button(ui: &mut Ui, text: &str, tint: Color32) -> egui::Response {
     }
     let label = text.to_string();
     resp.widget_info(move || {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone())
+        egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone())
     });
     resp
 }
@@ -1338,7 +1338,7 @@ const FORMATS: [(
 
 pub fn body_editor(ui: &mut Ui, text: &mut String, rows: usize) {
     let max_h = (ui.ctx().content_rect().height() - 390.0).clamp(140.0, 520.0);
-    let id = egui::Id::new("compose-body");
+    let id = egui::Id::unique("compose-body");
     let mut wanted: Option<crate::richtext::Format> = None;
     for (_, format, key) in FORMATS {
         if let Some((mods, k)) = key

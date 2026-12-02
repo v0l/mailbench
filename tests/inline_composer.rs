@@ -162,7 +162,7 @@ fn the_image_lands_at_the_cursor() {
         .push(egui::Event::Paste("before after".into()));
     h.run();
     h.run();
-    let id = egui::Id::new("compose-body");
+    let id = egui::Id::unique("compose-body");
     let mut state = egui::TextEdit::load_state(&h.ctx, id).unwrap();
     state
         .cursor

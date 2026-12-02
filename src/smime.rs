@@ -205,7 +205,7 @@ fn name_text(n: &X509NameRef) -> String {
     n.entries()
         .filter_map(|e| {
             let key = e.object().nid().short_name().ok()?;
-            let value = e.data().as_utf8().ok()?.to_string();
+            let value = e.data().to_string().ok()?;
             Some(format!("{key}={value}"))
         })
         .collect::<Vec<_>>()

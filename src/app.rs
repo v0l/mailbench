@@ -979,7 +979,7 @@ impl App {
         if ctx.egui_wants_keyboard_input()
             && !ctx
                 .memory(|m| m.focused())
-                .is_some_and(|f| f == egui::Id::new(PLAIN_BODY))
+                .is_some_and(|f| f == egui::Id::unique(PLAIN_BODY))
         {
             return Vec::new();
         }
@@ -1873,7 +1873,7 @@ impl App {
         let Some(t) = self.preview_texture(i) else {
             return;
         };
-        let r = egui::Modal::new(egui::Id::new("image-viewer"))
+        let r = egui::Modal::new(egui::Id::unique("image-viewer"))
             .backdrop_color(egui::Color32::from_black_alpha(200))
             .show(ctx, |ui| {
                 egui::ScrollArea::both()
@@ -2903,7 +2903,7 @@ impl App {
         };
         let mut open = false;
         let mut close = false;
-        let r = egui::Modal::new(egui::Id::new("link-warning"))
+        let r = egui::Modal::new(egui::Id::unique("link-warning"))
             .backdrop_color(egui::Color32::from_black_alpha(150))
             .show(ctx, |ui| {
                 ui.set_width(420.0);
@@ -2951,7 +2951,7 @@ impl App {
         let presets = crate::snooze::presets(&now);
         let whole = snoozer.whole;
         let (mut picked, mut close) = (None, false);
-        let r = egui::Modal::new(egui::Id::new("snooze"))
+        let r = egui::Modal::new(egui::Id::unique("snooze"))
             .backdrop_color(egui::Color32::from_black_alpha(150))
             .show(ctx, |ui| {
                 ui.set_width(380.0);
@@ -3062,7 +3062,7 @@ impl App {
             return;
         };
         let (mut picked, mut close) = (None, false);
-        let r = egui::Modal::new(egui::Id::new("move-to"))
+        let r = egui::Modal::new(egui::Id::unique("move-to"))
             .backdrop_color(egui::Color32::from_black_alpha(150))
             .show(ctx, |ui| {
                 ui.set_width(380.0);
@@ -3136,7 +3136,7 @@ impl App {
             return;
         };
         let (mut submit, mut cancel) = (false, false);
-        let r = egui::Modal::new(egui::Id::new("folder-dialog"))
+        let r = egui::Modal::new(egui::Id::unique("folder-dialog"))
             .backdrop_color(egui::Color32::from_black_alpha(150))
             .show(ctx, |ui| {
                 ui.set_width(380.0);
@@ -3363,7 +3363,7 @@ impl App {
                         origin + egui::vec2(0.0, i as f32 * row_h),
                         egui::vec2(width, row_h),
                     );
-                    let resp = ui.interact(rect, ui.id().with(("row", i)), egui::Sense::click());
+                    let resp = ui.interact(rect, ui.scope_id().with(("row", i)), egui::Sense::click());
                     let name = accounts.get(s.account).map(|a| a.name.as_str());
                     paint_row(
                         &ui.painter_at(rect),
@@ -3629,7 +3629,7 @@ impl App {
         let Some(draft) = self.draft.as_mut() else {
             return Ok(None);
         };
-        let id = egui::Id::new("compose-body");
+        let id = egui::Id::unique("compose-body");
         let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
         let at: Option<usize> = state.cursor.char_range().map(|r| r.primary.index.into());
         let before = draft.body.chars().count();
@@ -3704,7 +3704,7 @@ impl App {
         {
             send = true;
         }
-        let r = egui::Modal::new(egui::Id::new("compose"))
+        let r = egui::Modal::new(egui::Id::unique("compose"))
             .backdrop_color(egui::Color32::from_black_alpha(150))
             .show(ctx, |ui| {
                 ui.set_width(640.0_f32.min(ctx.content_rect().width() - 48.0));
@@ -3792,7 +3792,7 @@ impl App {
                                 let label = format!("remove image {name}");
                                 r.widget_info(move || {
                                     egui::WidgetInfo::labeled(
-                                        egui::WidgetType::Button,
+                                        egui::Role::Button,
                                         true,
                                         label.clone(),
                                     )
@@ -3823,7 +3823,7 @@ impl App {
                             let label = format!("remove {}", a.name);
                             r.widget_info(move || {
                                 egui::WidgetInfo::labeled(
-                                    egui::WidgetType::Button,
+                                    egui::Role::Button,
                                     true,
                                     label.clone(),
                                 )
@@ -3911,7 +3911,7 @@ impl App {
         }
         let left = p.until.saturating_duration_since(Instant::now()).as_secs() + 1;
         let mut undo = false;
-        egui::Area::new(egui::Id::new("undo-send"))
+        egui::Area::new(egui::Id::unique("undo-send"))
             .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(20.0, -52.0))
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {

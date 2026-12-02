@@ -684,7 +684,7 @@ impl SettingsForm {
         if let Some(i) = self.removing {
             let name = self.drafts[i].name.clone();
             let mut keep = false;
-            let m = egui::Modal::new(egui::Id::new("remove-account"))
+            let m = egui::Modal::new(egui::Id::unique("remove-account"))
                 .backdrop_color(egui::Color32::from_black_alpha(150))
                 .show(ctx, |ui| {
                     ui.set_width(400.0_f32.min(ctx.content_rect().width() - 48.0));
@@ -724,7 +724,7 @@ impl SettingsForm {
         if let Some(i) = self.clearing {
             let name = self.drafts[i].name.clone();
             let mut keep = false;
-            let m = egui::Modal::new(egui::Id::new("clear-account-mail"))
+            let m = egui::Modal::new(egui::Id::unique("clear-account-mail"))
                 .backdrop_color(egui::Color32::from_black_alpha(150))
                 .show(ctx, |ui| {
                     ui.set_width(400.0_f32.min(ctx.content_rect().width() - 48.0));
@@ -758,7 +758,7 @@ impl SettingsForm {
         }
         if let Some(leave) = self.leaving {
             let mut keep = false;
-            let m = egui::Modal::new(egui::Id::new("unsaved-changes"))
+            let m = egui::Modal::new(egui::Id::unique("unsaved-changes"))
                 .backdrop_color(egui::Color32::from_black_alpha(150))
                 .show(ctx, |ui| {
                     ui.set_width(400.0_f32.min(ctx.content_rect().width() - 48.0));

@@ -1037,7 +1037,7 @@ fn reply_with_a_selection_quotes_only_the_selection() {
 }
 
 fn select_in_body(h: &mut Harness<'static, (bool, App)>, from: usize, to: usize) {
-    let id = egui::Id::new(mailbench::kit::PLAIN_BODY);
+    let id = egui::Id::unique(mailbench::kit::PLAIN_BODY);
     h.ctx.memory_mut(|m| m.request_focus(id));
     let mut state = egui::text_edit::TextEditState::load(&h.ctx, id).unwrap_or_default();
     state

@@ -291,7 +291,7 @@ impl App {
                     }
                     let more = tap_key(ui, narrow, Key::more());
                     more.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "more actions")
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, "more actions")
                     });
                     let state = menu::MessageMenu {
                         unread: m.summary.unread,
@@ -402,9 +402,9 @@ impl App {
             };
             let text = paras.join("\n\n");
             let body_id = if focused {
-                egui::Id::new(PLAIN_BODY)
+                egui::Id::unique(PLAIN_BODY)
             } else {
-                egui::Id::new((PLAIN_BODY, id.0))
+                egui::Id::unique((PLAIN_BODY, id.0))
             };
             let picked = plain_body(ui, &text, self.prefs.reading.zoom(), body_id);
             if picked.is_some() || (focused && ui.ctx().memory(|mem| mem.focused().is_none())) {
