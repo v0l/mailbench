@@ -144,6 +144,30 @@ pub fn install_exit_wipe(dir: PathBuf) {
     });
 }
 
+#[cfg(all(debug_assertions, not(target_os = "android")))]
+pub fn run_test_hook(dir: &Path) {
+    let Some(mode) = std::env::var_os("MAILBENCH_TEST_OPEN_HOOK") else { return };
+    if write_private(dir, "hook.txt", b"secret").is_err() {
+        return;
+    }
+    println!("hook copy written");
+    if mode == "panic" {
+        panic!("MAILBENCH_TEST_OPEN_HOOK panic");
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn install_panic_wipe(dir: PathBuf) {
+    let main_thread = std::thread::current().id();
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if std::thread::current().id() == main_thread {
+            wipe_open_dir(&dir);
+        }
+        previous(info);
+    }));
+}
+
 pub fn prepare_open_dir(dir: &Path) -> std::io::Result<()> {
     create_private_dir(dir)?;
     #[cfg(unix)]
