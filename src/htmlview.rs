@@ -284,12 +284,7 @@ fn data_url(url: &str) -> Option<Vec<u8>> {
 }
 
 fn fetch_remote(url: &str, limit: u64) -> Option<Vec<u8>> {
-    use std::io::Read;
-    let agent = ureq::AgentBuilder::new().timeout(REMOTE_TIMEOUT).redirects(4).build();
-    let resp = agent.get(url).call().ok()?;
-    let mut out = Vec::new();
-    resp.into_reader().take(limit).read_to_end(&mut out).ok()?;
-    Some(out)
+    crate::net::get_public(url, limit, REMOTE_TIMEOUT, 4, false).ok()
 }
 
 struct MailNet {
@@ -868,7 +863,7 @@ mod tests {
     }
 
     #[test]
-    fn remote_images_load_only_when_allowed() {
+    fn remote_images_on_a_loopback_address_are_never_fetched() {
         let png = {
             let mut out = std::io::Cursor::new(Vec::new());
             image::RgbaImage::from_pixel(20, 20, image::Rgba([0, 0, 220, 255])).write_to(&mut out, image::ImageFormat::Png).unwrap();
@@ -894,9 +889,8 @@ mod tests {
         assert_eq!(*hits.lock().unwrap(), 0, "a blocked image was fetched");
         assert!(pixel(&blocked, 10.0, 10.0)[0] > 200, "blocked image painted");
         let allowed = shot(&mail, 200, 1.0, true);
-        assert_eq!(*hits.lock().unwrap(), 1);
-        let shown = pixel(&allowed, 10.0, 10.0);
-        assert!(shown[2] > 200 && shown[0] < 40, "remote image {shown:?}");
+        assert_eq!(*hits.lock().unwrap(), 0, "a loopback image was fetched");
+        assert!(pixel(&allowed, 10.0, 10.0)[0] > 200, "loopback image painted");
     }
 
     #[test]

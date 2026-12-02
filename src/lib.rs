@@ -21,6 +21,7 @@ pub mod insets;
 pub mod inline;
 pub mod kit;
 pub mod mcp;
+pub mod net;
 pub mod mailstore;
 pub mod notify;
 pub mod oauth;
