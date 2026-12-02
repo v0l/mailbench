@@ -58,6 +58,14 @@ impl App {
                 }
                 let snip = self.snippets.get(&id).cloned();
                 let to = recipients_line(&t.to);
+                let online = accounts.get(t.summary.account).is_none_or(|a| a.sync != SyncState::Failed);
+                let policy = self.prefs.reading.remote_images;
+                let sender_keys = trust_keys(&t.from_address);
+                let sender_trusted = policy != RemoteImages::Never && sender_keys.iter().any(|k| self.trusted.contains(k));
+                let remote_blocked = !(sender_trusted || (policy == RemoteImages::Ask && self.images_loaded.contains(&id)));
+                let face = msg
+                    .and_then(|g| crate::real::display::header_value(&g.headers.all, "X-Nostr-Picture").map(str::to_string))
+                    .and_then(|u| self.avatar_texture(&ui.ctx().clone(), &u, crate::avatar::may_fetch(true, remote_blocked, !online)));
                 let account = if spans { accounts.get(t.summary.account).map(|a| a.name.as_str()) } else { None };
                 let head = CardHead {
                     name: &t.summary.from,
@@ -74,6 +82,7 @@ impl App {
                     focused,
                     open,
                     draft: t.draft,
+                    face: face.as_ref(),
                 };
                 let r = message_card_head(ui, &head, narrow);
                 if t.draft {
@@ -136,7 +145,7 @@ impl App {
     fn card_body(&mut self, ui: &mut Ui, m: &Message, parent: Option<&Message>, focused: bool, actions: &mut Vec<Action>) {
         let id = m.summary.id;
         let picture = crate::real::display::header_value(&m.headers.all, "X-Nostr-Picture");
-        if let Some(url) = picture.filter(|_| self.images_loaded.contains(&id)) {
+        if let Some(url) = picture.filter(|_| self.images_loaded.contains(&id) && !self.prefs.reading.avatars) {
             let avatar = crate::htmlview::HtmlBody {
                 html: format!("<img src=\"{}\" width=\"48\" height=\"48\">", url.replace('"', "")),
                 inline: Vec::new(),

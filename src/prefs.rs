@@ -144,6 +144,8 @@ pub struct ReadingPrefs {
     #[serde(default)]
     pub remote_images: RemoteImages,
     #[serde(default)]
+    pub avatars: bool,
+    #[serde(default)]
     pub dark_html: bool,
     #[serde(default)]
     pub mark_read: MarkRead,
@@ -158,6 +160,7 @@ impl Default for ReadingPrefs {
         ReadingPrefs {
             zoom_percent: 100,
             remote_images: RemoteImages::Ask,
+            avatars: false,
             dark_html: false,
             mark_read: MarkRead::AfterDelay,
             mark_read_secs: 1,

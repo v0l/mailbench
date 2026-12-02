@@ -336,6 +336,8 @@ pub(crate) struct Shared {
     builds: AtomicU64,
     urgent: AtomicBool,
     pending: Mutex<Option<Pending>>,
+    pictures: Mutex<Vec<Option<String>>>,
+    avatars: crate::avatar::Avatars,
     build_hook: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
@@ -425,6 +427,13 @@ impl Shared {
 
     pub fn caps_of(&self, index: usize) -> Capabilities {
         lock(&self.caps).get(index).cloned().flatten().unwrap_or(Capabilities { server_folders: true, server_search: true, server_flags: true, ..Default::default() })
+    }
+
+    pub fn set_picture(&self, index: usize, picture: Option<String>) -> bool {
+        let mut pictures = lock(&self.pictures);
+        let changed = pictures[index] != picture;
+        pictures[index] = picture;
+        changed
     }
 
     pub fn set_caps(&self, index: usize, caps: Capabilities) {
@@ -1566,6 +1575,8 @@ impl RealStore {
             builds: AtomicU64::new(0),
             urgent: AtomicBool::new(false),
             pending: Mutex::new(None),
+            pictures: Mutex::new(vec![None; accounts.len()]),
+            avatars: Default::default(),
             build_hook: Mutex::new(None),
         });
         {
@@ -1643,7 +1654,12 @@ impl RealStore {
 
     pub fn attach(&self, ctx: &egui::Context) {
         *lock(&self.shared.ctx) = Some(ctx.clone());
+        self.shared.avatars.attach(ctx);
         ctx.request_repaint();
+    }
+
+    pub fn set_avatar_fetcher(&self, fetcher: crate::avatar::Fetcher) {
+        self.shared.avatars.set_fetcher(fetcher);
     }
 
     pub fn set_signature(&self, account: &str, signature: &str) {
@@ -1747,6 +1763,11 @@ impl Drop for RealStore {
 }
 
 impl MailStore for RealStore {
+    fn avatar(&self, url: &str, fetch: bool) -> Option<Arc<Vec<u8>>> {
+        let store = self.shared.lock_store();
+        self.shared.avatars.get(&store, url, fetch)
+    }
+
     fn accounts(&self) -> Vec<AccountInfo> {
         let states = lock(&self.shared.states).clone();
         self.shared.with_cache(|c| {
@@ -1765,6 +1786,7 @@ impl MailStore for RealStore {
                     server_folders: self.shared.caps_of(i).server_folders,
                     server_search: self.shared.caps_of(i).server_search,
                     server_flags: self.shared.caps_of(i).server_flags,
+                    picture: lock(&self.shared.pictures)[i].clone(),
                 })
                 .collect()
         })

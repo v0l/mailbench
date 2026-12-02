@@ -11,6 +11,7 @@ const RETURNING: &str = "$Returning";
 const POLL: Duration = Duration::from_secs(60);
 const RETRY: Duration = Duration::from_secs(5);
 const REFRESH: Duration = Duration::from_millis(1500);
+const PICTURE_REFRESH: Duration = Duration::from_secs(1800);
 
 struct LockedSink {
     shared: Arc<Shared>,
@@ -477,6 +478,7 @@ pub(super) async fn run(
     mut kick: UnboundedReceiver<()>,
 ) {
     let account = shared.accounts[index].id.clone();
+    let mut picture_checked: Option<Instant> = None;
     while !shared.stop.load(Ordering::Relaxed) {
         shared.set_state(index, SyncState::Syncing, None);
         if let Ok(caps) = backend.capabilities().await {
@@ -490,6 +492,12 @@ pub(super) async fn run(
         let mut watch = None;
         match &result {
             Ok(()) => {
+                if picture_checked.is_none_or(|t| t.elapsed() >= PICTURE_REFRESH) {
+                    if let Ok(picture) = backend.own_picture().await {
+                        picture_checked = Some(Instant::now());
+                        shared.set_picture(index, picture);
+                    }
+                }
                 watch = backend.watch(&inbox_name(&shared, &account)).await.ok();
                 shared.set_state(index, SyncState::Idle, None);
             }

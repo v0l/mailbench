@@ -8,6 +8,8 @@ pub struct FakeStore {
     older: Vec<(u64, Vec<u64>)>,
     stash: std::collections::HashMap<u64, Outgoing>,
     blobs: std::collections::HashMap<String, Vec<u8>>,
+    faces: std::collections::HashMap<String, Vec<u8>>,
+    pub fetches: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
 fn sync_of(state: AccountState) -> SyncState {
@@ -183,12 +185,22 @@ impl FakeStore {
             older: vec![(n, (1..n).collect())],
             stash: Default::default(),
             blobs: Default::default(),
+            faces: Default::default(),
+            fetches: Default::default(),
         }
+    }
+
+    pub fn with_face(mut self, account: Option<usize>, url: &str, png: Vec<u8>) -> FakeStore {
+        if let Some(i) = account {
+            self.accounts[i].picture = Some(url.to_string());
+        }
+        self.faces.insert(url.to_string(), png);
+        self
     }
 
     pub fn from_messages(messages: Vec<Message>) -> FakeStore {
         let next = messages.iter().map(|m| m.summary.id.0).max().unwrap_or(0) + 1;
-        FakeStore { accounts: Self::base_accounts(), messages, next, older: Vec::new(), stash: Default::default(), blobs: Default::default() }
+        FakeStore { accounts: Self::base_accounts(), messages, next, older: Vec::new(), stash: Default::default(), blobs: Default::default(), faces: Default::default(), fetches: Default::default() }
     }
 
     pub fn set_headers(&mut self, index: usize, headers: Headers) {
@@ -248,6 +260,7 @@ impl FakeStore {
                 server_folders: true,
                 server_search: true,
                 server_flags: true,
+                picture: None,
             })
             .collect()
     }
@@ -264,7 +277,7 @@ impl FakeStore {
         let n = messages.len() as u64;
         messages.push(draft(n + 1, "Re: Firmware release notes for 2.4", "Wed"));
         messages.push(draft(n + 2, "Bench night checklist", "Tue"));
-        let mut store = FakeStore { accounts: Self::base_accounts(), messages, next: n + 3, older: Vec::new(), stash: Default::default(), blobs: Default::default() };
+        let mut store = FakeStore { accounts: Self::base_accounts(), messages, next: n + 3, older: Vec::new(), stash: Default::default(), blobs: Default::default(), faces: Default::default(), fetches: Default::default() };
         store.add_older(1, &[THREAD[0].clone(), THREAD[1].clone()]);
         store
     }
@@ -299,7 +312,7 @@ impl FakeStore {
     }
 
     pub fn empty() -> FakeStore {
-        FakeStore { accounts: Self::base_accounts(), messages: Vec::new(), next: 1, older: Vec::new(), stash: Default::default(), blobs: Default::default() }
+        FakeStore { accounts: Self::base_accounts(), messages: Vec::new(), next: 1, older: Vec::new(), stash: Default::default(), blobs: Default::default(), faces: Default::default(), fetches: Default::default() }
     }
 
     pub fn failed() -> FakeStore {
@@ -321,7 +334,7 @@ impl FakeStore {
                 m
             })
             .collect();
-        FakeStore { accounts: Self::base_accounts(), messages, next: count as u64 + 1, older: Vec::new(), stash: Default::default(), blobs: Default::default() }
+        FakeStore { accounts: Self::base_accounts(), messages, next: count as u64 + 1, older: Vec::new(), stash: Default::default(), blobs: Default::default(), faces: Default::default(), fetches: Default::default() }
     }
 
     fn matches(&self, m: &Message, q: &Query) -> bool {
@@ -347,6 +360,12 @@ impl FakeStore {
 }
 
 impl MailStore for FakeStore {
+    fn avatar(&self, url: &str, fetch: bool) -> Option<std::sync::Arc<Vec<u8>>> {
+        if fetch {
+            self.fetches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        self.faces.get(url).map(|b| std::sync::Arc::new(b.clone()))
+    }
     fn accounts(&self) -> Vec<AccountInfo> {
         let mut out = self.accounts.clone();
         for (i, a) in out.iter_mut().enumerate() {

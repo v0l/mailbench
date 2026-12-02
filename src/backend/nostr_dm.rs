@@ -539,12 +539,16 @@ impl NostrBackend {
         Ok(self.relays.clone())
     }
 
-    pub async fn own_profile(&mut self) -> Result<Option<(String, String)>> {
+    async fn own_metadata(&mut self) -> Result<Option<Metadata>> {
         let client = self.client().await?;
         let filter = Filter::new().author(self.public_key()).kind(Kind::Metadata).limit(1);
         let events = client.fetch_events_from(self.relays.clone(), filter, FETCH_TIMEOUT).await.map_err(conn)?;
         let Some(ev) = events.iter().max_by_key(|e| e.created_at) else { return Ok(None) };
-        let Ok(meta) = Metadata::from_json(&ev.content) else { return Ok(None) };
+        Ok(Metadata::from_json(&ev.content).ok())
+    }
+
+    pub async fn own_profile(&mut self) -> Result<Option<(String, String)>> {
+        let Some(meta) = self.own_metadata().await? else { return Ok(None) };
         let clean = |s: Option<String>| s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         let display = clean(meta.display_name);
         let name = clean(meta.name);
@@ -680,6 +684,11 @@ impl Backend for NostrBackend {
 
     async fn capabilities(&mut self) -> Result<Capabilities> {
         Ok(Capabilities { send: true, ..Default::default() })
+    }
+
+    async fn own_picture(&mut self) -> Result<Option<String>> {
+        let meta = self.own_metadata().await?;
+        Ok(meta.and_then(|m| m.picture).map(|p| p.trim().to_string()).filter(|p| !p.is_empty()))
     }
 
     async fn check(&mut self) -> Result<()> {

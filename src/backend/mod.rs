@@ -37,6 +37,10 @@ pub trait Backend: Send {
         self.capabilities().await.map(|_| ())
     }
 
+    async fn own_picture(&mut self) -> Result<Option<String>> {
+        Ok(None)
+    }
+
     async fn list_folders(&mut self) -> Result<Vec<Folder>> {
         Err(BackendError::Unsupported("list_folders"))
     }
@@ -141,6 +145,10 @@ impl Backend for Account {
         let mut caps = self.mail.capabilities().await?;
         caps.send = self.outbound.capabilities().await?.send;
         Ok(caps)
+    }
+
+    async fn own_picture(&mut self) -> Result<Option<String>> {
+        self.mail.own_picture().await
     }
 
     async fn check(&mut self) -> Result<()> {

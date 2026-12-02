@@ -623,6 +623,7 @@ pub struct App {
     pub opener: Box<dyn FnMut(&std::path::Path) -> bool>,
     previews: Option<(MessageId, Vec<Option<egui::TextureHandle>>)>,
     thumbs: std::collections::HashMap<String, egui::TextureHandle>,
+    avatar_textures: std::collections::HashMap<String, egui::TextureHandle>,
     plain_inline_told: bool,
     pub viewing: Option<usize>,
     pub autosave: Duration,
@@ -708,6 +709,7 @@ impl App {
             opener: Box::new(|p| open::that(p).is_ok()),
             previews: None,
             thumbs: std::collections::HashMap::new(),
+            avatar_textures: std::collections::HashMap::new(),
             plain_inline_told: false,
             viewing: None,
             autosave: AUTOSAVE,
@@ -1726,6 +1728,20 @@ impl App {
         });
     }
 
+    fn avatar_texture(&mut self, ctx: &egui::Context, url: &str, may_fetch: bool) -> Option<egui::TextureHandle> {
+        if !self.prefs.reading.avatars {
+            return None;
+        }
+        if let Some(t) = self.avatar_textures.get(url) {
+            return Some(t.clone());
+        }
+        let png = self.store.avatar(url, may_fetch && self.prefs.reading.remote_images != RemoteImages::Never)?;
+        let image = crate::inline::thumbnail(&png)?;
+        let tex = ctx.load_texture(format!("avatar-{}", crate::avatar::key_of(url)), image, egui::TextureOptions::LINEAR);
+        self.avatar_textures.insert(url.to_string(), tex.clone());
+        Some(tex)
+    }
+
     fn side(&mut self, ui: &mut Ui, accounts: &[AccountInfo], actions: &mut Vec<Action>) {
         ui.spacing_mut().item_spacing.y = 2.0;
         if self.prefs.developer_chat {
@@ -1783,8 +1799,18 @@ impl App {
                 SyncState::Syncing => TRACE,
                 SyncState::Failed => FAULT,
             };
+            let online = a.sync != SyncState::Failed;
+            let face = a.picture.as_deref().and_then(|u| self.avatar_texture(&ui.ctx().clone(), u, crate::avatar::may_fetch(true, false, !online)));
+            let p = ui.painter();
             p.circle_filled(egui::pos2(rect.left() + 10.0, rect.top() + 13.0), 3.5, tint);
-            put(p, rect.left() + 22.0, 100.0, rect.top() + 13.0, &a.name, body_strong(13.0), VALUE);
+            let text_x = if let Some(t) = &face {
+                let at = Rect::from_min_size(egui::pos2(rect.left() + 20.0, rect.top() + 4.0), egui::Vec2::splat(AVATAR_SIDE));
+                paint_avatar(p, at, t);
+                rect.left() + 20.0 + AVATAR_SIDE + 6.0
+            } else {
+                rect.left() + 22.0
+            };
+            put(p, text_x, 100.0, rect.top() + 13.0, &a.name, body_strong(13.0), VALUE);
             let status = match a.sync {
                 SyncState::Idle => "idle",
                 SyncState::Syncing => "sync",
@@ -1796,7 +1822,7 @@ impl App {
                 Some(_) if a.sync == SyncState::Idle => format!("{status}, indexed"),
                 _ => status.to_string(),
             };
-            put(p, rect.left() + 22.0, 150.0, rect.top() + 28.0, &status, legend_font(9.5), col);
+            put(p, text_x, 150.0, rect.top() + 28.0, &status, legend_font(9.5), col);
             if a.unread > 0 {
                 put_right(p, rect.right() - 6.0, rect.top() + 13.0, &a.unread.to_string(), figure(11.0), READOUT);
             }

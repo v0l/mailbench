@@ -5,6 +5,7 @@ mod android;
 pub(crate) mod android_bridge;
 pub mod app;
 pub mod attach;
+pub mod avatar;
 pub mod autodetect;
 pub mod backend;
 pub mod chat;

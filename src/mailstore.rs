@@ -57,6 +57,7 @@ pub struct AccountInfo {
     pub server_folders: bool,
     pub server_search: bool,
     pub server_flags: bool,
+    pub picture: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -347,6 +348,9 @@ pub enum StoreError {
 
 pub trait MailStore {
     fn accounts(&self) -> Vec<AccountInfo>;
+    fn avatar(&self, _url: &str, _fetch: bool) -> Option<std::sync::Arc<Vec<u8>>> {
+        None
+    }
     fn folders(&self) -> Vec<FolderInfo>;
     fn labels(&self) -> Vec<LabelInfo>;
     fn counts(&self, query: &Query) -> Counts;

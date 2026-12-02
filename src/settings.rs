@@ -367,6 +367,8 @@ impl Panels {
                     ui.selectable_value(&mut reading.remote_images, option, format!("images {}", option.label()));
                 }
             });
+            ui.checkbox(&mut reading.avatars, "show Nostr profile pictures");
+            hint(ui, "Fetches each Nostr profile picture over https, never from private addresses, and keeps a small copy encrypted in your store. Off by default. Nothing is fetched while remote images are set to never or the account is offline.");
             hint(ui, "Trusted senders and domains are chosen from the banner on a message and apply when this is set to ask or trusted.");
         });
     }

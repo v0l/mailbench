@@ -509,6 +509,7 @@ pub struct CardHead<'a> {
     pub focused: bool,
     pub open: bool,
     pub draft: bool,
+    pub face: Option<&'a egui::TextureHandle>,
 }
 
 pub struct CardResp {
@@ -521,6 +522,13 @@ pub const TAP: f32 = 44.0;
 
 pub fn card_height(narrow: bool) -> f32 {
     if narrow { 84.0 } else { 52.0 }
+}
+
+pub const AVATAR_SIDE: f32 = 22.0;
+
+pub fn paint_avatar(p: &egui::Painter, at: Rect, tex: &egui::TextureHandle) {
+    p.image(tex.id(), at, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+    p.rect_stroke(at, 2.0, Stroke::new(1.0, ETCH), egui::StrokeKind::Inside);
 }
 
 fn lay_text(ui: &mut Ui, text: &str, font: FontId, color: Color32) -> std::sync::Arc<egui::Galley> {
@@ -600,6 +608,12 @@ pub fn message_card_head(ui: &mut Ui, h: &CardHead, narrow: bool) -> CardResp {
             whole.circle_filled(Pos2::new(rect.left() + 13.0, rect.top() + 16.0), 3.5, READOUT);
         }
         let left = rect.left() + 24.0;
+        let left = if let Some(tex) = h.face {
+            paint_avatar(&whole, Rect::from_min_size(Pos2::new(left, rect.top() + 6.0), Vec2::splat(AVATAR_SIDE)), tex);
+            left + AVATAR_SIDE + 6.0
+        } else {
+            left
+        };
         let right = menu_rect.left() - 6.0;
         let p = whole.with_clip_rect(Rect::from_min_max(Pos2::new(left, rect.top()), Pos2::new(right, rect.bottom())));
         let when = lay_text(ui, h.when, figure(11.0), LEGEND);
