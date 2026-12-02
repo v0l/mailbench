@@ -159,6 +159,8 @@ pub struct LocalMsg {
     pub bcc: String,
     #[serde(default)]
     pub agent: bool,
+    #[serde(default)]
+    pub send_error: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,6 +211,14 @@ mod tests {
         assert_eq!(names, vec!["INBOX", "Jobs", "Receipts"]);
         assert_eq!(shown[1].0.as_deref(), Some("Work"));
         assert_eq!(shown[2].0, None);
+    }
+
+    #[test]
+    fn local_messages_saved_before_send_error_existed_still_load() {
+        let old = r#"{"account":"a","folder":"Sent","to":"x@y.test","cc":"","subject":"s","body":"b","date":1}"#;
+        let msg: LocalMsg = serde_json::from_str(old).unwrap();
+        assert_eq!(msg.send_error, None);
+        assert!(!msg.sent_ok);
     }
 
     #[test]

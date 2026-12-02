@@ -51,6 +51,7 @@ fn concept_message(id: u64, i: usize, m: &crate::data::Msg, suffix: &str) -> Mes
             account: m.account,
             thread: m.count as u32,
             remote: false,
+            send_error: None,
             date: None,
         },
         folder: Folder::Inbox,
@@ -104,6 +105,7 @@ fn draft(id: u64, subject: &str, when: &str) -> Message {
             account: 0,
             thread: 1,
             remote: false,
+            send_error: None,
             date: None,
         },
         folder: Folder::Drafts,
@@ -158,6 +160,7 @@ impl FakeStore {
                     account: s.account,
                     thread: if i as u64 + 1 == n { n as u32 } else { 1 },
                     remote: false,
+                    send_error: None,
                     date: None,
                 },
                 folder: Folder::Inbox,
@@ -209,6 +212,15 @@ impl FakeStore {
         }
     }
 
+    pub fn with_failed_send(mut self, index: usize, reason: &str) -> FakeStore {
+        if let Some(m) = self.messages.get_mut(index) {
+            m.folder = Folder::Sent;
+            m.summary.from = "me".into();
+            m.summary.send_error = Some(reason.to_string());
+        }
+        self
+    }
+
     pub fn with_draft(mut self, index: usize) -> FakeStore {
         if let Some(m) = self.messages.get_mut(index) {
             m.folder = Folder::Drafts;
@@ -255,6 +267,7 @@ impl FakeStore {
                 unread: 0,
                 sync: sync_of(a.state),
                 detail: None,
+                send_failed: 0,
                 indexed: None,
                 signature: String::new(),
                 server_folders: true,
@@ -378,6 +391,22 @@ impl MailStore for FakeStore {
         out
     }
 
+    fn edit_send(&mut self, id: MessageId) -> Result<Outgoing, StoreError> {
+        let at = self.messages.iter().position(|m| m.summary.id == id && m.summary.send_error.is_some()).ok_or(StoreError::NotFound)?;
+        let m = self.messages.remove(at);
+        Ok(Outgoing { account: m.summary.account, to: m.to.join(", "), subject: m.summary.subject, body: m.paragraphs.join("\n\n"), ..Default::default() })
+    }
+
+    fn discard_send(&mut self, id: MessageId) -> Result<(), StoreError> {
+        let at = self.messages.iter().position(|m| m.summary.id == id && m.summary.send_error.is_some()).ok_or(StoreError::NotFound)?;
+        self.messages.remove(at);
+        Ok(())
+    }
+
+    fn failed_sends(&self) -> usize {
+        self.messages.iter().filter(|m| m.summary.send_error.is_some()).count()
+    }
+
     fn folders(&self) -> Vec<FolderInfo> {
         Folder::UNIFIED
             .iter()
@@ -431,6 +460,7 @@ impl MailStore for FakeStore {
                 to: m.to.clone(),
                 sent: m.sent.clone(),
                 draft: m.folder == Folder::Drafts,
+                send_error: m.summary.send_error.clone(),
                 mine: m.summary.from == "me" || m.folder == Folder::Sent || self.accounts.iter().any(|a| a.address.eq_ignore_ascii_case(&m.from_address)),
             })
             .collect()

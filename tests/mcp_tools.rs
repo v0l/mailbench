@@ -27,6 +27,7 @@ pub fn message(id: u64, account: usize, folder: Folder, from: &str, subject: &st
             account,
             thread: 1,
             remote: false,
+            send_error: None,
             date: None,
         },
         folder,

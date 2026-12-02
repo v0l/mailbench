@@ -290,8 +290,12 @@ async fn push_outbox(shared: &Shared, account: &str, backend: &mut dyn Backend, 
             Err(e) if retryable(&e) => return Err(e),
             Err(e) => {
                 done.push(key);
-                if matches!(op, Op::Send { .. }) {
-                    return Err(BackendError::Protocol(format!("send failed: {e}")));
+                if let Op::Send { local, .. } = &op {
+                    let reason = match &e {
+                        BackendError::Protocol(text) => text.clone(),
+                        other => other.to_string(),
+                    };
+                    shared.mark_send_failed(local, &reason);
                 }
             }
         }

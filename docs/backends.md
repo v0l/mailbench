@@ -37,6 +37,8 @@ Sync is token based. `sync_folder(folder, since)` returns a `FolderDelta`: the n
 
 `SmtpConfig` mirrors the IMAP one. Use `Security::StartTls` with port 587 and `Security::Tls` with port 465. Password auth offers PLAIN then LOGIN, XOAuth2 uses XOAUTH2 with the access token. Refreshing OAuth2 tokens is the caller's job: build a new config with the new token.
 
+When the server rejects a send for good (a protocol error such as `550 no such user` or `552 message too large`), the message is not dropped. It stays in Sent with a send failed card showing the server text and three keys: edit reopens the composer with the same recipients, subject, body and attachments, retry queues one new send, and discard deletes it. The failure is stored as `send_error` on the local message and counts on the Sent badge. Connection errors and timeouts are not failures: the send stays queued and retries on its own. A message already marked sent is never sent twice.
+
 ## Nostr (NIP-17)
 
 `NostrBackend` is a mail backend over Nostr private DMs. Add it from the add account screen with an nsec (hex also works). The secret is stored with the other credentials in the encrypted store. Paste a `bunker://` URL instead of an nsec to use a NIP-46 remote signer: press connect bunker, approve in your signer app, and no nsec is stored. Mailbench keeps the bunker URL and a generated client app key in the encrypted store, and the bunker signs the gift wraps and decrypts the incoming ones.

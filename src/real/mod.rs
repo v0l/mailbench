@@ -75,6 +75,7 @@ struct Entry {
     message_id: Option<String>,
     refs: Vec<String>,
     wake: Option<i64>,
+    send_error: Option<String>,
 }
 
 fn people_key(to: &[Address], cc: &[Address]) -> String {
@@ -982,6 +983,7 @@ impl Shared {
             sent_ok: false,
             bcc: message.bcc.clone(),
             agent: message.agent,
+            send_error: None,
         };
         let store = self.lock_store();
         store.delete_prefix(ATTACH, &format!("{key}\0")).map_err(backend_err)?;
@@ -1022,6 +1024,7 @@ impl Shared {
             thread_unread: false,
             thread_flagged: false,
             wake: None,
+            send_error: msg.send_error.clone(),
         }
     }
 
@@ -1079,6 +1082,37 @@ impl Shared {
         let store = self.lock_store();
         let raw = store.get(LOCAL, local).ok().flatten()?;
         serde_json::from_slice::<LocalMsg>(&raw).ok().map(|m| m.rev)
+    }
+
+    pub fn drop_local(&self, local: &str, id: u64) {
+        {
+            let store = self.lock_store();
+            for (k, op) in Self::outbox_in(&store) {
+                if matches!(&op, Op::Send { local: l, .. } if l == local) {
+                    let _ = store.delete(OUTBOX, &k);
+                }
+            }
+            let _ = store.delete(LOCAL, local);
+            let _ = store.delete_prefix(ATTACH, &format!("{local}\0"));
+        }
+        self.user_gen.fetch_add(1, Ordering::SeqCst);
+        self.remove_entry(id);
+        self.refresh();
+    }
+
+    pub fn mark_send_failed(&self, local: &str, reason: &str) {
+        {
+            let store = self.lock_store();
+            let Some(raw) = store.get(LOCAL, local).ok().flatten() else { return };
+            let Ok(mut msg) = serde_json::from_slice::<LocalMsg>(&raw) else { return };
+            msg.send_error = Some(reason.to_string());
+            if let Ok(raw) = serde_json::to_vec(&msg) {
+                let _ = store.put(LOCAL, local, &raw);
+            }
+        }
+        self.patch(stable_id(&format!("l\0{local}")), |e| e.send_error = Some(reason.to_string()));
+        self.user_gen.fetch_add(1, Ordering::SeqCst);
+        self.refresh();
     }
 
     pub fn mark_pushed(&self, local: &str, rev: u64) {
@@ -1312,6 +1346,7 @@ impl Shared {
                         message_id,
                         refs,
                         wake,
+                        send_error: None,
                     });
                 }
                 if quick {
@@ -1364,6 +1399,7 @@ impl Shared {
                 message_id: msg.message_id.clone(),
                 refs: msg.references.clone(),
                 wake: None,
+                send_error: msg.send_error.clone(),
             });
         }
         let inputs: Vec<threads::Input> = cache
@@ -1520,6 +1556,7 @@ fn summary_from(e: &Entry, now: i64, remote: bool) -> Summary {
         account: e.account,
         thread: e.count,
         date: Some(e.date).filter(|d| *d > 0),
+        send_error: e.send_error.clone(),
     }
 }
 
@@ -1717,6 +1754,10 @@ impl RealStore {
         Shared::outbox_in(&self.shared.lock_store()).len()
     }
 
+    pub fn failed_sends(&self) -> usize {
+        MailStore::failed_sends(self)
+    }
+
     pub fn sync_now(&self) {
         for i in 0..self.shared.accounts.len() {
             self.shared.kick(i);
@@ -1781,6 +1822,7 @@ impl MailStore for RealStore {
                     unread: c.inbox_unread.get(i).copied().unwrap_or(0),
                     sync: states[i].0,
                     detail: states[i].1.clone(),
+                    send_failed: c.entries.iter().filter(|e| e.account == i && e.send_error.is_some()).count(),
                     indexed: lock(&self.shared.progress)[i],
                     signature: lock(&self.shared.signatures).get(&a.id).cloned().unwrap_or_default(),
                     server_folders: self.shared.caps_of(i).server_folders,
@@ -1902,7 +1944,7 @@ impl MailStore for RealStore {
                     let own = self.shared.accounts.get(e.account).map(|a| a.address.as_str()).unwrap_or_default();
                     let mine = e.folder == ms::Folder::Sent || (!own.is_empty() && e.from_address.eq_ignore_ascii_case(own));
                     let to = e.to.iter().map(|t| if !own.is_empty() && t.eq_ignore_ascii_case(own) { "me".to_string() } else { t.clone() }).collect();
-                    ThreadItem { summary: summary(e, now), folder: e.folder.clone(), from_address: e.from_address.clone(), to, sent: display::sent(e.date), mine, draft: e.folder == ms::Folder::Drafts }
+                    ThreadItem { summary: summary(e, now), folder: e.folder.clone(), from_address: e.from_address.clone(), to, sent: display::sent(e.date), mine, draft: e.folder == ms::Folder::Drafts, send_error: e.send_error.clone() }
                 })
                 .collect()
         })
@@ -2566,6 +2608,48 @@ impl MailStore for RealStore {
         Ok(Some(out))
     }
 
+    fn retry_send(&mut self, id: MessageId) -> Result<(), StoreError> {
+        let e = self.entry(id)?;
+        let local = e.local.clone().filter(|_| e.send_error.is_some()).ok_or(StoreError::NotFound)?;
+        let account = self.shared.accounts[e.account].id.clone();
+        {
+            let store = self.shared.lock_store();
+            let raw = store.get(LOCAL, &local).map_err(backend_err)?.ok_or(StoreError::NotFound)?;
+            let mut msg: LocalMsg = serde_json::from_slice(&raw).map_err(backend_err)?;
+            msg.send_error = None;
+            msg.hold_until_ms = 0;
+            store.put(LOCAL, &local, &serde_json::to_vec(&msg).map_err(backend_err)?).map_err(backend_err)?;
+            let queued = Shared::outbox_in(&store).iter().any(|(_, op)| matches!(op, Op::Send { local: l, .. } if *l == local));
+            if !queued {
+                self.shared.enqueue(&store, &Op::Send { account, local: local.clone() })?;
+            }
+        }
+        self.shared.user_gen.fetch_add(1, Ordering::SeqCst);
+        self.shared.patch(id.0, |x| x.send_error = None);
+        self.shared.refresh();
+        self.shared.kick(e.account);
+        Ok(())
+    }
+
+    fn edit_send(&mut self, id: MessageId) -> Result<Outgoing, StoreError> {
+        let e = self.entry(id)?;
+        let local = e.local.clone().filter(|_| e.send_error.is_some()).ok_or(StoreError::NotFound)?;
+        let out = self.shared.local_outgoing(&local, e.account).ok_or(StoreError::NotFound)?;
+        self.shared.drop_local(&local, id.0);
+        Ok(out)
+    }
+
+    fn discard_send(&mut self, id: MessageId) -> Result<(), StoreError> {
+        let e = self.entry(id)?;
+        let local = e.local.clone().filter(|_| e.send_error.is_some()).ok_or(StoreError::NotFound)?;
+        self.shared.drop_local(&local, id.0);
+        Ok(())
+    }
+
+    fn failed_sends(&self) -> usize {
+        self.shared.with_cache(|c| c.entries.iter().filter(|e| e.send_error.is_some()).count())
+    }
+
     fn suggest(&self, text: &str, limit: usize) -> Vec<Contact> {
         let needle = text.trim().to_lowercase();
         if needle.is_empty() {
@@ -2621,6 +2705,7 @@ mod label_tests {
             message_id: None,
             refs: Vec::new(),
             wake: None,
+            send_error: None,
         }
     }
 

@@ -331,6 +331,7 @@ mod tests {
             message_id: None,
             refs: Vec::new(),
             wake: None,
+            send_error: None,
         }
     }
 

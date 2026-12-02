@@ -61,6 +61,9 @@ pub enum Action {
     ListPrevious,
     FocusThread(MessageId),
     EditDraft(MessageId),
+    RetrySend(MessageId),
+    EditSend(MessageId),
+    DiscardSend(MessageId),
     One(Box<Action>),
     OpenAttachment(usize),
     SaveAttachment(usize),
@@ -1076,6 +1079,23 @@ impl App {
                 Action::ToggleCardQuotes(id) => self.cards.toggle_quotes(id.0),
                 Action::FocusThread(id) => self.thread_focus = Some(id),
                 Action::EditDraft(id) => self.open_draft(id),
+                Action::RetrySend(id) => match self.store.retry_send(id) {
+                    Ok(()) => self.notice = Some("Sending again".into()),
+                    Err(e) => self.notice = Some(format!("Could not retry: {e:?}")),
+                },
+                Action::EditSend(id) => match self.store.edit_send(id) {
+                    Ok(out) => {
+                        let signature = self.store.accounts().get(out.account).map(|a| a.signature.clone()).unwrap_or_default();
+                        let mut d = Draft::from_outgoing(out, &signature);
+                        d.title = "message".into();
+                        self.draft = Some(d);
+                    }
+                    Err(e) => self.notice = Some(format!("Could not edit: {e:?}")),
+                },
+                Action::DiscardSend(id) => match self.store.discard_send(id) {
+                    Ok(()) => self.notice = Some("Discarded the unsent message".into()),
+                    Err(e) => self.notice = Some(format!("Could not discard: {e:?}")),
+                },
                 Action::ListNext => {
                     if self.selected + 1 < v.total {
                         self.selected += 1;
@@ -1812,11 +1832,13 @@ impl App {
             };
             put(p, text_x, 100.0, rect.top() + 13.0, &a.name, body_strong(13.0), VALUE);
             let status = match a.sync {
+                SyncState::Idle if a.send_failed > 0 => "send failed",
                 SyncState::Idle => "idle",
                 SyncState::Syncing => "sync",
+                SyncState::Failed if a.detail.as_deref().is_some_and(|d| !d.starts_with("authentication failed")) => "offline",
                 SyncState::Failed => "sign in",
             };
-            let col = if a.sync == SyncState::Failed { FAULT } else { LEGEND };
+            let col = if a.sync == SyncState::Failed || a.send_failed > 0 { FAULT } else { LEGEND };
             let status = match a.indexed {
                 Some((done, total)) if a.sync != SyncState::Failed && done < total => format!("{status}, indexing {done} of {total}"),
                 Some(_) if a.sync == SyncState::Idle => format!("{status}, indexed"),
@@ -1841,7 +1863,10 @@ impl App {
             }
             put(p, rect.left() + 12.0, 120.0, rect.center().y, f.folder.name(), body(13.0), if on { VALUE } else { LEGEND });
             let n = f.unread;
-            if n > 0 {
+            let failed = if f.folder == Folder::Sent { self.store.failed_sends() } else { 0 };
+            if failed > 0 {
+                put_right(p, rect.right() - 6.0, rect.center().y, &format!("{failed} failed"), figure(11.0), FAULT);
+            } else if n > 0 {
                 put_right(p, rect.right() - 6.0, rect.center().y, &n.to_string(), figure(11.0), if on { READOUT } else { LEGEND });
             }
             ui.ctx().accesskit_node_builder(resp.id, |node| {
@@ -2939,6 +2964,12 @@ fn paint_row(p: &egui::Painter, rect: egui::Rect, m: &Summary, selected: bool, p
         let g = p.layout_no_wrap(name.to_uppercase(), legend_font(9.5), LEGEND.gamma_multiply(0.8));
         let w = g.size().x;
         p.galley(Pos2::new(tail - w, cy - g.size().y / 2.0), g, LEGEND);
+        tail -= w + 14.0;
+    }
+    if m.send_error.is_some() {
+        let g = p.layout_no_wrap("SEND FAILED".into(), legend_font(9.5), FAULT);
+        let w = g.size().x;
+        p.galley(Pos2::new(tail - w, cy - g.size().y / 2.0), g, FAULT);
         tail -= w + 14.0;
     }
     if m.remote {

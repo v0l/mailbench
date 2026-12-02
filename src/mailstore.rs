@@ -52,6 +52,7 @@ pub struct AccountInfo {
     pub unread: usize,
     pub sync: SyncState,
     pub detail: Option<String>,
+    pub send_failed: usize,
     pub indexed: Option<(usize, usize)>,
     pub signature: String,
     pub server_folders: bool,
@@ -126,6 +127,7 @@ pub struct Summary {
     pub thread: u32,
     pub remote: bool,
     pub date: Option<i64>,
+    pub send_error: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -237,6 +239,7 @@ pub struct ThreadItem {
     pub sent: String,
     pub mine: bool,
     pub draft: bool,
+    pub send_error: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -361,7 +364,7 @@ pub trait MailStore {
     fn get(&self, id: MessageId) -> Result<Message, StoreError>;
     fn prefetch(&self, _ids: &[MessageId]) {}
     fn thread(&self, id: MessageId) -> Vec<ThreadItem> {
-        self.get(id).map(|m| vec![ThreadItem { mine: m.folder == Folder::Sent, draft: false, from_address: m.from_address, to: m.to, sent: m.sent, summary: m.summary, folder: m.folder }]).unwrap_or_default()
+        self.get(id).map(|m| vec![ThreadItem { mine: m.folder == Folder::Sent, draft: false, send_error: None, from_address: m.from_address, to: m.to, sent: m.sent, summary: m.summary, folder: m.folder }]).unwrap_or_default()
     }
     fn set_flags(&mut self, id: MessageId, change: FlagChange) -> Result<(), StoreError>;
     fn move_to(&mut self, id: MessageId, folder: Folder) -> Result<(), StoreError>;
@@ -473,6 +476,22 @@ pub trait MailStore {
 
     fn undo_send(&mut self, _id: MessageId) -> Result<Option<Outgoing>, StoreError> {
         Ok(None)
+    }
+
+    fn retry_send(&mut self, _id: MessageId) -> Result<(), StoreError> {
+        Err(StoreError::NotFound)
+    }
+
+    fn edit_send(&mut self, _id: MessageId) -> Result<Outgoing, StoreError> {
+        Err(StoreError::NotFound)
+    }
+
+    fn discard_send(&mut self, _id: MessageId) -> Result<(), StoreError> {
+        Err(StoreError::NotFound)
+    }
+
+    fn failed_sends(&self) -> usize {
+        0
     }
 
     fn suggest(&self, _text: &str, _limit: usize) -> Vec<Contact> {

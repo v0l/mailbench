@@ -5,6 +5,30 @@ fn recipients_line(list: &[String]) -> String {
     if list.is_empty() { "no recipients".into() } else { list.join(", ") }
 }
 
+fn send_failed_card(ui: &mut Ui, narrow: bool, reason: &str, id: MessageId, actions: &mut Vec<Action>) {
+    egui::Frame::NONE
+        .stroke(egui::Stroke::new(1.0, FAULT))
+        .inner_margin(Margin::same(10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            Line::new().legend("send failed").tint(FAULT).show(ui);
+            ui.add(egui::Label::new(egui::RichText::new(format!("The server refused this message: {reason}")).font(body(13.0)).color(VALUE)).wrap());
+            ui.add(egui::Label::new(egui::RichText::new("It was not delivered. Edit it, try again, or discard it.").font(body(12.0)).color(LEGEND)).wrap());
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                if tap_key(ui, narrow, Key::new("edit").solid(READOUT).min_width(90.0)).clicked() {
+                    actions.push(Action::EditSend(id));
+                }
+                if tap_key(ui, narrow, Key::new("retry").outline(VALUE).min_width(90.0)).clicked() {
+                    actions.push(Action::RetrySend(id));
+                }
+                if tap_key(ui, narrow, Key::new("discard").outline(FAULT).min_width(90.0)).clicked() {
+                    actions.push(Action::DiscardSend(id));
+                }
+            });
+        });
+}
+
 impl App {
     pub(super) fn reader(&mut self, ui: &mut Ui, v: &View, accounts: &[AccountInfo], actions: &mut Vec<Action>) {
         let Some(m) = &v.current else {
@@ -89,6 +113,11 @@ impl App {
                     if tap_key(ui, narrow, Key::new("continue editing").outline(WARN)).clicked() || r.toggle {
                         actions.push(Action::EditDraft(id));
                     }
+                    continue;
+                }
+                if let Some(reason) = &t.send_error {
+                    let reason = reason.clone();
+                    send_failed_card(ui, narrow, &reason, id, actions);
                     continue;
                 }
                 if r.toggle {
