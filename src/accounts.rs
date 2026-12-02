@@ -264,29 +264,98 @@ struct Fresh {
     cfg: AccountConfig,
     store_path: Option<Store>,
     inner: Option<Account>,
+    oauth_override: Option<(oauth::Endpoints, oauth::Client)>,
+}
+
+const REFRESH_MARGIN: i64 = 120;
+
+fn refresh_lock(account_id: &str) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+    static LOCKS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>>> =
+        std::sync::OnceLock::new();
+    let mut map = LOCKS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    map.entry(account_id.to_string()).or_default().clone()
+}
+
+fn oauth_tokens(cfg: &AccountConfig) -> Option<&OAuthTokens> {
+    match &cfg.credential {
+        Credential::OAuth { tokens, .. } => Some(tokens),
+        _ => None,
+    }
+}
+
+fn save_tokens(store: &Store, cfg: &AccountConfig) -> Result<()> {
+    let stored = store
+        .get(KIND, &cfg.id)?
+        .and_then(|raw| serde_json::from_slice::<AccountConfig>(&raw).ok());
+    let newer_stored = match (stored.as_ref().and_then(oauth_tokens), oauth_tokens(cfg)) {
+        (Some(on_disk), Some(ours)) => on_disk.expires_at > ours.expires_at,
+        _ => false,
+    };
+    if newer_stored {
+        return Ok(());
+    }
+    save(store, cfg)
 }
 
 impl Fresh {
-    async fn ready(&mut self) -> Result<&mut Account> {
-        if let Credential::OAuth { provider, tokens } = &self.cfg.credential {
-            if tokens.expires_at - now() < 120 {
-                let provider = *provider;
-                let refresh_token = tokens.refresh_token.clone();
-                let client = oauth::client_for(provider)
-                    .ok_or_else(|| BackendError::Auth(oauth::missing_client_note(provider)))?;
-                let fresh = tokio::task::spawn_blocking(move || {
-                    oauth::refresh(&oauth::endpoints(provider), &client, &refresh_token)
-                })
-                .await
-                .map_err(|e| BackendError::Auth(e.to_string()))?
-                .map_err(BackendError::Auth)?;
-                self.cfg.credential = Credential::OAuth { provider, tokens: fresh };
-                if let Some(store) = &self.store_path {
-                    save(store, &self.cfg)?;
-                }
-                self.inner = None;
-            }
+    fn new(cfg: AccountConfig, store: Option<Store>) -> Self {
+        Fresh { cfg, store_path: store, inner: None, oauth_override: None }
+    }
+
+    fn forked(&self) -> Fresh {
+        let store = self.store_path.as_ref().and_then(|s| s.try_clone().ok());
+        Fresh { cfg: self.cfg.clone(), store_path: store, inner: None, oauth_override: self.oauth_override.clone() }
+    }
+
+    fn adopt_stored_tokens(&mut self) {
+        let Some(store) = &self.store_path else { return };
+        let Some(raw) = store.get(KIND, &self.cfg.id).ok().flatten() else { return };
+        let Ok(stored) = serde_json::from_slice::<AccountConfig>(&raw) else { return };
+        let (Some(theirs), Some(ours)) = (oauth_tokens(&stored), oauth_tokens(&self.cfg)) else { return };
+        if theirs.expires_at > ours.expires_at {
+            self.cfg.credential = stored.credential.clone();
+            self.inner = None;
         }
+    }
+
+    async fn refresh_if_due(&mut self) -> Result<()> {
+        let due = |cfg: &AccountConfig| oauth_tokens(cfg).is_some_and(|t| t.expires_at - now() < REFRESH_MARGIN);
+        if !due(&self.cfg) {
+            return Ok(());
+        }
+        let lock = refresh_lock(&self.cfg.id);
+        let _guard = lock.lock().await;
+        self.adopt_stored_tokens();
+        let Credential::OAuth { provider, tokens } = &self.cfg.credential else { return Ok(()) };
+        if tokens.expires_at - now() >= REFRESH_MARGIN {
+            return Ok(());
+        }
+        let provider = *provider;
+        let refresh_token = tokens.refresh_token.clone();
+        let (endpoints, client) = match &self.oauth_override {
+            Some(pair) => pair.clone(),
+            None => (
+                oauth::endpoints(provider),
+                oauth::client_for(provider).ok_or_else(|| BackendError::Auth(oauth::missing_client_note(provider)))?,
+            ),
+        };
+        let fresh = tokio::task::spawn_blocking(move || oauth::refresh(&endpoints, &client, &refresh_token))
+            .await
+            .map_err(|e| BackendError::Connection(e.to_string()))?
+            .map_err(|e| match e {
+                oauth::TokenError::Network(m) => BackendError::Connection(m),
+                oauth::TokenError::Rejected(m) => BackendError::Auth(m),
+            })?;
+        self.cfg.credential = Credential::OAuth { provider, tokens: fresh };
+        if let Some(store) = &self.store_path {
+            save_tokens(store, &self.cfg)?;
+        }
+        self.inner = None;
+        Ok(())
+    }
+
+    async fn ready(&mut self) -> Result<&mut Account> {
+        self.refresh_if_due().await?;
         if self.inner.is_none() {
             self.inner = Some(build_account(&self.cfg));
         }
@@ -300,8 +369,7 @@ impl Backend for Fresh {
         "imap"
     }
     fn fork(&self) -> Option<Box<dyn Backend>> {
-        let store = self.store_path.as_ref().and_then(|s| s.try_clone().ok());
-        Some(Box::new(Fresh { cfg: self.cfg.clone(), store_path: store, inner: None }))
+        Some(Box::new(self.forked()))
     }
     async fn capabilities(&mut self) -> Result<Capabilities> {
         self.ready().await?.capabilities().await
@@ -464,7 +532,7 @@ pub fn setup_for(cfg: &AccountConfig, store: &Store) -> Result<AccountSetup> {
         Credential::Jmap { .. } => Box::new(jmap_backend(cfg)?),
         Credential::Password(_) => Box::new(build_account(cfg)),
         Credential::Chat { .. } => return Err(BackendError::Auth("chat accounts have no mail backend".into())),
-        Credential::OAuth { .. } => Box::new(Fresh { cfg: cfg.clone(), store_path: Some(store.try_clone()?), inner: None }),
+        Credential::OAuth { .. } => Box::new(Fresh::new(cfg.clone(), Some(store.try_clone()?))),
     };
     Ok(AccountSetup {
         id: cfg.id.clone(),
@@ -513,7 +581,7 @@ pub fn run_checks(cfg: &AccountConfig, mut report: impl FnMut(Step, std::result:
         if tokens.expires_at - now() < 60 {
             let fresh = oauth::client_for(*provider)
                 .ok_or_else(|| oauth::missing_client_note(*provider))
-                .and_then(|c| oauth::refresh(&oauth::endpoints(*provider), &c, &tokens.refresh_token));
+                .and_then(|c| oauth::refresh(&oauth::endpoints(*provider), &c, &tokens.refresh_token).map_err(|e| e.to_string()));
             match fresh {
                 Ok(t) => cfg.credential = Credential::OAuth { provider: *provider, tokens: t },
                 Err(e) => {
@@ -681,5 +749,181 @@ mod tests {
         let back: AccountConfig = serde_json::from_value(v).unwrap();
         assert_eq!(back.name, "nostr");
         assert_eq!(unique_name(&back.name, &back.id, &[back.clone()]), "nostr");
+    }
+
+    struct TokenServer {
+        url: String,
+        requests: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    fn token_server(reject: bool) -> TokenServer {
+        use std::io::{Read, Write};
+        use std::sync::atomic::Ordering;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/token", listener.local_addr().unwrap().port());
+        let requests = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = requests.clone();
+        std::thread::spawn(move || {
+            let mut current = "refresh-0".to_string();
+            for stream in listener.incoming() {
+                let Ok(mut s) = stream else { break };
+                let mut raw = Vec::new();
+                let mut buf = [0u8; 4096];
+                let body = loop {
+                    let n = s.read(&mut buf).unwrap_or(0);
+                    raw.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&raw).into_owned();
+                    if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                        let len: usize = head
+                            .lines()
+                            .find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap()))
+                            .unwrap_or(0);
+                        if body.len() >= len {
+                            break body.to_string();
+                        }
+                    }
+                    if n == 0 {
+                        break String::new();
+                    }
+                };
+                let n = counter.fetch_add(1, Ordering::SeqCst) + 1;
+                let presented = body.split('&').find_map(|p| p.strip_prefix("refresh_token=")).unwrap_or("").to_string();
+                let (status, json) = if reject || presented != current {
+                    ("400 Bad Request", r#"{"error":"invalid_grant","error_description":"token already used"}"#.to_string())
+                } else {
+                    current = format!("refresh-{n}");
+                    ("200 OK", format!(r#"{{"access_token":"access-token-rotated-{n}","refresh_token":"{current}","expires_in":3600}}"#))
+                };
+                let _ = s.write_all(
+                    format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json}", json.len())
+                        .as_bytes(),
+                );
+            }
+        });
+        TokenServer { url, requests }
+    }
+
+    fn oauth_cfg(expires_in: i64) -> AccountConfig {
+        let mut c = cfg("imap.example.test");
+        c.id = "oauth-acct".into();
+        c.credential = Credential::OAuth {
+            provider: Provider::Microsoft,
+            tokens: OAuthTokens { access_token: "access-token-original".into(), refresh_token: "refresh-0".into(), expires_at: now() + expires_in },
+        };
+        c
+    }
+
+    fn forkable(cfg: &AccountConfig, store: &Store, url: &str) -> Fresh {
+        let mut f = Fresh::new(cfg.clone(), Some(store.try_clone().unwrap()));
+        let mut ep = oauth::endpoints(Provider::Microsoft);
+        ep.token_url = url.to_string();
+        f.oauth_override = Some((ep, oauth::Client { id: "cid".into(), secret: None }));
+        f
+    }
+
+    fn new_store(dir: &std::path::Path) -> Store {
+        Store::create(&dir.join("mail.db"), None, Some(("pw", crate::store::KdfParams::fast()))).unwrap()
+    }
+
+    fn stored_tokens(store: &Store, id: &str) -> OAuthTokens {
+        let raw = store.get(KIND, id).unwrap().unwrap();
+        oauth_tokens(&serde_json::from_slice::<AccountConfig>(&raw).unwrap()).unwrap().clone()
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn three_forks_of_an_expired_account_refresh_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = new_store(dir.path());
+        let server = token_server(false);
+        let cfg = oauth_cfg(-10);
+        save(&store, &cfg).unwrap();
+        let root = forkable(&cfg, &store, &server.url);
+        let mut tasks = Vec::new();
+        for _ in 0..3 {
+            let mut f = root.forked();
+            tasks.push(tokio::spawn(async move { f.refresh_if_due().await }));
+        }
+        for t in tasks {
+            t.await.unwrap().unwrap();
+        }
+        assert_eq!(server.requests.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let saved = stored_tokens(&store, &cfg.id);
+        assert_eq!(saved.refresh_token, "refresh-1");
+        assert_eq!(saved.access_token, "access-token-rotated-1");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_fork_started_after_a_refresh_uses_the_saved_tokens() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = new_store(dir.path());
+        let server = token_server(false);
+        let cfg = oauth_cfg(-10);
+        save(&store, &cfg).unwrap();
+        forkable(&cfg, &store, &server.url).refresh_if_due().await.unwrap();
+        let mut late = forkable(&cfg, &store, &server.url);
+        late.refresh_if_due().await.unwrap();
+        assert_eq!(server.requests.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(oauth_tokens(&late.cfg).unwrap().refresh_token, "refresh-1");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn tokens_are_refreshed_only_inside_the_margin() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = new_store(dir.path());
+        let server = token_server(false);
+        let outside = oauth_cfg(130);
+        forkable(&outside, &store, &server.url).refresh_if_due().await.unwrap();
+        assert_eq!(server.requests.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let inside = oauth_cfg(100);
+        forkable(&inside, &store, &server.url).refresh_if_due().await.unwrap();
+        assert_eq!(server.requests.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn invalid_grant_is_an_auth_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = new_store(dir.path());
+        let server = token_server(true);
+        let err = forkable(&oauth_cfg(-10), &store, &server.url).refresh_if_due().await.unwrap_err();
+        assert!(matches!(err, BackendError::Auth(ref m) if m.contains("invalid_grant")), "{err:?}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_unreachable_token_server_is_a_connection_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = new_store(dir.path());
+        let dead = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            format!("http://127.0.0.1:{}/token", l.local_addr().unwrap().port())
+        };
+        let err = forkable(&oauth_cfg(-10), &store, &dead).refresh_if_due().await.unwrap_err();
+        assert!(matches!(err, BackendError::Connection(_)), "{err:?}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_save_never_moves_expiry_backwards() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = new_store(dir.path());
+        let newer = oauth_cfg(3000);
+        save(&store, &newer).unwrap();
+        save_tokens(&store, &oauth_cfg(500)).unwrap();
+        assert_eq!(stored_tokens(&store, &newer.id), oauth_tokens(&newer).unwrap().clone());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn refreshed_tokens_are_encrypted_in_the_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = new_store(dir.path());
+        let server = token_server(false);
+        let cfg = oauth_cfg(-10);
+        save(&store, &cfg).unwrap();
+        forkable(&cfg, &store, &server.url).refresh_if_due().await.unwrap();
+        drop(store);
+        for entry in std::fs::read_dir(dir.path()).unwrap() {
+            let bytes = std::fs::read(entry.unwrap().path()).unwrap();
+            for needle in ["access-token-rotated-1", "refresh-1", "access-token-original"] {
+                assert!(!bytes.windows(needle.len()).any(|w| w == needle.as_bytes()), "{needle} found in the store files");
+            }
+        }
     }
 }
