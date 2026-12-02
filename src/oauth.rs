@@ -204,18 +204,35 @@ fn now() -> i64 {
         .unwrap_or(0)
 }
 
-fn post_form(url: &str, form: &[(&str, &str)]) -> Result<String, String> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TokenError {
+    Network(String),
+    Rejected(String),
+}
+
+impl std::fmt::Display for TokenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TokenError::Network(e) | TokenError::Rejected(e) => f.write_str(e),
+        }
+    }
+}
+
+fn post_form(url: &str, form: &[(&str, &str)]) -> Result<String, TokenError> {
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build();
     match agent.post(url).send_form(form) {
-        Ok(resp) => resp.into_string().map_err(|e| e.to_string()),
-        Err(ureq::Error::Status(_, resp)) => {
+        Ok(resp) => resp.into_string().map_err(|e| TokenError::Network(e.to_string())),
+        Err(ureq::Error::Status(code, resp)) => {
             let body = resp.into_string().unwrap_or_default();
+            if code >= 500 {
+                return Err(TokenError::Network(format!("the provider answered {code}")));
+            }
             match parse_token_response(&body, None, 0) {
-                Err(e) => Err(e),
-                Ok(_) => Err("token request failed".into()),
+                Err(e) => Err(TokenError::Rejected(e)),
+                Ok(_) => Err(TokenError::Rejected("token request failed".into())),
             }
         }
-        Err(e) => Err(format!("could not reach the provider: {e}")),
+        Err(e) => Err(TokenError::Network(format!("could not reach the provider: {e}"))),
     }
 }
 
@@ -230,11 +247,11 @@ pub fn exchange(ep: &Endpoints, client: &Client, code: &str, verifier: &str, red
     if let Some(secret) = &client.secret {
         form.push(("client_secret", secret.as_str()));
     }
-    let body = post_form(&ep.token_url, &form)?;
+    let body = post_form(&ep.token_url, &form).map_err(|e| e.to_string())?;
     parse_token_response(&body, None, now())
 }
 
-pub fn refresh(ep: &Endpoints, client: &Client, refresh_token: &str) -> Result<OAuthTokens, String> {
+pub fn refresh(ep: &Endpoints, client: &Client, refresh_token: &str) -> Result<OAuthTokens, TokenError> {
     let mut form = vec![
         ("grant_type", "refresh_token"),
         ("refresh_token", refresh_token),
@@ -244,7 +261,7 @@ pub fn refresh(ep: &Endpoints, client: &Client, refresh_token: &str) -> Result<O
         form.push(("client_secret", secret.as_str()));
     }
     let body = post_form(&ep.token_url, &form)?;
-    parse_token_response(&body, Some(refresh_token), now())
+    parse_token_response(&body, Some(refresh_token), now()).map_err(TokenError::Rejected)
 }
 
 fn wait_for_request(listener: &TcpListener, timeout: Duration) -> Result<(TcpStream, String), String> {
