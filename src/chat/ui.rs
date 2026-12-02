@@ -682,21 +682,22 @@ impl ChatView {
             if ui.add(Key::new("fail next send").outline(LEGEND)).clicked() {
                 handle.fail_next_sends(1);
             }
-            if ui.add(Key::new("script message").outline(LEGEND)).clicked() {
-                if let Some(room) = self.selected.clone() {
-                    let who =
-                        self.ctrl.state.room(&room).and_then(|r| {
-                            r.members.iter().find(|m| &m.id != self.ctrl.me()).cloned()
-                        });
-                    if let Some(who) = who {
-                        self.script_seq += 1;
-                        handle.typing(&room, who.id.as_str(), true);
-                        handle.say(
-                            &room,
-                            who.id.as_str(),
-                            &format!("Scripted message {}", self.script_seq),
-                        );
-                    }
+            if ui.add(Key::new("script message").outline(LEGEND)).clicked()
+                && let Some(room) = self.selected.clone()
+            {
+                let who = self
+                    .ctrl
+                    .state
+                    .room(&room)
+                    .and_then(|r| r.members.iter().find(|m| &m.id != self.ctrl.me()).cloned());
+                if let Some(who) = who {
+                    self.script_seq += 1;
+                    handle.typing(&room, who.id.as_str(), true);
+                    handle.say(
+                        &room,
+                        who.id.as_str(),
+                        &format!("Scripted message {}", self.script_seq),
+                    );
                 }
             }
         });
@@ -735,7 +736,7 @@ impl ChatView {
                 ui.horizontal_wrapped(|ui| {
                     text_line(ui, &count, 11.5, false);
                     if !room.topic.is_empty() {
-                        text_line(ui, format!("{}", room.topic), 11.5, false);
+                        text_line(ui, room.topic.to_string(), 11.5, false);
                     }
                 });
                 if !narrow {
@@ -889,19 +890,17 @@ impl ChatView {
             self.to_bottom = false;
         }
         self.at_bottom = at_bottom;
-        if let Some((r, off, h)) = self.requested.clone() {
-            if r == room.id {
-                if self
-                    .ctrl
-                    .history_arrived
-                    .as_ref()
-                    .is_some_and(|(ar, _)| ar == &room.id)
-                {
-                    self.ctrl.history_arrived = None;
-                    self.shift = Some((off, h));
-                    self.requested = None;
-                }
-            }
+        if let Some((r, off, h)) = self.requested.clone()
+            && r == room.id
+            && self
+                .ctrl
+                .history_arrived
+                .as_ref()
+                .is_some_and(|(ar, _)| ar == &room.id)
+        {
+            self.ctrl.history_arrived = None;
+            self.shift = Some((off, h));
+            self.requested = None;
         }
         if let Some((off, h)) = self.shift.take() {
             let target = off + (out.content_size.y - h).max(0.0);
@@ -1125,11 +1124,11 @@ impl ChatView {
                                 act(Act::Reply(m.id.clone()));
                                 ui.close();
                             }
-                            if caps.reactions {
-                                if let Some(i) = menu.row(ui, &REACTIONS, VALUE) {
-                                    act(Act::React(m.id.clone(), REACTIONS[i].to_string()));
-                                    ui.close();
-                                }
+                            if caps.reactions
+                                && let Some(i) = menu.row(ui, &REACTIONS, VALUE)
+                            {
+                                act(Act::React(m.id.clone(), REACTIONS[i].to_string()));
+                                ui.close();
                             }
                             if own && caps.edit && menu.key(ui, "edit", VALUE) {
                                 act(Act::Edit(m.id.clone(), m.body.clone()));
@@ -1303,17 +1302,16 @@ impl ChatView {
                         if m.role != Role::Member {
                             chip(ui, m.role.label(), LEGEND, false);
                         }
-                        if self.ctrl.caps.presence {
-                            if let Some(p) =
+                        if self.ctrl.caps.presence
+                            && let Some(p) =
                                 self.ctrl.state.presence.get(&m.id).copied().or(m.presence)
-                            {
-                                let tint = if p == Presence::Online { OK } else { LEGEND };
-                                dot(
-                                    ui.painter(),
-                                    egui::pos2(ui.cursor().left() + 4.0, ui.cursor().center().y),
-                                    tint,
-                                );
-                            }
+                        {
+                            let tint = if p == Presence::Online { OK } else { LEGEND };
+                            dot(
+                                ui.painter(),
+                                egui::pos2(ui.cursor().left() + 4.0, ui.cursor().center().y),
+                                tint,
+                            );
                         }
                     });
                     ui.add_space(2.0);

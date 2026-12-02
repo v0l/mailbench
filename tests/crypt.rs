@@ -12,8 +12,8 @@ use openssl::stack::Stack;
 use openssl::x509::extension::{BasicConstraints, SubjectAlternativeName};
 use openssl::x509::{X509, X509NameBuilder};
 use pgp::composed::{
-    Deserializable, EncryptionCaps, KeyType, MessageBuilder, SecretKeyParamsBuilder,
-    SignedPublicKey, SignedSecretKey, SubkeyParamsBuilder,
+    EncryptionCaps, KeyType, MessageBuilder, SecretKeyParamsBuilder, SignedPublicKey,
+    SignedSecretKey, SubkeyParamsBuilder,
 };
 use pgp::crypto::ecc_curve::ECCCurve;
 use pgp::crypto::sym::SymmetricKeyAlgorithm;
@@ -166,7 +166,7 @@ fn smime_signed_by_a_trusted_root_shows_the_signer() {
     let root = make_cert("Test Root", None, None, true, 30);
     let leaf = make_cert("Ada", Some("ada@example.com"), Some(&root), false, 30);
     let mail = sign(&leaf, b"Content-Type: text/plain\r\n\r\nhello\r\n");
-    let trust = trust_store_with(&[root.cert.clone()]).unwrap();
+    let trust = trust_store_with(std::slice::from_ref(&root.cert)).unwrap();
     let verdict = smime_verify(&mail, &trust).unwrap();
     assert_eq!(verdict.state, SmimeState::Trusted);
     let signer = verdict.signer.unwrap();
@@ -197,7 +197,7 @@ fn smime_tampered_body_is_a_bad_signature() {
     let tampered = String::from_utf8(mail)
         .unwrap()
         .replace("pay 100", "pay 999");
-    let trust = trust_store_with(&[root.cert.clone()]).unwrap();
+    let trust = trust_store_with(std::slice::from_ref(&root.cert)).unwrap();
     let verdict = smime_verify(tampered.as_bytes(), &trust).unwrap();
     assert!(matches!(verdict.state, SmimeState::BadSignature(_)));
     assert!(verdict.content.is_none());

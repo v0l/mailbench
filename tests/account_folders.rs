@@ -2,7 +2,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mailbench::app::App;
 use mailbench::backend::*;
-use mailbench::mailstore::{self as ms, MailStore, Query};
+use mailbench::mailstore::{self as ms, Query};
 use mailbench::real::{AccountSetup, RealStore};
 use mailbench::store::{KdfParams, Store, Unlock};
 use std::time::{Duration, Instant};
@@ -275,7 +275,7 @@ fn the_phone_layout_reaches_account_folders_with_44px_targets() {
     h.get_by_label_contains("folders").click();
     h.run();
     h.run();
-    let target = h.get_by_label_contains("dms archive").rect();
+    let _target = h.get_by_label_contains("dms archive").rect();
     h.get_by_label_contains("dms archive").scroll_to_me();
     h.run();
     h.run();

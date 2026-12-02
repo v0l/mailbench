@@ -212,6 +212,7 @@ struct SeenAddress {
     key: String,
 }
 
+#[allow(clippy::large_enum_variant)]
 pub enum Outbound {
     Gone,
     Held,
@@ -427,16 +428,6 @@ fn recipients(list: &str, lenient: bool) -> Vec<Address> {
         .collect()
 }
 
-fn thread_refs(m: &MessageSummary) -> Vec<String> {
-    let mut refs = m.references.clone();
-    for r in &m.in_reply_to {
-        if !refs.contains(r) {
-            refs.push(r.clone());
-        }
-    }
-    refs
-}
-
 fn draft_key(message_id: &str) -> String {
     format!("d{:x}", stable_id(message_id))
 }
@@ -632,16 +623,16 @@ impl Shared {
                     uids.retain(|u| *u != wanted);
                     cancelled = true;
                     let _ = store.delete(OUTBOX, &key);
-                    if !uids.is_empty() {
-                        if let Ok(raw) = serde_json::to_vec(&Op::MoveSet {
+                    if !uids.is_empty()
+                        && let Ok(raw) = serde_json::to_vec(&Op::MoveSet {
                             account,
                             folder: f,
                             uids,
                             uid_validity,
                             to,
-                        }) {
-                            let _ = store.put(OUTBOX, &key, &raw);
-                        }
+                        })
+                    {
+                        let _ = store.put(OUTBOX, &key, &raw);
                     }
                 }
                 Op::FlagsSet {
@@ -655,17 +646,17 @@ impl Shared {
                     uids.retain(|u| *u != wanted);
                     cancelled = true;
                     let _ = store.delete(OUTBOX, &key);
-                    if !uids.is_empty() {
-                        if let Ok(raw) = serde_json::to_vec(&Op::FlagsSet {
+                    if !uids.is_empty()
+                        && let Ok(raw) = serde_json::to_vec(&Op::FlagsSet {
                             account,
                             folder: f,
                             uids,
                             uid_validity,
                             seen,
                             flagged,
-                        }) {
-                            let _ = store.put(OUTBOX, &key, &raw);
-                        }
+                        })
+                    {
+                        let _ = store.put(OUTBOX, &key, &raw);
                     }
                 }
                 _ => {}
@@ -767,10 +758,10 @@ impl Shared {
     }
 
     fn queue_parse(&self, e: &Entry) {
-        if lock(&self.parse_pending).insert(e.id) {
-            if let Some(tx) = lock(&self.parser).as_ref() {
-                let _ = tx.send(e.clone());
-            }
+        if lock(&self.parse_pending).insert(e.id)
+            && let Some(tx) = lock(&self.parser).as_ref()
+        {
+            let _ = tx.send(e.clone());
         }
     }
 
@@ -800,15 +791,16 @@ impl Shared {
         let source: &[u8] = inner.as_deref().unwrap_or(raw);
         let mut body = display::parse_body(source);
         let mut smime = None;
-        if crypt::signed_smime(source).is_some() {
-            if let Ok(verdict) = crypt::smime_verify_default(source) {
-                if body.paragraphs.is_empty() && body.html.is_empty() {
-                    if let Some(content) = &verdict.content {
-                        body = display::parse_body(&crypt::as_entity(content));
-                    }
-                }
-                smime = Some(verdict);
+        if crypt::signed_smime(source).is_some()
+            && let Ok(verdict) = crypt::smime_verify_default(source)
+        {
+            if body.paragraphs.is_empty()
+                && body.html.is_empty()
+                && let Some(content) = &verdict.content
+            {
+                body = display::parse_body(&crypt::as_entity(content));
             }
+            smime = Some(verdict);
         }
         (body, smime, note)
     }
@@ -984,10 +976,10 @@ impl Shared {
     fn outbox_in(store: &Store) -> Vec<(String, Op)> {
         let mut out = Vec::new();
         for key in store.list(OUTBOX).unwrap_or_default() {
-            if let Ok(Some(raw)) = store.get(OUTBOX, &key) {
-                if let Ok(op) = serde_json::from_slice::<Op>(&raw) {
-                    out.push((key, op));
-                }
+            if let Ok(Some(raw)) = store.get(OUTBOX, &key)
+                && let Ok(op) = serde_json::from_slice::<Op>(&raw)
+            {
+                out.push((key, op));
             }
         }
         out
@@ -1156,7 +1148,6 @@ impl Shared {
             html_alternative: self.send_html.load(Ordering::Relaxed),
             agent: msg.agent && msg.folder == ms::Folder::Drafts.name(),
             attachments,
-            ..Default::default()
         })
     }
 
@@ -1388,13 +1379,13 @@ impl Shared {
     pub fn mark_sent(&self, local: &str, message: &OutgoingMessage) {
         {
             let store = self.lock_store();
-            if let Some(raw) = store.get(LOCAL, local).ok().flatten() {
-                if let Ok(mut msg) = serde_json::from_slice::<LocalMsg>(&raw) {
-                    msg.sent_ok = true;
-                    msg.dirty = false;
-                    if let Ok(raw) = serde_json::to_vec(&msg) {
-                        let _ = store.put(LOCAL, local, &raw);
-                    }
+            if let Some(raw) = store.get(LOCAL, local).ok().flatten()
+                && let Ok(mut msg) = serde_json::from_slice::<LocalMsg>(&raw)
+            {
+                msg.sent_ok = true;
+                msg.dirty = false;
+                if let Ok(raw) = serde_json::to_vec(&msg) {
+                    let _ = store.put(LOCAL, local, &raw);
                 }
             }
         }
@@ -1503,12 +1494,11 @@ impl Shared {
                     flagged,
                     ..
                 } = op
+                    && *a == account.id
                 {
-                    if *a == account.id {
-                        let e = flag_ops.entry((folder.clone(), *uid)).or_default();
-                        e.0 = seen.or(e.0);
-                        e.1 = flagged.or(e.1);
-                    }
+                    let e = flag_ops.entry((folder.clone(), *uid)).or_default();
+                    e.0 = seen.or(e.0);
+                    e.1 = flagged.or(e.1);
                 }
             }
             {
@@ -1843,12 +1833,10 @@ fn builder(shared: Arc<Shared>) {
             shared.built.store(generation, Ordering::SeqCst);
             continue;
         }
-        if !first {
-            if let Some(wait) = quiet_left(&shared, user_seen) {
-                let guard = lock(&shared.wake_lock);
-                let _ = shared.wake.wait_timeout(guard, wait);
-                continue;
-            }
+        if !first && let Some(wait) = quiet_left(&shared, user_seen) {
+            let guard = lock(&shared.wake_lock);
+            let _ = shared.wake.wait_timeout(guard, wait);
+            continue;
         }
         let user = shared.user_gen.load(Ordering::SeqCst);
         let was_first = first;
@@ -1904,10 +1892,10 @@ pub fn purge_account(store: &Store, account: &str) -> Result<(), StoreError> {
     }
     for key in store.list(LOCAL).unwrap_or_default() {
         let raw = store.get(LOCAL, &key).ok().flatten();
-        if let Some(msg) = raw.and_then(|r| serde_json::from_slice::<LocalMsg>(&r).ok()) {
-            if msg.account == account {
-                let _ = store.delete(LOCAL, &key);
-            }
+        if let Some(msg) = raw.and_then(|r| serde_json::from_slice::<LocalMsg>(&r).ok())
+            && msg.account == account
+        {
+            let _ = store.delete(LOCAL, &key);
         }
     }
     Ok(())

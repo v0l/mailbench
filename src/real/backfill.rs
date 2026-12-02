@@ -53,7 +53,7 @@ fn plan(shared: &Shared, index: usize, cutoff: Option<i64>) -> (Vec<Candidate>, 
         .filter(|(f, u, _)| !have.contains(&(f.clone(), *u)))
         .map(|(folder, uid, date)| Candidate { folder, uid, date })
         .collect();
-    todo.sort_by(|a, b| b.date.cmp(&a.date));
+    todo.sort_by_key(|c| std::cmp::Reverse(c.date));
     (todo, total)
 }
 

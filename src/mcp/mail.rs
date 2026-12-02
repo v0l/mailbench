@@ -6,7 +6,6 @@ use crate::mailstore::{
 };
 use base64::Engine;
 use serde_json::{Value, json};
-use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -654,9 +653,9 @@ impl MailTools {
                 ),
                 json!({"id": id_text(m.summary.id), "attachment_id": which.to_string(), "name": name, "mime": mime, "size": a.data.len(), "encoding": "base64", "data": data}),
             );
-            r["content"]
-                .as_array_mut()
-                .map(|c| c.push(json!({"type": "image", "data": data, "mimeType": mime})));
+            if let Some(c) = r["content"].as_array_mut() {
+                c.push(json!({"type": "image", "data": data, "mimeType": mime}))
+            }
             return Ok(r);
         }
         let texty = mime.starts_with("text/")

@@ -478,10 +478,9 @@ fn no_menu_label_starts_with_a_capital() {
             let t = line.trim();
             if t.starts_with("(\"")
                 && (t.contains("Action::") || t.contains("VALUE") || t.contains("FAULT"))
+                && t[2..].chars().next().is_some_and(|c| c.is_uppercase())
             {
-                if t[2..].chars().next().is_some_and(|c| c.is_uppercase()) {
-                    bad.push(format!("{}:{}", path.display(), i + 1));
-                }
+                bad.push(format!("{}:{}", path.display(), i + 1));
             }
         }
     }

@@ -2,7 +2,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mailbench::app::App;
 use mailbench::backend::*;
-use mailbench::mailstore::{self as ms, MailStore, Query};
+use mailbench::mailstore::{self as ms, Query};
 use mailbench::real::{AccountSetup, RealStore};
 use mailbench::store::{KdfParams, Store};
 use nostr_relay_builder::MockRelay;
@@ -268,17 +268,21 @@ fn a_sender_picture_is_blocked_until_images_are_allowed_and_nip05_needs_proof() 
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
             h.run();
-            if let Ok(m) = h.state().1.store.get(id) {
-                if m.body_state == ms::BodyState::Ready && m.remote_images.is_some() {
-                    assert_eq!(m.remote_images.as_deref(), Some("img.example.test"));
-                    assert!(
-                        m.headers.all.iter().any(|(k, v)| k == "X-Nostr-Picture"
+            if let Ok(m) = h.state().1.store.get(id)
+                && m.body_state == ms::BodyState::Ready
+                && m.remote_images.is_some()
+            {
+                assert_eq!(m.remote_images.as_deref(), Some("img.example.test"));
+                assert!(
+                    m.headers
+                        .all
+                        .iter()
+                        .any(|(k, v)| k == "X-Nostr-Picture"
                             && v == "https://img.example.test/a.png")
-                    );
-                    assert!(!m.headers.all.iter().any(|(k, _)| k == "X-Nostr-Nip05"));
-                    assert!(!h.state().1.images_loaded.contains(&id));
-                    return;
-                }
+                );
+                assert!(!m.headers.all.iter().any(|(k, _)| k == "X-Nostr-Nip05"));
+                assert!(!h.state().1.images_loaded.contains(&id));
+                return;
             }
             assert!(Instant::now() < deadline, "picture header never appeared");
             std::thread::sleep(Duration::from_millis(100));

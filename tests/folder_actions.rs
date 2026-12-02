@@ -2,7 +2,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mailbench::app::App;
 use mailbench::backend::*;
-use mailbench::mailstore::{self as ms, MailStore, Outgoing, Query};
+use mailbench::mailstore::{self as ms, Outgoing, Query};
 use mailbench::real::{AccountSetup, RealStore};
 use mailbench::store::{KdfParams, Store, Unlock};
 use std::time::{Duration, Instant};

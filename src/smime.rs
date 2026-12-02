@@ -97,15 +97,15 @@ pub fn smime_decrypt(store: &Store, data: &[u8]) -> Result<Vec<u8>, CryptError> 
 pub fn os_trust_store() -> Result<X509Store, CryptError> {
     let mut builder = X509StoreBuilder::new().map_err(store_err)?;
     let probe = openssl_probe::probe();
-    if let Some(file) = &probe.cert_file {
-        if let Ok(lookup) = builder.add_lookup(X509Lookup::file()) {
-            let _ = lookup.load_cert_file(file, SslFiletype::PEM);
-        }
+    if let Some(file) = &probe.cert_file
+        && let Ok(lookup) = builder.add_lookup(X509Lookup::file())
+    {
+        let _ = lookup.load_cert_file(file, SslFiletype::PEM);
     }
-    if let Some(dir) = &probe.cert_dir {
-        if let (Ok(lookup), Some(d)) = (builder.add_lookup(X509Lookup::hash_dir()), dir.to_str()) {
-            let _ = lookup.add_dir(d, SslFiletype::PEM);
-        }
+    if let Some(dir) = &probe.cert_dir
+        && let (Ok(lookup), Some(d)) = (builder.add_lookup(X509Lookup::hash_dir()), dir.to_str())
+    {
+        let _ = lookup.add_dir(d, SslFiletype::PEM);
     }
     builder.set_default_paths().map_err(store_err)?;
     Ok(builder.build())

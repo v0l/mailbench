@@ -322,10 +322,10 @@ pub fn orientation(jpeg: &[u8]) -> Option<u16> {
     while i + 4 <= jpeg.len() && jpeg[i] == 0xFF && jpeg[i + 1] != 0xDA {
         let len = u16::from_be_bytes([jpeg[i + 2], jpeg[i + 3]]) as usize;
         let end = (i + 2 + len).min(jpeg.len());
-        if jpeg[i + 1] == 0xE1 {
-            if let Some(o) = orientation_of(&jpeg[i + 4..end]) {
-                return Some(o);
-            }
+        if jpeg[i + 1] == 0xE1
+            && let Some(o) = orientation_of(&jpeg[i + 4..end])
+        {
+            return Some(o);
         }
         i = end;
     }

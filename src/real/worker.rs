@@ -399,10 +399,10 @@ async fn push_outbox(
     done: &mut Vec<String>,
 ) -> Result<()> {
     for (key, op) in shared.outbox(account) {
-        if let Op::Send { local, .. } = &op {
-            if shared.is_held(local) {
-                continue;
-            }
+        if let Op::Send { local, .. } = &op
+            && shared.is_held(local)
+        {
+            continue;
         }
         match push(shared, backend, &op, account).await {
             Ok(()) => done.push(key),
@@ -656,11 +656,11 @@ pub(super) async fn run(
         let mut watch = None;
         match &result {
             Ok(()) => {
-                if picture_checked.is_none_or(|t| t.elapsed() >= PICTURE_REFRESH) {
-                    if let Ok(picture) = backend.own_picture().await {
-                        picture_checked = Some(Instant::now());
-                        shared.set_picture(index, picture);
-                    }
+                if picture_checked.is_none_or(|t| t.elapsed() >= PICTURE_REFRESH)
+                    && let Ok(picture) = backend.own_picture().await
+                {
+                    picture_checked = Some(Instant::now());
+                    shared.set_picture(index, picture);
                 }
                 watch = backend.watch(&inbox_name(&shared, &account)).await.ok();
                 shared.set_state(index, SyncState::Idle, None);

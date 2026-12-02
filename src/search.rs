@@ -300,7 +300,7 @@ mod tests {
     fn empty_and_blank_inputs() {
         assert!(Parsed::parse("").is_empty());
         assert!(Parsed::parse("   ").is_empty());
-        assert!(Parsed::parse("is:unread").has_text() == false);
+        assert!(!Parsed::parse("is:unread").has_text());
     }
 
     #[test]

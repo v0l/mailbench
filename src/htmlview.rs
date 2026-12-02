@@ -660,7 +660,6 @@ pub struct DocState {
     doc: BaseDocument,
     paint: f32,
     px_w: u32,
-    px_h: u32,
     fill: [u8; 3],
 }
 
@@ -755,7 +754,6 @@ pub fn render(body: &HtmlBody, key: &RenderKey) -> (Rendered, DocState) {
             doc,
             paint,
             px_w,
-            px_h,
             fill,
         },
     )

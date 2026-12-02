@@ -1,6 +1,6 @@
 use super::{
-    ALLOW_OPEN_KEY, Env, SETTINGS_KIND, TestRun, UPDATE_REPO, allow_open_setting, sec_summary,
-    strength, strength_tint,
+    ALLOW_OPEN_KEY, Env, SETTINGS_KIND, TestRun, UPDATE_REPO, allow_open_setting, strength,
+    strength_tint,
 };
 use crate::accounts::{self, AccountConfig, Credential};
 use crate::backend::{Security, StoreSink};
@@ -218,13 +218,6 @@ fn sec_label(s: &Security) -> String {
         Security::Tls => "TLS".into(),
         Security::StartTls => "STARTTLS".into(),
         Security::Plain => "none (not encrypted)".into(),
-    }
-}
-
-fn relays_of(c: &mut Credential) -> Option<&mut Vec<String>> {
-    match c {
-        Credential::Nostr { relays, .. } | Credential::NostrBunker { relays, .. } => Some(relays),
-        _ => None,
     }
 }
 
@@ -506,10 +499,10 @@ impl SettingsForm {
         } else {
             None
         };
-        if let Some(nav) = nav {
-            if self.page.press(nav) == Outcome::Leave {
-                self.acts.close = true;
-            }
+        if let Some(nav) = nav
+            && self.page.press(nav) == Outcome::Leave
+        {
+            self.acts.close = true;
         }
     }
 
@@ -551,10 +544,10 @@ impl SettingsForm {
         if let Some(i) = acts.remove {
             self.removing = Some(i);
         }
-        if let Some(id) = acts.accept_rename {
-            if self.accept_rename(store, &id) {
-                event = SettingsEvent::Rebuild;
-            }
+        if let Some(id) = acts.accept_rename
+            && self.accept_rename(store, &id)
+        {
+            event = SettingsEvent::Rebuild;
         }
         if let Some(id) = acts.dismiss_rename {
             self.dismiss_rename(store, &id);
@@ -597,10 +590,10 @@ impl SettingsForm {
             });
             self.methods = methods_of(store);
         }
-        if let Some(delta) = acts.shift {
-            if self.relocate(store, self.page.account, delta) {
-                event = SettingsEvent::Rebuild;
-            }
+        if let Some(delta) = acts.shift
+            && self.relocate(store, self.page.account, delta)
+        {
+            event = SettingsEvent::Rebuild;
         }
         if let Some(i) = acts.make_default {
             let mut moved = false;
@@ -618,10 +611,8 @@ impl SettingsForm {
             self.drafts = self.original.clone();
             self.relay_text.clear();
         }
-        if acts.apply && self.problem_count() == 0 {
-            if self.apply(store) {
-                event = SettingsEvent::Rebuild;
-            }
+        if acts.apply && self.problem_count() == 0 && self.apply(store) {
+            event = SettingsEvent::Rebuild;
         }
         if acts.add {
             if self.dirty() {
@@ -637,13 +628,11 @@ impl SettingsForm {
                 event = SettingsEvent::Close;
             }
         }
-        if acts.back {
-            if self.page.press(Nav::Back) == Outcome::Leave {
-                if self.dirty() {
-                    self.leaving = Some(Leave::Close);
-                } else {
-                    event = SettingsEvent::Close;
-                }
+        if acts.back && self.page.press(Nav::Back) == Outcome::Leave {
+            if self.dirty() {
+                self.leaving = Some(Leave::Close);
+            } else {
+                event = SettingsEvent::Close;
             }
         }
         if std::mem::take(&mut self.removed) {

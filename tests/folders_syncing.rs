@@ -2,7 +2,6 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use mailbench::app::App;
 use mailbench::backend::*;
-use mailbench::mailstore::MailStore;
 use mailbench::real::{AccountSetup, RealStore};
 use mailbench::store::{KdfParams, Store};
 use std::path::PathBuf;

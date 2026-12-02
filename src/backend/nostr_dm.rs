@@ -168,7 +168,7 @@ fn file_ref(content: &str, tags: &Tags) -> Option<FileRef> {
 }
 
 fn hex_decode(s: &str) -> Option<Vec<u8>> {
-    if s.len() % 2 != 0 || !s.is_ascii() {
+    if !s.len().is_multiple_of(2) || !s.is_ascii() {
         return None;
     }
     (0..s.len())
@@ -758,10 +758,10 @@ impl NostrBackend {
                     picture: non_empty(meta.picture),
                     nip05: None,
                 };
-                if let Some(id) = non_empty(meta.nip05) {
-                    if verify_nip05(&id, &ev.pubkey).await {
-                        profile.nip05 = Some(id);
-                    }
+                if let Some(id) = non_empty(meta.nip05)
+                    && verify_nip05(&id, &ev.pubkey).await
+                {
+                    profile.nip05 = Some(id);
                 }
                 found.insert(ev.pubkey, profile);
             }
@@ -791,11 +791,11 @@ impl NostrBackend {
                 continue;
             }
             self.newest_wrap = Some(self.newest_wrap.unwrap_or(0).max(wrap.created_at.as_secs()));
-            if let Ok(dm) = open_wrap(&self.signer, wrap).await {
-                if self.insert(dm.clone()) {
-                    added += 1;
-                    people.extend(dm.participants());
-                }
+            if let Ok(dm) = open_wrap(&self.signer, wrap).await
+                && self.insert(dm.clone())
+            {
+                added += 1;
+                people.extend(dm.participants());
             }
         }
         added += self.refresh_legacy(&client, &mut people).await?;
@@ -833,7 +833,7 @@ impl NostrBackend {
                 .fetch_events_from(self.relays.clone(), filter, FETCH_TIMEOUT)
                 .await
                 .map_err(conn)?;
-            events.extend(found.into_iter());
+            events.extend(found);
         }
         let mut added = 0;
         for event in events {
@@ -845,11 +845,11 @@ impl NostrBackend {
                     .unwrap_or(0)
                     .max(event.created_at.as_secs()),
             );
-            if let Ok(dm) = open_legacy(&self.signer, &me, &event).await {
-                if self.insert(dm.clone()) {
-                    added += 1;
-                    people.extend(dm.participants());
-                }
+            if let Ok(dm) = open_legacy(&self.signer, &me, &event).await
+                && self.insert(dm.clone())
+            {
+                added += 1;
+                people.extend(dm.participants());
             }
         }
         Ok(added)

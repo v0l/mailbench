@@ -105,10 +105,10 @@ pub(super) fn matches(e: &Entry, q: &Query, v: &View) -> bool {
             }
         }
     }
-    if let Some(l) = &p.label {
-        if !e.labels.iter().any(|x| x.to_lowercase() == *l) {
-            return false;
-        }
+    if let Some(l) = &p.label
+        && !e.labels.iter().any(|x| x.to_lowercase() == *l)
+    {
+        return false;
     }
     match q.filter {
         Filter::All => {}
@@ -327,10 +327,11 @@ fn ask_servers(
         for folder in folders.iter().filter(|f| f.selectable) {
             let ui = ui_folder(folder)
                 .unwrap_or_else(|| crate::mailstore::Folder::Other(index, folder.name.clone()));
-            if let Some(wanted) = &parsed.folder {
-                if ui.name().to_lowercase() != *wanted && folder.name.to_lowercase() != *wanted {
-                    continue;
-                }
+            if let Some(wanted) = &parsed.folder
+                && ui.name().to_lowercase() != *wanted
+                && folder.name.to_lowercase() != *wanted
+            {
+                continue;
             }
             if folders_hit.contains(&(index, folder.name.clone())) {
                 continue;

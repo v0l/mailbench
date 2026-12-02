@@ -152,7 +152,7 @@ fn every_hostile_body_stays_inside_the_untrusted_block() {
             &json!({"id": id_of(i), "include_html": h.html.is_some()}),
         );
         let text = base::ok(&v)["text"].as_str().unwrap();
-        if let Some(_) = h.html {
+        if h.html.is_some() {
             first_and_last_marker_hold(text, "Visible hello");
             let html = base::ok(&v)["html"].as_str().unwrap();
             first_and_last_marker_hold(html, h.after_marker);

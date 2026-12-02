@@ -8,6 +8,7 @@ const TAIL: [&str; 4] = [
     "> Doors open at nine.",
 ];
 
+#[allow(clippy::too_many_arguments)]
 fn spec(
     from: &'static str,
     address: &'static str,

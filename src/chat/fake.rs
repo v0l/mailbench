@@ -234,10 +234,10 @@ impl FakeHandle {
         batch.append(log);
         *log = batch;
         let last = log.last().cloned();
-        if let Some(r) = w.rooms.iter_mut().find(|r| &r.id == room) {
-            if r.last_message.is_none() {
-                r.last_message = last;
-            }
+        if let Some(r) = w.rooms.iter_mut().find(|r| &r.id == room)
+            && r.last_message.is_none()
+        {
+            r.last_message = last;
         }
     }
 
@@ -402,12 +402,12 @@ impl ChatBackend for FakeChat {
                 w.fail_sends -= 1;
                 return Err(ChatError::Rejected("the server refused the message".into()));
             }
-            if let Some(max) = w.caps.max_message_len {
-                if draft.body.chars().count() > max {
-                    return Err(ChatError::Rejected(format!(
-                        "messages are limited to {max} characters"
-                    )));
-                }
+            if let Some(max) = w.caps.max_message_len
+                && draft.body.chars().count() > max
+            {
+                return Err(ChatError::Rejected(format!(
+                    "messages are limited to {max} characters"
+                )));
             }
             w.lag
         };

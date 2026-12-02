@@ -5,7 +5,7 @@ use crate::backend::Security;
 use crate::kit::{form_footer, header_frame, pane_fill, title};
 use crate::oauth;
 use crate::real::RealStore;
-use crate::store::{KdfParams, Keychain, Store, StoreError, Unlock, UnlockMethods};
+use crate::store::{KdfParams, Keychain, Store, StoreError, Unlock};
 use egui::Ui;
 use egui_bench::prelude::*;
 use std::path::PathBuf;
@@ -94,7 +94,7 @@ pub(crate) fn strength_tint(label: &str) -> egui::Color32 {
 fn page(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     egui::Panel::top("shell-head")
         .frame(header_frame())
-        .show(ui, |ui| title(ui));
+        .show(ui, title);
     egui::CentralPanel::no_frame().show(ui, |ui| {
         pane_fill(ui, CHASSIS);
         egui::ScrollArea::vertical()
@@ -242,12 +242,11 @@ impl FirstForm {
                     ui.add_space(6.0);
                     status(ui, false, e);
                 }
-                if self.wants_password() {
-                    if let Some(p) = self.problem() {
-                        if !self.password.is_empty() || !self.confirm.is_empty() {
-                            hint(ui, p);
-                        }
-                    }
+                if self.wants_password()
+                    && let Some(p) = self.problem()
+                    && (!self.password.is_empty() || !self.confirm.is_empty())
+                {
+                    hint(ui, p);
                 }
                 form_footer(ui, |ui| {
                     if ui
@@ -502,6 +501,7 @@ pub struct AddForm {
     pub saved_error: Option<String>,
 }
 
+#[allow(clippy::large_enum_variant)]
 pub enum AddEvent {
     None,
     Save(AccountConfig),
@@ -948,10 +948,9 @@ impl AddForm {
                                         .enabled(tested && ok),
                                 )
                                 .clicked()
+                                && let Ok(cfg) = &parsed
                             {
-                                if let Ok(cfg) = &parsed {
-                                    event = AddEvent::Save(cfg.clone());
-                                }
+                                event = AddEvent::Save(cfg.clone());
                             }
                             if ui
                                 .add(
@@ -1002,10 +1001,11 @@ impl AddForm {
                         });
                         let parsed = self.config();
                         self.test.show(ui, parsed.as_ref().ok(), false);
-                        if let Err(e) = &parsed {
-                            if !self.email.is_empty() && self.test.results.is_empty() {
-                                hint(ui, e);
-                            }
+                        if let Err(e) = &parsed
+                            && !self.email.is_empty()
+                            && self.test.results.is_empty()
+                        {
+                            hint(ui, e);
                         }
                         if let Some(e) = &self.saved_error {
                             status(ui, false, e);
@@ -1021,10 +1021,9 @@ impl AddForm {
                                         .enabled(tested && ok),
                                 )
                                 .clicked()
+                                && let Ok(cfg) = &parsed
                             {
-                                if let Ok(cfg) = &parsed {
-                                    event = AddEvent::Save(cfg.clone());
-                                }
+                                event = AddEvent::Save(cfg.clone());
                             }
                             if ui
                                 .add(
@@ -1131,10 +1130,11 @@ impl AddForm {
                         .provider
                         .is_some_and(|p| oauth::client_for(p).is_some());
                     self.test.show(ui, parsed.as_ref().ok(), offered);
-                    if let Err(e) = &parsed {
-                        if !self.email.is_empty() && self.test.results.is_empty() {
-                            hint(ui, e);
-                        }
+                    if let Err(e) = &parsed
+                        && !self.email.is_empty()
+                        && self.test.results.is_empty()
+                    {
+                        hint(ui, e);
                     }
                     if let Some(e) = &self.saved_error {
                         status(ui, false, e);
@@ -1189,11 +1189,9 @@ impl AddForm {
         if let Some(p) = sign_in {
             self.start_oauth(p, env, &ctx);
         }
-        if run_test {
-            if let Ok(cfg) = self.config() {
-                let key = self.key();
-                self.test.start(&cfg, key, &ctx);
-            }
+        if run_test && let Ok(cfg) = self.config() {
+            let key = self.key();
+            self.test.start(&cfg, key, &ctx);
         }
         event
     }
@@ -1452,7 +1450,7 @@ impl Shell {
         app.html_state.dark = prefs.reading.dark_html;
         app.html_state.default_zoom = prefs.reading.zoom_milli();
         app.prefs = prefs;
-        if let Some(chat_store) = store.try_clone().ok() {
+        if let Ok(chat_store) = store.try_clone() {
             app.chat_opener = Some(Box::new(move || {
                 let cfg = accounts::ensure_chat_account(&chat_store).ok()?;
                 let backend = accounts::chat_backend(&cfg).ok()?;
@@ -1552,7 +1550,7 @@ impl Shell {
         let _ = std::fs::create_dir_all(&self.dir);
         let keychain: Option<&dyn Keychain> =
             (mode != Protect::Password).then_some(&*self.keychain);
-        let pw = (mode != Protect::Keychain).then(|| (password.as_str(), kdf));
+        let pw = (mode != Protect::Keychain).then_some((password.as_str(), kdf));
         match Store::create(&db, keychain, pw) {
             Ok(store) => self.opened(store),
             Err(e) => {

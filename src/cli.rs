@@ -906,7 +906,7 @@ pub fn run(cli: &Cli) -> Res<()> {
             r.bulk_flags(ids, flags(Some(true), None))
         }),
         Command::Snooze(a) => {
-            if !(a.hours > 0.0) {
+            if a.hours.is_nan() || a.hours <= 0.0 {
                 return Err("--hours must be above zero".into());
             }
             let wake = std::time::SystemTime::now()

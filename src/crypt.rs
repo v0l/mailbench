@@ -302,7 +302,7 @@ pub fn encrypted_kind(raw: &[u8]) -> Option<EncryptedKind> {
         .collect::<Vec<_>>()
         .join("\n");
     let start = text.find("-----BEGIN PGP MESSAGE-----")?;
-    Some(EncryptedKind::Pgp(text[start..].as_bytes().to_vec()))
+    Some(EncryptedKind::Pgp(text.as_bytes()[start..].to_vec()))
 }
 
 #[derive(Debug, Clone, PartialEq)]

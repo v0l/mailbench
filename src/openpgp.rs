@@ -355,7 +355,7 @@ mod tests {
         let raw = format!(
             "From: ann@example.com\r\nSubject: x\r\nContent-Type: text/plain\r\n\r\n{signed}"
         );
-        let status = verify(raw.as_bytes(), &[public.clone()]).unwrap();
+        let status = verify(raw.as_bytes(), std::slice::from_ref(&public)).unwrap();
         assert_eq!(status.state, PgpState::Good);
         let forged = raw.replace("noon", "nine");
         assert_eq!(

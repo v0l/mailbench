@@ -70,19 +70,19 @@ impl eframe::App for Demo {
         if self.comma && self.frames == 200 {
             raw.events.push(key(egui::Key::Escape));
         }
-        if self.frames == 20 {
-            if let Some(text) = self.edit.clone() {
-                if let Some(f) = self.shell.settings_form() {
-                    f.drafts[self.account].signature = text;
-                }
-                raw.events.push(egui::Event::Key {
-                    key: egui::Key::S,
-                    physical_key: Some(egui::Key::S),
-                    pressed: true,
-                    repeat: false,
-                    modifiers: egui::Modifiers::COMMAND,
-                });
+        if self.frames == 20
+            && let Some(text) = self.edit.clone()
+        {
+            if let Some(f) = self.shell.settings_form() {
+                f.drafts[self.account].signature = text;
             }
+            raw.events.push(egui::Event::Key {
+                key: egui::Key::S,
+                physical_key: Some(egui::Key::S),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            });
         }
         if self.frames > self.quit_after {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -96,16 +96,15 @@ impl eframe::App for Demo {
         if self.frames == 5 && !self.comma {
             self.shell.open_settings();
         }
-        if self.frames == 8 {
-            if let Some(f) = self.shell.settings_form() {
-                if let Some(s) = self.section {
-                    f.page.open_section(s);
-                    if s == Section::Accounts {
-                        f.focus_account(["a-imap", "b-jmap", "c-nostr"][self.account]);
-                        if let Some(t) = self.tab {
-                            f.page.tab = t;
-                        }
-                    }
+        if self.frames == 8
+            && let Some(f) = self.shell.settings_form()
+            && let Some(s) = self.section
+        {
+            f.page.open_section(s);
+            if s == Section::Accounts {
+                f.focus_account(["a-imap", "b-jmap", "c-nostr"][self.account]);
+                if let Some(t) = self.tab {
+                    f.page.tab = t;
                 }
             }
         }

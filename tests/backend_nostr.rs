@@ -1,6 +1,7 @@
 mod common;
 
 use mailbench::accounts::{self, AccountConfig, Credential};
+use mailbench::backend::Backend;
 use mailbench::backend::*;
 use nostr_relay_builder::MockRelay;
 use nostr_sdk::prelude::*;

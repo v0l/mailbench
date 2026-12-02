@@ -244,7 +244,7 @@ fn drafts_follow_the_server_and_are_replaced_in_place() {
         let page = real.list(&Query::new(ms::Folder::Drafts), 0, 10);
         page.total == 1 && page.items[0].subject == "half written"
     });
-    let item = real.list(&Query::new(ms::Folder::Drafts), 0, 1).items[0].id;
+    let _item = real.list(&Query::new(ms::Folder::Drafts), 0, 1).items[0].id;
     let mut reopened = None;
     until("draft body available", || {
         let item = real.list(&Query::new(ms::Folder::Drafts), 0, 1).items[0].id;

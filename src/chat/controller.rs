@@ -425,16 +425,16 @@ impl ChatController {
                 let open = self.open.clone();
                 let out = self.state.apply(ev, open.as_ref());
                 self.persist_touched(&out);
-                if let Some((room, id)) = out.notify {
-                    if let Some(m) = self.state.message(&room, &id) {
-                        let title = self
-                            .state
-                            .room(&room)
-                            .map(|r| r.title(&self.state.me))
-                            .unwrap_or_default();
-                        let body = format!("{}: {}", self.state.name_of(&room, &m.sender), m.body);
-                        self.notices.push(Notice { title, body, room });
-                    }
+                if let Some((room, id)) = out.notify
+                    && let Some(m) = self.state.message(&room, &id)
+                {
+                    let title = self
+                        .state
+                        .room(&room)
+                        .map(|r| r.title(&self.state.me))
+                        .unwrap_or_default();
+                    let body = format!("{}: {}", self.state.name_of(&room, &m.sender), m.body);
+                    self.notices.push(Notice { title, body, room });
                 }
                 if !was_online && self.state.online {
                     for d in self.due.values_mut() {
@@ -746,7 +746,7 @@ impl ChatController {
                 }
             }
         }
-        hits.sort_by(|a, b| b.sent_at.cmp(&a.sent_at));
+        hits.sort_by_key(|h| std::cmp::Reverse(h.sent_at));
         hits
     }
 }

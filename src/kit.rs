@@ -460,14 +460,14 @@ pub fn html_body(
         if let Some(p) = origin.and_then(|p| page.pos_at(local(p).x, local(p).y)) {
             state.selection = Some((p, p));
         }
-    } else if resp.dragged() {
-        if let (Some((a, _)), Some(p)) = (
+    } else if resp.dragged()
+        && let (Some((a, _)), Some(p)) = (
             state.selection,
             resp.interact_pointer_pos()
                 .and_then(|p| page.pos_at(local(p).x, local(p).y)),
-        ) {
-            state.selection = Some((a, p));
-        }
+        )
+    {
+        state.selection = Some((a, p));
     }
     if let Some((a, b)) = state.selection {
         for r in page.selection_rects(a, b) {
@@ -1226,7 +1226,7 @@ pub fn all_headers(ui: &mut Ui, h: &crate::mailstore::Headers) {
             if let Some(v) = &h.smime {
                 for (k, val) in v.detail_lines() {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(legend(&format!("cert {k}")).color(LEGEND));
+                        ui.label(legend(format!("cert {k}")).color(LEGEND));
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(val).font(figure(11.0)).color(VALUE),
@@ -1309,6 +1309,7 @@ fn format_job(text: &str, wrap: f32) -> egui::text::LayoutJob {
     job
 }
 
+#[allow(clippy::type_complexity)]
 const FORMATS: [(
     &str,
     crate::richtext::Format,
@@ -1340,10 +1341,10 @@ pub fn body_editor(ui: &mut Ui, text: &mut String, rows: usize) {
     let id = egui::Id::new("compose-body");
     let mut wanted: Option<crate::richtext::Format> = None;
     for (_, format, key) in FORMATS {
-        if let Some((mods, k)) = key {
-            if ui.input_mut(|i| i.consume_key(mods, k)) {
-                wanted = Some(format);
-            }
+        if let Some((mods, k)) = key
+            && ui.input_mut(|i| i.consume_key(mods, k))
+        {
+            wanted = Some(format);
         }
     }
     ui.horizontal_wrapped(|ui| {

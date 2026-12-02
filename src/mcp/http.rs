@@ -280,10 +280,10 @@ fn route(request: Request, shared: Arc<Shared>) -> Response {
     if !local_host(host) {
         return Response::status(403);
     }
-    if let Some(origin) = request.header("origin") {
-        if !local_origin(origin) {
-            return Response::status(403);
-        }
+    if let Some(origin) = request.header("origin")
+        && !local_origin(origin)
+    {
+        return Response::status(403);
     }
     if !authorised(&request, &shared.token) {
         return Response::status(401);

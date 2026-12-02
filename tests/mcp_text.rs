@@ -251,7 +251,7 @@ fn hostile_subjects_senders_and_snippets_stay_defanged_in_every_listing() {
             !text.contains('\u{202E}') && !text.contains('\u{200B}'),
             "{name}: {text}"
         );
-        assert_eq!(text.matches("Mallory").count() >= 1, true);
+        assert!(text.matches("Mallory").count() >= 1);
     }
     assert!(
         !search.contains("<<<") && !search.contains(">>>"),

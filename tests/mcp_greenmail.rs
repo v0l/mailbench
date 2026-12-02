@@ -1,5 +1,5 @@
 use mailbench::backend::*;
-use mailbench::mailstore::{self as ms, MailStore, Query};
+use mailbench::mailstore::{self as ms, Query};
 use mailbench::mcp::prefs::AgentPrefs;
 use mailbench::mcp::tools::Tools;
 use mailbench::mcp::{AccountRef, MailTools};

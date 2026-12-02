@@ -66,15 +66,13 @@ fn take_chunk(text: &str, width: usize) -> (&str, &str) {
         return (text, "");
     }
     let mut last_space = None;
-    let mut count = 0;
-    for (i, c) in text.char_indices() {
+    for (count, (i, c)) in text.char_indices().enumerate() {
         if count >= width || i >= HARD_LIMIT {
             break;
         }
         if c == ' ' && i > 0 {
             last_space = Some(i);
         }
-        count += 1;
     }
     if let Some(i) = last_space {
         return (&text[..i + 1], &text[i + 1..]);

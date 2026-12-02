@@ -1,5 +1,5 @@
 use mailbench::backend::*;
-use mailbench::mailstore::{self as ms, MailStore, Outgoing, Query};
+use mailbench::mailstore::{MailStore, Outgoing};
 use mailbench::real::{AccountSetup, RealStore};
 use mailbench::runtime::block_on;
 use mailbench::store::{KdfParams, Store};

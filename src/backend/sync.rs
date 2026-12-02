@@ -37,7 +37,7 @@ pub struct SyncFilter {
 
 impl SyncFilter {
     pub fn allows(&self, folder: &Folder) -> bool {
-        folder.role == Some(FolderRole::Inbox) || !self.excluded.iter().any(|e| *e == folder.name)
+        folder.role == Some(FolderRole::Inbox) || !self.excluded.contains(&folder.name)
     }
 
     fn imap_since(&self) -> Option<String> {
@@ -102,11 +102,11 @@ pub async fn sync_folder_into<S: SyncSink + ?Sized>(
         .copied()
         .filter(|u| !known.contains(u))
         .collect();
-    if let (Some(query), false) = (filter.imap_since(), missing.is_empty()) {
-        if let Ok(in_window) = backend.search(folder, &query).await {
-            let in_window: std::collections::HashSet<u32> = in_window.into_iter().collect();
-            missing.retain(|u| in_window.contains(u));
-        }
+    if let (Some(query), false) = (filter.imap_since(), missing.is_empty())
+        && let Ok(in_window) = backend.search(folder, &query).await
+    {
+        let in_window: std::collections::HashSet<u32> = in_window.into_iter().collect();
+        missing.retain(|u| in_window.contains(u));
     }
     missing.sort_unstable_by(|a, b| b.cmp(a));
     let total = missing.len();

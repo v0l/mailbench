@@ -212,31 +212,29 @@ impl App {
                     egui::Popup::menu(&r.menu)
                         .show(|ui| menu::show_message_menu(ui, narrow, &state, Some(id), actions));
                     let mut body_rect = r.rect;
-                    if open {
-                        if let Some(msg) = msg {
-                            let parent = if i > 0 {
-                                self.store.get(v.thread[i - 1].summary.id).ok()
-                            } else {
-                                None
-                            };
-                            let inner = egui::Frame::NONE
-                                .inner_margin(Margin {
-                                    left: 10,
-                                    right: 4,
-                                    top: 4,
-                                    bottom: 8,
-                                })
-                                .show(ui, |ui| {
-                                    ui.push_id(("card-body", id.0), |ui| {
-                                        self.card_body(ui, msg, parent.as_ref(), focused, actions)
-                                    });
+                    if open && let Some(msg) = msg {
+                        let parent = if i > 0 {
+                            self.store.get(v.thread[i - 1].summary.id).ok()
+                        } else {
+                            None
+                        };
+                        let inner = egui::Frame::NONE
+                            .inner_margin(Margin {
+                                left: 10,
+                                right: 4,
+                                top: 4,
+                                bottom: 8,
+                            })
+                            .show(ui, |ui| {
+                                ui.push_id(("card-body", id.0), |ui| {
+                                    self.card_body(ui, msg, parent.as_ref(), focused, actions)
                                 });
-                            body_rect = r.rect.union(inner.response.rect);
-                            if ui.is_rect_visible(inner.response.rect) {
-                                self.on_screen.insert(id);
-                                if t.summary.unread {
-                                    self.dwell.entry(id).or_insert_with(Instant::now);
-                                }
+                            });
+                        body_rect = r.rect.union(inner.response.rect);
+                        if ui.is_rect_visible(inner.response.rect) {
+                            self.on_screen.insert(id);
+                            if t.summary.unread {
+                                self.dwell.entry(id).or_insert_with(Instant::now);
                             }
                         }
                     }
@@ -427,12 +425,10 @@ impl App {
             }
         } else {
             let remote = trusted || (may_load && self.images_loaded.contains(&id));
-            if focused {
-                if let Some(find) = &mut self.html_state.find {
-                    let count = self.html_state.match_count;
-                    if find_bar(ui, find, count) {
-                        actions.push(Action::Back);
-                    }
+            if focused && let Some(find) = &mut self.html_state.find {
+                let count = self.html_state.match_count;
+                if find_bar(ui, find, count) {
+                    actions.push(Action::Back);
                 }
             }
             if let Some(link) =

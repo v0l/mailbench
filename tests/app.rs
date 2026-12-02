@@ -786,7 +786,7 @@ const TINY_PDF: &str = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 
 
 #[test]
 fn a_pdf_attachment_shows_a_preview_image_in_the_reader() {
-    let mut h = harness(FakeStore::concept());
+    let h = harness(FakeStore::concept());
     assert!(h.query_by_role(egui::accesskit::Role::Image).is_none());
     let mut h = harness(
         FakeStore::concept()

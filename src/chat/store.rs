@@ -142,7 +142,7 @@ impl ChatStore {
                 m.body.to_lowercase().contains(&needle) || sender.contains(&needle)
             })
             .collect();
-        hits.sort_by(|a, b| b.sent_at.cmp(&a.sent_at));
+        hits.sort_by_key(|h| std::cmp::Reverse(h.sent_at));
         hits
     }
 }
@@ -168,7 +168,7 @@ mod tests {
             members: vec![Member::new("ann", "Ann")],
             ..Default::default()
         };
-        s.save_rooms(&[room.clone()]);
+        s.save_rooms(std::slice::from_ref(&room));
         assert_eq!(s.load_rooms(), vec![room.clone()]);
         let m1 = ChatMessage::new("a", &room.id, &MemberId::new("ann"), 20, "second Lunch");
         let m2 = ChatMessage::new("b", &room.id, &MemberId::new("ann"), 10, "first");

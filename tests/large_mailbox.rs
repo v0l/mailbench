@@ -34,7 +34,7 @@ fn summary(uid: u32) -> MessageSummary {
         }],
         date: Some(1_700_000_000 + uid as i64),
         flags: Flags {
-            seen: uid % 3 != 0,
+            seen: !uid.is_multiple_of(3),
             ..Default::default()
         },
         ..Default::default()

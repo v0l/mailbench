@@ -105,7 +105,7 @@ impl ChatState {
         let last = self
             .messages
             .get(room)
-            .and_then(|l| l.iter().rev().next())
+            .and_then(|l| l.iter().next_back())
             .cloned();
         if let Some(r) = self.room_mut(room) {
             r.last_message = last;

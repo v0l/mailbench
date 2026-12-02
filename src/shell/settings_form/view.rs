@@ -1,5 +1,5 @@
 use super::*;
-use crate::kit::{body, dot, put, put_right, selection};
+use crate::kit::{body, dot, put, put_right};
 
 fn shown_name(d: &AccountConfig) -> &str {
     if d.name.trim().is_empty() {
@@ -375,7 +375,7 @@ impl SettingsForm {
         for offer in offers {
             note(
                 ui,
-                &format!("Rename \"{OLD_DEFAULT_NAME}\" to \"{}\"", offer.name),
+                format!("Rename \"{OLD_DEFAULT_NAME}\" to \"{}\"", offer.name),
                 READOUT,
             );
             ui.horizontal_wrapped(|ui| {
@@ -708,10 +708,10 @@ impl SettingsForm {
         if d.is_jmap() {
             issue(ui, d, Field::JmapUrl);
         }
-        if let Some((rid, run)) = &self.retest {
-            if *rid == d.id {
-                run.show(ui, Some(d), false);
-            }
+        if let Some((rid, run)) = &self.retest
+            && *rid == d.id
+        {
+            run.show(ui, Some(d), false);
         }
         ui.add_space(4.0);
         if ui

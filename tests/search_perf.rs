@@ -37,7 +37,7 @@ fn summary(uid: u32) -> MessageSummary {
         }],
         date: Some(1_700_000_000 + uid as i64),
         flags: Flags {
-            seen: uid % 3 != 0,
+            seen: !uid.is_multiple_of(3),
             ..Default::default()
         },
         ..Default::default()
@@ -45,7 +45,11 @@ fn summary(uid: u32) -> MessageSummary {
 }
 
 fn raw(uid: u32) -> Vec<u8> {
-    let rare = if uid % 1000 == 0 { " zebracorn" } else { "" };
+    let rare = if uid.is_multiple_of(1000) {
+        " zebracorn"
+    } else {
+        ""
+    };
     format!("From: s@example.test\r\nSubject: n{uid}\r\n\r\nbody of message{} and common words{rare}\r\n", uid % 5000).into_bytes()
 }
 

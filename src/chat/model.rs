@@ -99,7 +99,7 @@ pub fn initials(name: &str) -> String {
         .split_whitespace()
         .filter_map(|w| w.chars().find(|c| c.is_alphanumeric()));
     let first = words.next();
-    let last = words.last();
+    let last = words.next_back();
     match (first, last) {
         (Some(a), Some(b)) => format!("{}{}", a.to_uppercase(), b.to_uppercase()),
         (Some(a), None) => a.to_uppercase().to_string(),

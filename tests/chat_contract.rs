@@ -131,7 +131,9 @@ pub async fn contract(b: &mut dyn ChatBackend) {
         .map(|c| c.id)
         .find(|id| !people.contains(id));
     if let Some(extra) = extra {
-        b.add_members(&room.id, &[extra.clone()]).await.unwrap();
+        b.add_members(&room.id, std::slice::from_ref(&extra))
+            .await
+            .unwrap();
         let rooms = b.rooms().await.unwrap();
         assert!(
             rooms
@@ -156,7 +158,7 @@ pub async fn contract(b: &mut dyn ChatBackend) {
         let gone = h
             .iter()
             .find(|m| m.id == second.id)
-            .map_or(true, |m| m.deleted);
+            .is_none_or(|m| m.deleted);
         assert!(gone);
     } else {
         assert!(matches!(

@@ -924,12 +924,12 @@ impl App {
         }
         self.cards
             .reset(head_id.map(|h| h.0), &ids, self.base_focus.map(|b| b.0));
-        if let Some(p) = self.pending_focus.take() {
-            if thread.iter().any(|t| t.summary.id == p) {
-                self.thread_focus = Some(p);
-                self.cards.open_one(p.0);
-                self.scroll_card = Some(p);
-            }
+        if let Some(p) = self.pending_focus.take()
+            && thread.iter().any(|t| t.summary.id == p)
+        {
+            self.thread_focus = Some(p);
+            self.cards.open_one(p.0);
+            self.scroll_card = Some(p);
         }
         let shown = self
             .thread_focus
@@ -1922,16 +1922,16 @@ impl App {
         if !self.prefs.developer_chat {
             self.chats_open = false;
         }
-        if self.chats_open {
-            if let Some(chats) = &mut self.chats {
-                let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-                if esc && chats.back() == crate::chat::ChatExit::Mail {
-                    self.chats_open = false;
-                } else if chats.show(ui) == crate::chat::ChatExit::Mail {
-                    self.chats_open = false;
-                }
-                return;
+        if self.chats_open
+            && let Some(chats) = &mut self.chats
+        {
+            let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+            if esc && chats.back() == crate::chat::ChatExit::Mail
+                || chats.show(ui) == crate::chat::ChatExit::Mail
+            {
+                self.chats_open = false;
             }
+            return;
         }
         self.follow_notification();
         self.poll_save_result(&ctx);
@@ -3507,10 +3507,10 @@ impl App {
     }
 
     fn discard_draft(&mut self) {
-        if let Some(d) = self.draft.take() {
-            if let Some(mid) = &d.message_id {
-                self.store.discard_draft(d.account, mid);
-            }
+        if let Some(d) = self.draft.take()
+            && let Some(mid) = &d.message_id
+        {
+            self.store.discard_draft(d.account, mid);
         }
     }
 
@@ -3635,17 +3635,16 @@ impl App {
         let before = draft.body.chars().count();
         let note = draft.insert_inline(name, bytes, at)?;
         let cid = draft.last_inline_cid().map(str::to_string);
-        if let Some(cid) = cid {
-            if let Some(thumb) = draft
+        if let Some(cid) = cid
+            && let Some(thumb) = draft
                 .attachments
                 .iter()
                 .find(|a| a.cid.as_deref() == Some(cid.as_str()))
                 .and_then(|a| crate::inline::thumbnail(&a.data))
-            {
-                let tex =
-                    ctx.load_texture(format!("inline-{cid}"), thumb, egui::TextureOptions::LINEAR);
-                self.thumbs.insert(cid, tex);
-            }
+        {
+            let tex =
+                ctx.load_texture(format!("inline-{cid}"), thumb, egui::TextureOptions::LINEAR);
+            self.thumbs.insert(cid, tex);
         }
         let inserted = draft.body.chars().count() - before;
         let start = at.unwrap_or(before).min(before);
@@ -4019,7 +4018,7 @@ fn recipients(
         }
     });
 }
-
+#[allow(clippy::too_many_arguments)]
 fn paint_row(
     p: &egui::Painter,
     rect: egui::Rect,
@@ -4113,7 +4112,7 @@ fn paint_row(
         marks,
     );
 }
-
+#[allow(clippy::too_many_arguments)]
 fn marked(
     p: &egui::Painter,
     x: f32,

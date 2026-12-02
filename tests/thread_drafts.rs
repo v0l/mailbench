@@ -65,10 +65,7 @@ fn open(folders: Vec<(&str, FolderRole, Vec<MessageSummary>)>) -> (RealStore, te
     {
         let store = Store::create(&path, None, Some(("pw", KdfParams::fast()))).unwrap();
         let mut sink = StoreSink::new(&store, "acct", true);
-        let all: Vec<Folder> = folders
-            .iter()
-            .map(|(n, r, _)| folder(n, r.clone()))
-            .collect();
+        let all: Vec<Folder> = folders.iter().map(|(n, r, _)| folder(n, *r)).collect();
         sink.put_folders(&all).unwrap();
         for (name, _, messages) in &folders {
             let n = messages.len() as u32;
