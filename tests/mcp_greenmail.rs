@@ -51,6 +51,7 @@ fn tools(me: &str, dir: &tempfile::TempDir, send: bool) -> MailTools {
         sender: "Me Myself".into(),
         backend: Box::new(Account { mail: Box::new(imap(me)), outbound: Box::new(smtp(me)) }),
     };
+    let audit = store.try_clone().unwrap();
     let real = RealStore::open(store, vec![setup]);
     real.set_send_hold(Duration::ZERO);
     until("inbox sync", || real.settled());
@@ -58,7 +59,7 @@ fn tools(me: &str, dir: &tempfile::TempDir, send: bool) -> MailTools {
     prefs.set_allowed("acct", true);
     prefs.set_send("acct", send);
     let accounts = vec![AccountRef { id: "acct".into(), name: "test".into(), address: format!("{me}@localhost"), nostr: false }];
-    MailTools::new(Box::new(real), accounts, Box::new(move || prefs.clone()), Some(dir.path().to_path_buf()))
+    MailTools::new(Box::new(real), accounts, Box::new(move || prefs.clone()), Some(audit))
 }
 
 fn users(prefix: &str) -> (String, String) {
@@ -102,7 +103,8 @@ fn an_agent_draft_is_not_delivered_until_send_is_allowed_and_then_goes_out_once_
     assert!(raw.contains("format=flowed"), "{raw}");
     assert!(raw.contains("text/html"), "markdown alternative: {raw}");
     until("copy in Sent", || !server_messages(&me, "Sent").is_empty() || !server_messages(&me, "INBOX.Sent").is_empty());
-    let lines: Vec<Value> = std::fs::read_to_string(dir2.path().join("mcp-audit.jsonl")).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let reader = Store::open(&dir2.path().join("mail.db"), &[mailbench::store::Unlock::Password("pw")]).unwrap();
+    let lines = mailbench::mcp::audit::entries(&reader, 0);
     assert_eq!(lines.iter().filter(|l| l["result"] == "sent").count(), 1);
     let mut left = 1;
     until("draft cleaned up", || {

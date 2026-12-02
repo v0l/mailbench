@@ -218,9 +218,10 @@ fn a_real_mcp_serve_process_walks_the_whole_flow_against_greenmail() {
     assert_eq!(got.len(), 1, "exactly one delivery");
     let raw = String::from_utf8_lossy(&block_on(peer_imap.fetch("INBOX", got[0])).unwrap()).to_string();
     assert!(raw.contains("Subject: Agent sends") && !raw.contains("X-Mailbench-Agent"), "{raw}");
-    let audit = std::fs::read_to_string(dir.path().join("mcp-audit.jsonl")).unwrap();
-    println!("--- mcp-audit.jsonl\n{audit}");
-    assert!(audit.lines().any(|l| l.contains("\"result\":\"sent\"")));
+    assert!(!dir.path().join("mcp-audit.jsonl").exists());
+    let audit = mailbench(dir.path(), &["mcp", "audit", "--json"]);
+    println!("--- mcp audit\n{audit}");
+    assert!(audit.contains("\"result\": \"sent\""));
     assert!(!audit.contains("Second hello"));
 
     let second = Command::new(env!("CARGO_BIN_EXE_mailbench"))

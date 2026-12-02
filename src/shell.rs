@@ -938,6 +938,7 @@ pub struct Shell {
     store: Option<Store>,
     settings: Option<SettingsForm>,
     open_dir: PathBuf,
+    had_focus: bool,
     return_to_settings: bool,
     agent_server: Option<crate::mcp::runner::Running>,
     agent_error: Option<String>,
@@ -976,6 +977,7 @@ impl Shell {
             store: None,
             settings: None,
             open_dir: crate::attach::default_open_dir(),
+            had_focus: true,
             return_to_settings: false,
             agent_server: None,
             agent_error: None,
@@ -1407,6 +1409,11 @@ pub fn surface_screen_rect(width: i32, height: i32, pixels_per_point: f32) -> Op
 
 impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let focused = ui.input(|i| i.focused);
+        if focused && !self.had_focus {
+            crate::attach::sweep_open_dir(&self.open_dir, std::time::SystemTime::now(), crate::attach::OPEN_COPY_LIFETIME);
+        }
+        self.had_focus = focused;
         egui::CentralPanel::no_frame().show(ui, |ui| self.show(ui));
     }
 }

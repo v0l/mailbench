@@ -46,7 +46,7 @@ The settings page shows a new token once, with a copy button and a rotate button
 
 Agents create drafts with `create_draft`. With "let agents send mail without asking" off (the default, per account), `send_message` answers `queued for the user's approval`. The draft sits in your Drafts folder with the banner "Created by an agent, press Ctrl+Enter to send", and `mailbench drafts` lists it too.
 
-With the switch on for an account, `send_message` sends through the composer path (the account's From name, signature, format=flowed and Markdown), puts a copy in Sent and writes a line to `mcp-audit.jsonl` in the data folder: time, tool, account, recipients, subject, message id and result, never bodies. At most 20 sends per hour per account, and at most 20 recipients in one message. `send_message` only sends drafts made by `create_draft`. There is no tool that sends arbitrary mail and no tool that deletes permanently.
+With the switch on for an account, `send_message` sends through the composer path (the account's From name, signature, format=flowed and Markdown), puts a copy in Sent and writes a row to the encrypted store (never a plain file): time, tool, account, recipients, subject, message id and result, never bodies. Read it with `mailbench mcp audit [--since UNIXTIME] [--json]`. An old `mcp-audit.jsonl` is imported into the store on first start, overwritten with zeros and deleted. At most 20 sends per hour per account, and at most 20 recipients in one message. `send_message` only sends drafts made by `create_draft`. There is no tool that sends arbitrary mail and no tool that deletes permanently.
 
 ## Mail is untrusted input
 

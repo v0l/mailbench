@@ -70,7 +70,7 @@ Sending goes straight out (no undo hold). It prints `sent from <address>` on suc
 
 ## Over MCP
 
-When the user runs the agent server (`mailbench mcp serve`, or Settings, agents) you can use it as an MCP server instead of the CLI. Config: `{"mcpServers":{"mailbench":{"type":"http","url":"http://127.0.0.1:7480/mcp","headers":{"Authorization":"Bearer <token>"}}}}`. The user gets the token with `mailbench mcp token`. Full details: `docs/mcp.md`.
+When the user runs the agent server (`mailbench mcp serve`, or Settings, agents) you can use it as an MCP server instead of the CLI. Config: `{"mcpServers":{"mailbench":{"type":"http","url":"http://127.0.0.1:7480/mcp","headers":{"Authorization":"Bearer <token>"}}}}`. The user gets the token with `mailbench mcp token`. Full details: `docs/mcp.md`. The user can review what agents did with `mailbench mcp audit [--since UNIXTIME] [--json]`; the log lives in the encrypted store, not in a file.
 
 Tools: `list_accounts`, `list_folders {account}`, `search_messages {query, account?, folder?, unread?, from?, since?, limit<=50, cursor?}`, `get_message {id, include_html?, include_junk?}`, `get_thread {id}`, `get_attachment {id, attachment_id}`, `mark_read {ids, read}`, `flag {ids, flagged}`, `move_messages {ids, folder}`, `create_draft {account, to, cc?, bcc?, subject, body, reply_to_id?, attachments?}`, `send_message {draft_id}`. Resources: `mailbench://message/{id}`, `mailbench://thread/{id}`. Page through search with `nextCursor`.
 

@@ -172,9 +172,9 @@ impl MailTools {
     }
 
     fn audit(&self, tool: &str, index: usize, recipients: &[String], subject: &str, message_id: &str, result: &str) {
-        let Some(dir) = &self.dir else { return };
+        let Some(log) = &self.audit else { return };
         let account = self.accounts.get(index).map(|a| a.id.as_str()).unwrap_or_default();
-        let _ = audit::write(dir, &audit::Entry { time: (self.clock)(), tool, account, recipients, subject, message_id, result });
+        let _ = audit::write(&log.lock().unwrap_or_else(|e| e.into_inner()), &audit::Entry { time: (self.clock)(), tool, account, recipients, subject, message_id, result });
     }
 
     fn sent_last_hour(&self, index: usize) -> usize {
@@ -182,7 +182,7 @@ impl MailTools {
         let mut memory = self.sends.lock().unwrap_or_else(|e| e.into_inner());
         memory.retain(|(_, at)| *at > now - 3600);
         let local = memory.iter().filter(|(i, _)| *i == index).count();
-        let logged = self.dir.as_ref().map(|d| audit::sent_since(d, &self.accounts[index].id, now - 3600)).unwrap_or(0);
+        let logged = self.audit.as_ref().map(|d| audit::sent_since(&d.lock().unwrap_or_else(|e| e.into_inner()), &self.accounts[index].id, now - 3600)).unwrap_or(0);
         local.max(logged)
     }
 

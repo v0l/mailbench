@@ -1,9 +1,16 @@
+use crate::store::Store;
 use serde_json::{Value, json};
-use std::io::Write;
+use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+pub const KIND: &str = "mcp-audit";
+pub const LEGACY_FILE: &str = "mcp-audit.jsonl";
+
+static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 pub fn path_in(dir: &Path) -> PathBuf {
-    dir.join("mcp-audit.jsonl")
+    dir.join(LEGACY_FILE)
 }
 
 pub struct Entry<'a> {
@@ -16,9 +23,18 @@ pub struct Entry<'a> {
     pub result: &'a str,
 }
 
-pub fn write(dir: &Path, e: &Entry) -> Result<(), String> {
+fn key_for(nanos: u128, counter: u64) -> String {
+    format!("{nanos:040}{counter:010}")
+}
+
+fn next_key() -> String {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    key_for(nanos, COUNTER.fetch_add(1, Ordering::SeqCst))
+}
+
+fn row(e: &Entry) -> Value {
     let when = chrono::DateTime::from_timestamp(e.time, 0).map(|d| d.to_rfc3339()).unwrap_or_default();
-    let line = json!({
+    json!({
         "time": when,
         "unix": e.time,
         "tool": e.tool,
@@ -27,15 +43,48 @@ pub fn write(dir: &Path, e: &Entry) -> Result<(), String> {
         "subject": e.subject,
         "message_id": e.message_id,
         "result": e.result,
-    });
-    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path_in(dir)).map_err(|e| format!("audit file: {e}"))?;
-    writeln!(file, "{line}").map_err(|e| format!("audit file: {e}"))
+    })
 }
 
-pub fn sent_since(dir: &Path, account: &str, since: i64) -> usize {
-    let Ok(text) = std::fs::read_to_string(path_in(dir)) else { return 0 };
-    text.lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .filter(|v| v["tool"] == "send_message" && v["result"] == "sent" && v["account"] == account && v["unix"].as_i64().unwrap_or(0) >= since)
-        .count()
+pub fn write(store: &Store, e: &Entry) -> Result<(), String> {
+    store.put(KIND, &next_key(), row(e).to_string().as_bytes()).map_err(|e| format!("audit log: {e}"))
+}
+
+pub fn entries(store: &Store, since: i64) -> Vec<Value> {
+    let Ok(rows) = store.scan_prefix(KIND, "") else { return Vec::new() };
+    rows.iter().filter_map(|(_, v)| serde_json::from_slice::<Value>(v).ok()).filter(|v| v["unix"].as_i64().unwrap_or(0) >= since).collect()
+}
+
+pub fn sent_since(store: &Store, account: &str, since: i64) -> usize {
+    entries(store, since).iter().filter(|v| v["tool"] == "send_message" && v["result"] == "sent" && v["account"] == account).count()
+}
+
+pub fn import_legacy(store: &Store, dir: &Path) -> Result<usize, String> {
+    let path = path_in(dir);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(format!("audit file: {e}")),
+    };
+    let mut imported = 0;
+    for (n, line) in text.lines().enumerate() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        let secs = v["unix"].as_i64().unwrap_or(0).max(0) as u128;
+        store.put(KIND, &key_for(secs * 1_000_000_000, n as u64), line.as_bytes()).map_err(|e| format!("audit log: {e}"))?;
+        imported += 1;
+    }
+    zero_and_remove(&path);
+    Ok(imported)
+}
+
+fn zero_and_remove(path: &Path) {
+    if let Ok(mut file) = std::fs::OpenOptions::new().write(true).open(path)
+        && let Ok(len) = file.metadata().map(|m| m.len())
+    {
+        let zeros = vec![0u8; len as usize];
+        let _ = file.rewind();
+        let _ = file.write_all(&zeros);
+        let _ = file.sync_all();
+    }
+    let _ = std::fs::remove_file(path);
 }

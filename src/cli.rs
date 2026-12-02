@@ -53,6 +53,15 @@ pub enum McpCmd {
     Token(TokenArgs),
     Allow(AllowArgs),
     Status,
+    Audit(AuditArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct AuditArgs {
+    #[arg(long, default_value_t = 0, help = "Only rows at or after this unix time")]
+    pub since: i64,
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Args, Debug)]
@@ -615,6 +624,21 @@ fn mcp_allow_cmd(cli: &Cli, a: &AllowArgs) -> Res<()> {
     mcp_status_cmd()
 }
 
+fn mcp_audit_cmd(a: &AuditArgs) -> Res<()> {
+    let store = open_store()?;
+    crate::mcp::audit::import_legacy(&store, &default_data_dir())?;
+    let rows = crate::mcp::audit::entries(&store, a.since);
+    if a.json {
+        print_json(&Value::Array(rows));
+        return Ok(());
+    }
+    for r in &rows {
+        let recipients = r["recipients"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(",")).unwrap_or_default();
+        println!("{}\t{}\t{}\t{}\t{}\t{}", r["time"].as_str().unwrap_or_default(), r["tool"].as_str().unwrap_or_default(), r["account"].as_str().unwrap_or_default(), recipients, r["subject"].as_str().unwrap_or_default(), r["result"].as_str().unwrap_or_default());
+    }
+    Ok(())
+}
+
 fn mcp_status_cmd() -> Res<()> {
     let store = open_store()?;
     let prefs = crate::mcp::prefs::load(&store);
@@ -674,6 +698,7 @@ pub fn run(cli: &Cli) -> Res<()> {
         Command::Mcp(McpCmd::Token(a)) => mcp_token_cmd(a),
         Command::Mcp(McpCmd::Allow(a)) => mcp_allow_cmd(cli, a),
         Command::Mcp(McpCmd::Status) => mcp_status_cmd(),
+        Command::Mcp(McpCmd::Audit(a)) => mcp_audit_cmd(a),
         Command::Drafts(f) => drafts_cmd(cli, f.json),
         Command::Accounts(f) => accounts_cmd(cli, f.json),
         Command::Folders(f) => folders_cmd(cli, f.json),

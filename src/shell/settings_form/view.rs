@@ -168,7 +168,7 @@ impl SettingsForm {
                 let _ = store.put(SETTINGS_KIND, ALLOW_OPEN_KEY, if self.allow_open { b"1" } else { b"0" });
                 self.acts.allow_open_changed = true;
             }
-            hint(ui, "Save as always works. Copies made by open are deleted when mailbench closes and on the next start.");
+            hint(ui, "Save as always works. Copies made by open are plain files in a temp folder, deleted when you return to mailbench after 10 minutes, on close or stop, and at the next start. A crash can leave them until then.");
         });
         ui.add_space(8.0);
         self.panels.mail(ui, store, &accounts);
