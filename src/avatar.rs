@@ -2,8 +2,7 @@ use crate::store::Store;
 use image::{DynamicImage, ImageDecoder, ImageReader};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::io::{Cursor, Read};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
+use std::io::Cursor;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -26,72 +25,13 @@ pub fn valid_url(url: &str) -> bool {
     url.len() <= MAX_URL && url.starts_with("https://") && !url.contains(|c: char| c.is_whitespace() || c.is_control())
 }
 
-pub fn is_public(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => public_v4(v4),
-        IpAddr::V6(v6) => public_v6(v6),
-    }
-}
-
-fn public_v4(ip: Ipv4Addr) -> bool {
-    let [a, b, c, _] = ip.octets();
-    !(ip.is_private()
-        || ip.is_loopback()
-        || ip.is_link_local()
-        || ip.is_unspecified()
-        || ip.is_broadcast()
-        || ip.is_multicast()
-        || ip.is_documentation()
-        || a == 0
-        || (a == 100 && (64..128).contains(&b))
-        || (a == 192 && b == 0 && c == 0)
-        || (a == 198 && (b == 18 || b == 19))
-        || a >= 240)
-}
-
-fn public_v6(ip: Ipv6Addr) -> bool {
-    if let Some(v4) = ip.to_ipv4_mapped() {
-        return public_v4(v4);
-    }
-    let s = ip.segments();
-    if s[0] == 0x64 && s[1] == 0xff9b && s[2..6] == [0, 0, 0, 0] {
-        let [a, b] = s[6].to_be_bytes();
-        let [c, d] = s[7].to_be_bytes();
-        return public_v4(Ipv4Addr::new(a, b, c, d));
-    }
-    !(ip.is_loopback()
-        || ip.is_unspecified()
-        || ip.is_multicast()
-        || (s[0] & 0xfe00) == 0xfc00
-        || (s[0] & 0xffc0) == 0xfe80
-        || (s[0] == 0x2001 && s[1] == 0x0db8)
-        || s[..6] == [0, 0, 0, 0, 0, 0])
-}
-
-struct PublicOnly;
-
-impl ureq::Resolver for PublicOnly {
-    fn resolve(&self, netloc: &str) -> std::io::Result<Vec<SocketAddr>> {
-        let found: Vec<SocketAddr> = netloc.to_socket_addrs()?.filter(|a| is_public(a.ip())).collect();
-        if found.is_empty() {
-            return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "address is not public"));
-        }
-        Ok(found)
-    }
-}
+pub use crate::net::is_public;
 
 pub fn fetch_public(url: &str) -> Result<Vec<u8>, String> {
     if !valid_url(url) {
         return Err("only https picture addresses are fetched".into());
     }
-    let agent = ureq::AgentBuilder::new().timeout(TIMEOUT).redirects(3).https_only(true).resolver(PublicOnly).build();
-    let resp = agent.get(url).call().map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
-    resp.into_reader().take(MAX_DOWNLOAD + 1).read_to_end(&mut out).map_err(|e| e.to_string())?;
-    if out.len() as u64 > MAX_DOWNLOAD {
-        return Err("the picture is larger than 1 MB".into());
-    }
-    Ok(out)
+    crate::net::get_public(url, MAX_DOWNLOAD, TIMEOUT, 3, true).map_err(|e| if e.contains("larger") { "the picture is larger than 1 MB".into() } else { e })
 }
 
 pub fn thumbnail_png(data: &[u8]) -> Result<Vec<u8>, String> {

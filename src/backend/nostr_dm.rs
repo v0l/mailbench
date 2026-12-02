@@ -405,10 +405,10 @@ fn q_encode_phrase(name: &str) -> String {
 }
 
 fn fetch_url(url: &str) -> Result<Vec<u8>> {
-    let response = ureq::get(url).timeout(Duration::from_secs(30)).call().map_err(|e| BackendError::Connection(e.to_string()))?;
-    let mut out = Vec::new();
-    std::io::Read::read_to_end(&mut std::io::Read::take(response.into_reader(), MAX_FILE_BYTES), &mut out)?;
-    Ok(out)
+    if !url.starts_with("https://") {
+        return Err(BackendError::Connection("only https addresses are fetched".into()));
+    }
+    crate::net::get_public(url, MAX_FILE_BYTES, Duration::from_secs(30), 3, true).map_err(BackendError::Connection)
 }
 
 pub async fn verify_nip05(identifier: &str, key: &PublicKey) -> bool {
@@ -804,6 +804,17 @@ impl Backend for NostrBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fetch_url_refuses_private_hosts_and_plain_http() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        assert!(fetch_url(&format!("https://127.0.0.1:{port}/f")).is_err());
+        assert!(fetch_url(&format!("http://127.0.0.1:{port}/f")).is_err());
+        assert!(fetch_url("http://example.com/f").is_err());
+        assert!(listener.accept().is_err());
+    }
 
     fn keys(n: u8) -> Keys {
         Keys::parse(&format!("{n:02x}").repeat(32)).unwrap()

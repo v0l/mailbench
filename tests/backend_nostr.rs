@@ -145,7 +145,7 @@ fn serve_once(body: Vec<u8>) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_kind_15_file_opens_as_a_decrypted_attachment() {
+async fn a_kind_15_file_on_a_private_address_is_not_fetched() {
     let relay = MockRelay::run().await.unwrap();
     let url = relay.url().await.to_string();
     let (key, nonce) = ([3u8; 32], [4u8; 12]);
@@ -170,11 +170,8 @@ async fn a_kind_15_file_opens_as_a_decrypted_attachment() {
 
     let inbox = summaries(&mut bob, "Inbox").await;
     assert_eq!(inbox.len(), 1);
-    let raw = bob.fetch("Inbox", inbox[0].uid).await.unwrap();
-    let parsed = mail_parser::MessageParser::default().parse(&raw).unwrap();
-    let attachments: Vec<_> = parsed.attachments().collect();
-    assert_eq!(attachments.len(), 1);
-    assert_eq!(attachments[0].decoded().as_ref(), b"attached words");
+    let raw = bob.fetch("Inbox", inbox[0].uid).await;
+    assert!(raw.is_err(), "a loopback http file was fetched");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -556,18 +556,25 @@ struct View {
     thread: Vec<ThreadItem>,
 }
 
-fn unsubscribe(u: Unsubscribe) -> String {
+fn unsubscribe(u: Unsubscribe) -> (String, Option<Receiver<String>>) {
     if u.one_click {
         let target = u.target;
+        let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = ureq::post(&target).send_string("List-Unsubscribe=One-Click");
+            let agent = crate::net::public_agent(Duration::from_secs(15), 0, true);
+            let _ = tx.send(crate::net::unsubscribe_notice(&agent, &target));
         });
-        "Unsubscribe request sent".into()
+        ("Sending the unsubscribe request".into(), Some(rx))
     } else {
-        match open::that(&u.target) {
-            Ok(()) => "Unsubscribe page opened".into(),
-            Err(_) => "Could not open the unsubscribe link".into(),
+        let lower = u.target.to_lowercase();
+        if !(lower.starts_with("https://") || lower.starts_with("mailto:")) {
+            return ("Not opened: only https and mailto links are used".into(), None);
         }
+        let notice = match open::that(&u.target) {
+            Ok(()) => "Unsubscribe page opened",
+            Err(_) => "Could not open the unsubscribe link",
+        };
+        (notice.into(), None)
     }
 }
 
@@ -1283,7 +1290,11 @@ impl App {
                 }
                 Action::Unsubscribe => {
                     if let Some(u) = v.current.as_ref().and_then(|m| m.headers.unsubscribe.clone()) {
-                        self.notice = Some(unsubscribe(u));
+                        let (notice, rx) = unsubscribe(u);
+                        self.notice = Some(notice);
+                        if rx.is_some() {
+                            self.save_result = rx;
+                        }
                     }
                 }
                 Action::GoTo(f) => {

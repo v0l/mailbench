@@ -120,3 +120,11 @@ Sentence case, plain verbs, the action keeps its name through the flow: `archive
 ## Choosing
 
 Recommendation: **A as the shell with B's conversation view as its reader** for threads, and C's focus mode as a triage mode that any list can enter. A for first release because it replaces Thunderbird without relearning; C is the feature that makes it better than Thunderbird.
+
+## Network fetches
+
+Every address that comes from a message goes through `src/net.rs`. It resolves the host itself and drops loopback, private, link local, CGNAT and other non public addresses, so a redirect cannot hop to one either. Answers are size capped and time limited.
+
+- Remote images: fetched only after the user allows them for that mail, http or https, up to 4 redirects.
+- One click unsubscribe: an https POST of `List-Unsubscribe=One-Click` as `application/x-www-form-urlencoded`. The notice shows the real answer, such as "Unsubscribed (server said 200)" or "The server refused: 403". Other targets open in the system handler only for https and mailto.
+- Sender pictures, Nostr encrypted files and NIP-05 lookups: https only.
