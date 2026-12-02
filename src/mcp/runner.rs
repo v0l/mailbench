@@ -69,7 +69,9 @@ pub fn start(store: &Store, dir: &Path, port: Option<u16>, wait_for_sync: bool) 
     let reader: Box<dyn Fn() -> AgentPrefs + Send + Sync> = Box::new(move || prefs::load(&prefs_store.lock().unwrap_or_else(|e| e.into_inner())));
     let current = prefs::load(store);
     let token = token::load_or_create(store)?.0;
-    let tools: Arc<dyn Tools> = Arc::new(MailTools::new(Box::new(real), refs, reader, Some(dir.to_path_buf())));
+    let audit_store = store.try_clone().map_err(|e| e.to_string())?;
+    super::audit::import_legacy(&audit_store, dir)?;
+    let tools: Arc<dyn Tools> = Arc::new(MailTools::new(Box::new(real), refs, reader, Some(audit_store)));
     let port = port.unwrap_or(current.port);
     let server = Server::start(ServerConfig { token, port, tools })?;
     let bound = server.port();

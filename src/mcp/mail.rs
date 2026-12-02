@@ -56,7 +56,7 @@ pub struct MailTools {
     pub(super) store: Mutex<Box<dyn MailStore + Send>>,
     pub(super) accounts: Vec<AccountRef>,
     pub(super) prefs: Box<dyn Fn() -> AgentPrefs + Send + Sync>,
-    pub(super) dir: Option<PathBuf>,
+    pub(super) audit: Option<Mutex<crate::store::Store>>,
     pub(super) sends: Mutex<Vec<(usize, i64)>>,
     pub(super) clock: Box<dyn Fn() -> i64 + Send + Sync>,
 }
@@ -115,9 +115,9 @@ impl MailTools {
         store: Box<dyn MailStore + Send>,
         accounts: Vec<AccountRef>,
         prefs: Box<dyn Fn() -> AgentPrefs + Send + Sync>,
-        dir: Option<PathBuf>,
+        audit: Option<crate::store::Store>,
     ) -> MailTools {
-        MailTools { store: Mutex::new(store), accounts, prefs, dir, sends: Mutex::new(Vec::new()), clock: Box::new(now_secs) }
+        MailTools { store: Mutex::new(store), accounts, prefs, audit: audit.map(Mutex::new), sends: Mutex::new(Vec::new()), clock: Box::new(now_secs) }
     }
 
     pub fn with_clock(mut self, clock: Box<dyn Fn() -> i64 + Send + Sync>) -> MailTools {

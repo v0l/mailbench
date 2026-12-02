@@ -4,6 +4,7 @@ use mailbench::mcp::audit;
 use mailbench::mcp::prefs::AgentPrefs;
 use mailbench::mcp::tools::Tools;
 use mailbench::mcp::{AccountRef, MailTools};
+use mailbench::store::{KdfParams, Store, Unlock};
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,10 +13,19 @@ use std::sync::{Arc, Mutex};
 #[allow(dead_code)]
 mod base;
 
+fn audit_store(dir: &std::path::Path) -> Store {
+    let path = dir.join("mail.db");
+    if path.exists() {
+        Store::open(&path, &[Unlock::Password("pw")]).unwrap()
+    } else {
+        Store::create(&path, None, Some(("pw", KdfParams::fast()))).unwrap()
+    }
+}
+
 fn build(prefs: AgentPrefs, dir: Option<&std::path::Path>, clock: Arc<AtomicI64>, accounts: Vec<AccountRef>) -> Arc<MailTools> {
     let mut seeded = base::seeded();
     seeded.push(base::message(50, 0, Folder::Inbox, "Dana Dee", "Question", "Can you reply?"));
-    let t = MailTools::new(Box::new(FakeStore::from_messages(seeded)), accounts, Box::new(move || prefs.clone()), dir.map(|d| d.to_path_buf()))
+    let t = MailTools::new(Box::new(FakeStore::from_messages(seeded)), accounts, Box::new(move || prefs.clone()), dir.map(audit_store))
         .with_clock(Box::new(move || clock.load(Ordering::SeqCst)));
     Arc::new(t)
 }
@@ -40,7 +50,7 @@ fn draft(t: &MailTools) -> String {
 }
 
 fn audit_lines(dir: &std::path::Path) -> Vec<Value> {
-    std::fs::read_to_string(audit::path_in(dir)).unwrap_or_default().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+    audit::entries(&audit_store(dir), 0)
 }
 
 #[test]
@@ -165,8 +175,15 @@ fn send_message_with_the_setting_on_sends_once_and_audits_without_bodies() {
     assert_eq!(sent[0]["subject"], "Hello there");
     assert_eq!(sent[0]["recipients"], json!(["pat@example.test", "c@example.test"]));
     assert!(sent[0]["message_id"].as_str().unwrap().contains('@'));
-    let raw = std::fs::read_to_string(audit::path_in(d.path())).unwrap();
+    let raw = serde_json::to_string(&log).unwrap();
     assert!(!raw.contains("Hi Pat") && !raw.contains("bye"));
+    assert!(!audit::path_in(d.path()).exists());
+    for entry in std::fs::read_dir(d.path()).unwrap() {
+        let bytes = std::fs::read(entry.unwrap().path()).unwrap();
+        for needle in ["Hello there", "pat@example.test", "c@example.test"] {
+            assert!(!bytes.windows(needle.len()).any(|w| w == needle.as_bytes()), "{needle} on disk");
+        }
+    }
 }
 
 #[test]
@@ -223,7 +240,7 @@ fn the_twenty_first_send_in_an_hour_is_refused_then_allowed_after_the_hour() {
 }
 
 #[test]
-fn the_cap_survives_a_restart_because_it_reads_the_audit_file() {
+fn the_cap_survives_a_restart_because_it_reads_the_encrypted_store() {
     let dir = tempfile::tempdir().unwrap();
     let clock = Arc::new(AtomicI64::new(1_700_000_000));
     let mut p = base::allow(&["kestrel"]);
@@ -236,6 +253,31 @@ fn the_cap_survives_a_restart_because_it_reads_the_audit_file() {
     let second = build(p, Some(dir.path()), clock, base::account_refs());
     let id = draft(&second);
     assert!(base::err(&second.call("send_message", &json!({"draft_id": id}))).contains("hourly send cap"));
+}
+
+#[test]
+fn a_legacy_audit_file_is_imported_once_counted_by_the_cap_and_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(AtomicI64::new(1_700_000_000));
+    let lines: String = (0..20)
+        .map(|n| format!("{}\n", json!({"time": "x", "unix": 1_700_000_000 - 10 - n, "tool": "send_message", "account": "id-kestrel", "recipients": ["old@example.test"], "subject": "Legacy subject", "message_id": "m", "result": "sent"})))
+        .collect();
+    std::fs::write(audit::path_in(dir.path()), lines).unwrap();
+    let store = audit_store(dir.path());
+    assert_eq!(audit::import_legacy(&store, dir.path()).unwrap(), 20);
+    assert_eq!(audit::import_legacy(&store, dir.path()).unwrap(), 0);
+    assert!(!audit::path_in(dir.path()).exists());
+    assert_eq!(audit::entries(&store, 0).len(), 20);
+    drop(store);
+    let mut p = base::allow(&["kestrel"]);
+    p.set_send("id-kestrel", true);
+    let t = build(p, Some(dir.path()), clock, base::account_refs());
+    let id = draft(&t);
+    assert!(base::err(&t.call("send_message", &json!({"draft_id": id}))).contains("hourly send cap"));
+    for entry in std::fs::read_dir(dir.path()).unwrap() {
+        let bytes = std::fs::read(entry.unwrap().path()).unwrap();
+        assert!(!bytes.windows(13).any(|w| w == b"Legacy subjec"));
+    }
 }
 
 #[test]

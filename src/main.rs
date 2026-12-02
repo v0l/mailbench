@@ -14,6 +14,8 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     let demo = cli.demo;
+    let _open_guard = mailbench::attach::OpenGuard(mailbench::attach::default_open_dir());
+    mailbench::attach::install_exit_wipe(mailbench::attach::default_open_dir());
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_title("mailbench"),
         ..Default::default()

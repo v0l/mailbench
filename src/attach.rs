@@ -114,6 +114,36 @@ pub fn wipe_open_dir(dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+pub const OPEN_COPY_LIFETIME: std::time::Duration = std::time::Duration::from_secs(600);
+
+pub fn sweep_open_dir(dir: &Path, now: std::time::SystemTime, max_age: std::time::Duration) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let age = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| now.duration_since(t).ok());
+        if age.is_some_and(|a| a >= max_age) && std::fs::remove_dir_all(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+pub struct OpenGuard(pub PathBuf);
+
+impl Drop for OpenGuard {
+    fn drop(&mut self) {
+        wipe_open_dir(&self.0);
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn install_exit_wipe(dir: PathBuf) {
+    let _ = ctrlc::set_handler(move || {
+        wipe_open_dir(&dir);
+        std::process::exit(130);
+    });
+}
+
 pub fn prepare_open_dir(dir: &Path) -> std::io::Result<()> {
     create_private_dir(dir)?;
     #[cfg(unix)]
@@ -205,6 +235,32 @@ mod tests {
             assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         }
         wipe_open_dir(&dir);
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn sweeper_deletes_copies_older_than_the_limit() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join(OPEN_DIR_NAME);
+        let path = write_private(&dir, "x.txt", b"secret").unwrap();
+        let now = std::time::SystemTime::now();
+        assert_eq!(sweep_open_dir(&dir, now + std::time::Duration::from_secs(599), OPEN_COPY_LIFETIME), 0);
+        assert!(path.exists());
+        assert_eq!(sweep_open_dir(&dir, now + std::time::Duration::from_secs(601), OPEN_COPY_LIFETIME), 1);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn guard_removes_the_folder_on_panic() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join(OPEN_DIR_NAME);
+        write_private(&dir, "x.txt", b"secret").unwrap();
+        let held = dir.clone();
+        let result = std::panic::catch_unwind(move || {
+            let _guard = OpenGuard(held);
+            panic!("boom");
+        });
+        assert!(result.is_err());
         assert!(!dir.exists());
     }
 

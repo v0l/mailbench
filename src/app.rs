@@ -1420,9 +1420,9 @@ impl App {
         self.notice = Some(match crate::attach::write_private(&self.open_dir, &item.name, &item.data) {
             Ok(path) => {
                 if (self.opener)(&path) {
-                    format!("Opened a plain copy of {} at {}. It is deleted when mailbench closes.", item.name, path.display())
+                    format!("Opened a plain copy of {} at {}. It is deleted on close or on focus after 10 minutes.", item.name, path.display())
                 } else {
-                    format!("No program could open {}. A plain copy is at {} until mailbench closes.", item.name, path.display())
+                    format!("No program could open {}. A plain copy is at {} until mailbench closes or on focus after 10 minutes.", item.name, path.display())
                 }
             }
             Err(e) => format!("Could not write the copy: {e}"),
