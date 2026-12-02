@@ -33,7 +33,8 @@ fn seed(dir: &std::path::Path, kc: &FileKc) {
     let mut jmap = accounts::jmap_config("http://127.0.0.1:1/jmap", "ann@fast.test", "ann", "pw");
     jmap.id = "b-jmap".into();
     jmap.name = "fast".into();
-    let mut nostr = accounts::nostr_config(&"0a".repeat(32), vec!["wss://relay.example".into()]).unwrap();
+    let mut nostr =
+        accounts::nostr_config(&"0a".repeat(32), vec!["wss://relay.example".into()]).unwrap();
     nostr.id = "c-nostr".into();
     nostr.name = "carol".into();
     for c in [imap, jmap, nostr] {
@@ -56,7 +57,13 @@ struct Demo {
 impl eframe::App for Demo {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
-        let key = |k: egui::Key| egui::Event::Key { key: k, physical_key: Some(k), pressed: true, repeat: false, modifiers: Default::default() };
+        let key = |k: egui::Key| egui::Event::Key {
+            key: k,
+            physical_key: Some(k),
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        };
         if self.comma && self.frames == 20 {
             raw.events.push(key(egui::Key::Comma));
         }
@@ -84,7 +91,8 @@ impl eframe::App for Demo {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.frames += 1;
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(50));
         if self.frames == 5 && !self.comma {
             self.shell.open_settings();
         }
@@ -121,21 +129,55 @@ fn main() -> eframe::Result {
         seed(&dir, &kc);
     }
     let _ = Unlock::Keychain(&kc);
-    let section = std::env::var("SECTION").ok().and_then(|s| parse_section(&s));
+    let section = std::env::var("SECTION")
+        .ok()
+        .and_then(|s| parse_section(&s));
     let tab = std::env::var("TAB").ok().and_then(|s| parse_tab(&s));
-    let account = std::env::var("ACCOUNT").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let account = std::env::var("ACCOUNT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
     let edit = std::env::var("EDIT_SIGNATURE").ok();
-    let quit_after = std::env::var("QUIT_AFTER").ok().and_then(|s| s.parse().ok()).unwrap_or(10_000);
-    let (w, h) = std::env::var("SIZE").ok().and_then(|s| s.split_once('x').map(|(a, b)| (a.parse().unwrap_or(1280.0), b.parse().unwrap_or(800.0)))).unwrap_or((1280.0, 800.0));
-    let options = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_inner_size([w, h]), ..Default::default() };
+    let quit_after = std::env::var("QUIT_AFTER")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(10_000);
+    let (w, h) = std::env::var("SIZE")
+        .ok()
+        .and_then(|s| {
+            s.split_once('x')
+                .map(|(a, b)| (a.parse().unwrap_or(1280.0), b.parse().unwrap_or(800.0)))
+        })
+        .unwrap_or((1280.0, 800.0));
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_inner_size([w, h]),
+        ..Default::default()
+    };
     eframe::run_native(
         "mailbench settings demo",
         options,
         Box::new(move |cc| {
             mailbench::kit::setup(&cc.egui_ctx);
-            let env = Env { net: std::sync::Arc::new(mailbench::autodetect::Live), opener: std::sync::Arc::new(|_| {}) };
-            let shell = Shell::new(dir, Rc::new(kc), env, Some(mailbench::store::KdfParams::fast()));
-            Ok(Box::new(Demo { shell, section, tab, account, edit, frames: 0, comma: std::env::var("COMMA").is_ok(), quit_after }))
+            let env = Env {
+                net: std::sync::Arc::new(mailbench::autodetect::Live),
+                opener: std::sync::Arc::new(|_| {}),
+            };
+            let shell = Shell::new(
+                dir,
+                Rc::new(kc),
+                env,
+                Some(mailbench::store::KdfParams::fast()),
+            );
+            Ok(Box::new(Demo {
+                shell,
+                section,
+                tab,
+                account,
+                edit,
+                frames: 0,
+                comma: std::env::var("COMMA").is_ok(),
+                quit_after,
+            }))
         }),
     )
 }

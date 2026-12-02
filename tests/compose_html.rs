@@ -1,10 +1,16 @@
 use mail_parser::MessageParser;
-use mailbench::backend::{render_message, Address, Attachment, OutgoingMessage};
+use mailbench::backend::{Address, Attachment, OutgoingMessage, render_message};
 
 fn message(body: &str, html: bool) -> OutgoingMessage {
     OutgoingMessage {
-        from: Address { name: Some("Me".into()), address: "me@example.test".into() },
-        to: vec![Address { name: None, address: "you@example.test".into() }],
+        from: Address {
+            name: Some("Me".into()),
+            address: "me@example.test".into(),
+        },
+        to: vec![Address {
+            name: None,
+            address: "you@example.test".into(),
+        }],
         subject: "hi".into(),
         body: body.into(),
         html_alternative: html,
@@ -48,7 +54,10 @@ fn bold_text_builds_an_alternative_with_the_typed_text_and_html() {
 
 #[test]
 fn a_javascript_link_is_escaped_text_not_a_link() {
-    let raw = render(&message("**x** [bad](javascript:alert(1)) [ok](https://e.test/)", true));
+    let raw = render(&message(
+        "**x** [bad](javascript:alert(1)) [ok](https://e.test/)",
+        true,
+    ));
     let html = html_of(&raw);
     assert!(!html.contains("href=\"javascript"), "{html}");
     assert!(html.contains("[bad](javascript:alert(1))"));
@@ -59,8 +68,14 @@ fn a_javascript_link_is_escaped_text_not_a_link() {
 fn nested_lists_and_code_blocks_render() {
     let raw = render(&message("- a\n  - b\n- c\n\n```\n<x> & *y*\n```", true));
     let html = html_of(&raw);
-    assert!(html.contains("<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>"), "{html}");
-    assert!(html.contains("<pre><code>&lt;x&gt; &amp; *y*</code></pre>"), "{html}");
+    assert!(
+        html.contains("<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<pre><code>&lt;x&gt; &amp; *y*</code></pre>"),
+        "{html}"
+    );
 }
 
 #[test]
@@ -76,7 +91,12 @@ fn a_reply_quote_is_plain_in_text_and_a_blockquote_in_html() {
 #[test]
 fn attachments_wrap_the_alternative_part_in_mixed() {
     let mut m = message("**bold**", true);
-    m.attachments.push(Attachment { name: "a.txt".into(), mime: "text/plain".into(), data: b"data".to_vec(), ..Default::default() });
+    m.attachments.push(Attachment {
+        name: "a.txt".into(),
+        mime: "text/plain".into(),
+        data: b"data".to_vec(),
+        ..Default::default()
+    });
     let raw = render(&m);
     let s = String::from_utf8_lossy(&raw);
     assert!(s.find("multipart/mixed").unwrap() < s.find("multipart/alternative").unwrap());

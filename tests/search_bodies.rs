@@ -9,15 +9,28 @@ use std::time::{Duration, Instant};
 mod common;
 
 fn auth(name: &str) -> Auth {
-    Auth::Password { user: name.to_string(), password: "secret".into() }
+    Auth::Password {
+        user: name.to_string(),
+        password: "secret".into(),
+    }
 }
 
 fn imap(name: &str) -> ImapBackend {
-    ImapBackend::new(ImapConfig::new("127.0.0.1", 3143, Security::Plain, auth(name)))
+    ImapBackend::new(ImapConfig::new(
+        "127.0.0.1",
+        3143,
+        Security::Plain,
+        auth(name),
+    ))
 }
 
 fn smtp(name: &str) -> SmtpBackend {
-    SmtpBackend::new(SmtpConfig::new("127.0.0.1", 3025, Security::Plain, auth(name)))
+    SmtpBackend::new(SmtpConfig::new(
+        "127.0.0.1",
+        3025,
+        Security::Plain,
+        auth(name),
+    ))
 }
 
 fn setup(name: &str) -> AccountSetup {
@@ -26,14 +39,23 @@ fn setup(name: &str) -> AccountSetup {
         name: "test".into(),
         address: format!("{name}@localhost"),
         sender: String::new(),
-        backend: Box::new(Account { mail: Box::new(imap(name)), outbound: Box::new(smtp(name)) }),
+        backend: Box::new(Account {
+            mail: Box::new(imap(name)),
+            outbound: Box::new(smtp(name)),
+        }),
     }
 }
 
 fn deliver(name: &str, subject: &str, body: &str) {
     block_on(smtp(name).send(&OutgoingMessage {
-        from: Address { name: Some("Zed".into()), address: "zed@localhost".into() },
-        to: vec![Address { name: None, address: format!("{name}@localhost") }],
+        from: Address {
+            name: Some("Zed".into()),
+            address: "zed@localhost".into(),
+        },
+        to: vec![Address {
+            name: None,
+            address: format!("{name}@localhost"),
+        }],
         subject: subject.into(),
         body: body.into(),
         ..Default::default()
@@ -50,12 +72,20 @@ fn until(what: &str, cond: impl Fn() -> bool) {
 }
 
 fn query(text: &str) -> Query {
-    Query { text: text.into(), ..Query::new(ms::Folder::Inbox) }
+    Query {
+        text: text.into(),
+        ..Query::new(ms::Folder::Inbox)
+    }
 }
 
 fn fresh_store() -> (tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     (dir, store)
 }
 
@@ -71,7 +101,11 @@ fn a_body_word_is_found_after_the_backfill() {
         return;
     }
     let name = user("bf");
-    deliver(&name, "Plain subject", "the quarterly xylophone invoice is attached");
+    deliver(
+        &name,
+        "Plain subject",
+        "the quarterly xylophone invoice is attached",
+    );
     deliver(&name, "Other subject", "nothing interesting here");
     let (_dir, store) = fresh_store();
     let real = RealStore::open(store, vec![setup(&name)]);
@@ -81,9 +115,16 @@ fn a_body_word_is_found_after_the_backfill() {
         let page = real.list(&query("xylophone"), 0, 10);
         page.total == 1 && !page.items[0].remote
     });
-    assert_eq!(real.list(&query("xylophone"), 0, 10).items[0].subject, "Plain subject");
-    until("progress shown", || real.accounts()[0].indexed == Some((2, 2)));
-    until("phrase found", || real.list(&query("\"quarterly xylophone\""), 0, 10).total == 1);
+    assert_eq!(
+        real.list(&query("xylophone"), 0, 10).items[0].subject,
+        "Plain subject"
+    );
+    until("progress shown", || {
+        real.accounts()[0].indexed == Some((2, 2))
+    });
+    until("phrase found", || {
+        real.list(&query("\"quarterly xylophone\""), 0, 10).total == 1
+    });
     let reversed = query("\"xylophone quarterly\"");
     until("reversed phrase settled", || !real.searching(&reversed));
     assert_eq!(real.list(&reversed, 0, 10).total, 0);
@@ -125,14 +166,24 @@ fn search_reaches_user_folders_and_the_server_there() {
     let (_dir, store) = fresh_store();
     let real = RealStore::open(store, vec![setup(&name)]);
     let folder = ms::Folder::Other(0, "Receipts".into());
-    let q = Query { text: "sprocket".into(), ..Query::new(folder.clone()) };
-    until("user folder synced", || real.counts(&Query::new(folder.clone())).all == 1);
-    until("server hit in user folder", || real.list(&q, 0, 10).total == 1);
+    let q = Query {
+        text: "sprocket".into(),
+        ..Query::new(folder.clone())
+    };
+    until("user folder synced", || {
+        real.counts(&Query::new(folder.clone())).all == 1
+    });
+    until("server hit in user folder", || {
+        real.list(&q, 0, 10).total == 1
+    });
     real.set_backfill("acct", BackfillPolicy::on());
     until("local hit in user folder", || {
         let page = real.list(&q, 0, 10);
         page.total == 1 && !page.items[0].remote
     });
-    let elsewhere = Query { text: "sprocket".into(), ..Query::new(ms::Folder::Inbox) };
+    let elsewhere = Query {
+        text: "sprocket".into(),
+        ..Query::new(ms::Folder::Inbox)
+    };
     assert_eq!(real.list(&elsewhere, 0, 10).total, 0);
 }

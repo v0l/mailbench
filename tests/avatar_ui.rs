@@ -13,7 +13,9 @@ const URL: &str = "https://img.example/mara.png";
 fn face() -> Vec<u8> {
     let img = image::RgbaImage::from_pixel(64, 64, image::Rgba([PINK[0], PINK[1], PINK[2], 255]));
     let mut out = Vec::new();
-    image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+    image::DynamicImage::ImageRgba8(img)
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
     out
 }
 
@@ -29,7 +31,12 @@ fn quiet_renderer() -> egui_kittest::LazyRenderer {
     })
 }
 
-fn harness(store: FakeStore, size: egui::Vec2, avatars: bool, policy: RemoteImages) -> Harness<'static, (bool, App)> {
+fn harness(
+    store: FakeStore,
+    size: egui::Vec2,
+    avatars: bool,
+    policy: RemoteImages,
+) -> Harness<'static, (bool, App)> {
     let mut app = App::with_store(Box::new(store));
     app.prefs.reading.avatars = avatars;
     app.prefs.reading.remote_images = policy;
@@ -56,10 +63,14 @@ fn harness(store: FakeStore, size: egui::Vec2, avatars: bool, policy: RemoteImag
 
 fn pink_pixels(h: &mut Harness<'static, (bool, App)>, name: &str) -> usize {
     let img = h.render().expect("render");
-    let dir = std::env::var_os("SCREENS_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens"));
+    let dir = std::env::var_os("SCREENS_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens"));
     std::fs::create_dir_all(&dir).unwrap();
     img.save(dir.join(name)).unwrap();
-    img.pixels().filter(|p| (0..3).all(|i| (p.0[i] as i32 - PINK[i] as i32).abs() < 6)).count()
+    img.pixels()
+        .filter(|p| (0..3).all(|i| (p.0[i] as i32 - PINK[i] as i32).abs() < 6))
+        .count()
 }
 
 fn store() -> FakeStore {

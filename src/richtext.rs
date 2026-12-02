@@ -19,7 +19,9 @@ pub struct Tok {
 }
 
 fn edged(inner: &str) -> bool {
-    inner.is_empty() || inner.starts_with(char::is_whitespace) || inner.ends_with(char::is_whitespace)
+    inner.is_empty()
+        || inner.starts_with(char::is_whitespace)
+        || inner.ends_with(char::is_whitespace)
 }
 
 pub fn safe_url(url: &str) -> bool {
@@ -28,7 +30,9 @@ pub fn safe_url(url: &str) -> bool {
         return false;
     }
     let lower = u.to_ascii_lowercase();
-    ["http://", "https://", "mailto:"].iter().any(|p| lower.starts_with(p) && lower.len() > p.len())
+    ["http://", "https://", "mailto:"]
+        .iter()
+        .any(|p| lower.starts_with(p) && lower.len() > p.len())
 }
 
 pub fn tokens(s: &str) -> Vec<Tok> {
@@ -44,20 +48,26 @@ pub fn tokens(s: &str) -> Vec<Tok> {
                 inner: i + 1..i + 1 + n,
                 url: 0..0,
             }),
-            b'*' if b.get(i + 1) == Some(&b'*') => s[i + 2..].find("**").filter(|n| !edged(&s[i + 2..i + 2 + n])).map(|n| Tok {
-                kind: Kind::Bold,
-                start: i,
-                end: i + n + 4,
-                inner: i + 2..i + 2 + n,
-                url: 0..0,
-            }),
-            b'*' => s[i + 1..].find('*').filter(|n| !edged(&s[i + 1..i + 1 + n])).map(|n| Tok {
-                kind: Kind::Italic,
-                start: i,
-                end: i + n + 2,
-                inner: i + 1..i + 1 + n,
-                url: 0..0,
-            }),
+            b'*' if b.get(i + 1) == Some(&b'*') => s[i + 2..]
+                .find("**")
+                .filter(|n| !edged(&s[i + 2..i + 2 + n]))
+                .map(|n| Tok {
+                    kind: Kind::Bold,
+                    start: i,
+                    end: i + n + 4,
+                    inner: i + 2..i + 2 + n,
+                    url: 0..0,
+                }),
+            b'*' => s[i + 1..]
+                .find('*')
+                .filter(|n| !edged(&s[i + 1..i + 1 + n]))
+                .map(|n| Tok {
+                    kind: Kind::Italic,
+                    start: i,
+                    end: i + n + 2,
+                    inner: i + 1..i + 1 + n,
+                    url: 0..0,
+                }),
             b'[' => link_at(s, i),
             b'!' if b.get(i + 1) == Some(&b'[') => image_at(s, i),
             _ => None,
@@ -81,16 +91,30 @@ fn link_at(s: &str, i: usize) -> Option<Tok> {
     let url_start = close + 2;
     let url_len = s[url_start..].find(')')?;
     let url = url_start..url_start + url_len;
-    Some(Tok { kind: Kind::Link, start: i, end: url.end + 1, inner: i + 1..close, url })
+    Some(Tok {
+        kind: Kind::Link,
+        start: i,
+        end: url.end + 1,
+        inner: i + 1..close,
+        url,
+    })
 }
 
 fn image_at(s: &str, i: usize) -> Option<Tok> {
     let link = link_at(s, i + 1)?;
     let cid = s[link.url.clone()].strip_prefix("cid:")?;
-    if cid.is_empty() || !cid.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'@')) {
+    if cid.is_empty()
+        || !cid
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'@'))
+    {
         return None;
     }
-    Some(Tok { kind: Kind::Image, start: i, ..link })
+    Some(Tok {
+        kind: Kind::Image,
+        start: i,
+        ..link
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,7 +129,12 @@ pub fn images(text: &str) -> Vec<ImageRef> {
     tokens(text)
         .into_iter()
         .filter(|t| t.kind == Kind::Image)
-        .map(|t| ImageRef { start: t.start, end: t.end, alt: text[t.inner.clone()].to_string(), cid: text[t.url.clone()][4..].to_string() })
+        .map(|t| ImageRef {
+            start: t.start,
+            end: t.end,
+            alt: text[t.inner.clone()].to_string(),
+            cid: text[t.url.clone()][4..].to_string(),
+        })
         .collect()
 }
 
@@ -139,8 +168,16 @@ fn inline(s: &str, marked: &mut bool) -> String {
             Kind::Bold => out.push_str(&format!("<strong>{}</strong>", inline(inner, marked))),
             Kind::Italic => out.push_str(&format!("<em>{}</em>", inline(inner, marked))),
             Kind::Code => out.push_str(&format!("<code>{}</code>", escape(inner))),
-            Kind::Image => out.push_str(&format!("<img src=\"cid:{}\" alt=\"{}\">", escape(&s[t.url.clone()][4..]), escape(inner))),
-            Kind::Link => out.push_str(&format!("<a href=\"{}\">{}</a>", escape(s[t.url.clone()].trim()), inline(inner, marked))),
+            Kind::Image => out.push_str(&format!(
+                "<img src=\"cid:{}\" alt=\"{}\">",
+                escape(&s[t.url.clone()][4..]),
+                escape(inner)
+            )),
+            Kind::Link => out.push_str(&format!(
+                "<a href=\"{}\">{}</a>",
+                escape(s[t.url.clone()].trim()),
+                inline(inner, marked)
+            )),
         }
     }
     out.push_str(&escape(&s[pos..]));
@@ -159,12 +196,22 @@ fn item(line: &str) -> Option<Item<'_>> {
     let indent = line.len() - trimmed.len();
     for p in ["- ", "* ", "+ "] {
         if let Some(rest) = trimmed.strip_prefix(p) {
-            return Some(Item { indent, ordered: false, marker: indent + 2, text: rest });
+            return Some(Item {
+                indent,
+                ordered: false,
+                marker: indent + 2,
+                text: rest,
+            });
         }
     }
     let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
     if (1..=9).contains(&digits) && trimmed[digits..].starts_with(". ") {
-        return Some(Item { indent, ordered: true, marker: indent + digits + 2, text: &trimmed[digits + 2..] });
+        return Some(Item {
+            indent,
+            ordered: true,
+            marker: indent + digits + 2,
+            text: &trimmed[digits + 2..],
+        });
     }
     None
 }
@@ -215,7 +262,10 @@ fn blocks(lines: &[&str], marked: &mut bool) -> String {
             }
             i += 1;
             *marked = true;
-            out.push_str(&format!("<pre><code>{}</code></pre>\n", escape(&code.join("\n"))));
+            out.push_str(&format!(
+                "<pre><code>{}</code></pre>\n",
+                escape(&code.join("\n"))
+            ));
         } else if line.starts_with('>') {
             let mut inner: Vec<&str> = Vec::new();
             while i < lines.len() && lines[i].starts_with('>') {
@@ -224,13 +274,21 @@ fn blocks(lines: &[&str], marked: &mut bool) -> String {
                 i += 1;
             }
             *marked = true;
-            out.push_str(&format!("<blockquote>\n{}</blockquote>\n", blocks(&inner, marked)));
+            out.push_str(&format!(
+                "<blockquote>\n{}</blockquote>\n",
+                blocks(&inner, marked)
+            ));
         } else if item(line).is_some() {
             out.push_str(&list(lines, &mut i, marked));
             out.push('\n');
         } else {
             let mut para = Vec::new();
-            while i < lines.len() && !lines[i].trim().is_empty() && !fence(lines[i]) && !lines[i].starts_with('>') && (para.is_empty() || item(lines[i]).is_none()) {
+            while i < lines.len()
+                && !lines[i].trim().is_empty()
+                && !fence(lines[i])
+                && !lines[i].starts_with('>')
+                && (para.is_empty() || item(lines[i]).is_none())
+            {
                 para.push(inline(lines[i].trim_end(), marked));
                 i += 1;
             }
@@ -245,7 +303,10 @@ pub fn render(text: &str) -> (String, bool) {
     let lines: Vec<&str> = normal.split('\n').collect();
     let mut marked = false;
     let body = blocks(&lines, &mut marked);
-    (format!("<!DOCTYPE html>\n<html><body>\n{body}</body></html>\n"), marked)
+    (
+        format!("<!DOCTYPE html>\n<html><body>\n{body}</body></html>\n"),
+        marked,
+    )
 }
 
 pub fn has_marks(text: &str) -> bool {
@@ -290,7 +351,11 @@ fn inline_spans(s: &str, base: usize, out: &mut Vec<(Range<usize>, Style)>) {
         };
         push(out, base + t.start..base + t.start + open, Style::Mark);
         push(out, base + t.inner.start..base + t.inner.end, style);
-        push(out, base + t.inner.end..base + t.inner.end + close, Style::Mark);
+        push(
+            out,
+            base + t.inner.end..base + t.inner.end + close,
+            Style::Mark,
+        );
     }
     push(out, base + pos..base + s.len(), Style::Plain);
 }
@@ -309,7 +374,10 @@ pub fn spans(text: &str) -> Vec<(Range<usize>, Style)> {
         } else if in_fence {
             push(&mut out, offset..end, Style::Code);
         } else if body.starts_with('>') {
-            let marks = body.bytes().take_while(|b| *b == b'>' || *b == b' ').count();
+            let marks = body
+                .bytes()
+                .take_while(|b| *b == b'>' || *b == b' ')
+                .count();
             push(&mut out, offset..offset + marks, Style::Mark);
             push(&mut out, offset + marks..end, Style::Quote);
         } else if let Some(it) = item(body) {
@@ -336,7 +404,10 @@ pub enum Format {
 }
 
 fn byte_of(text: &str, chars: usize) -> usize {
-    text.char_indices().nth(chars).map(|(i, _)| i).unwrap_or(text.len())
+    text.char_indices()
+        .nth(chars)
+        .map(|(i, _)| i)
+        .unwrap_or(text.len())
 }
 
 fn chars_of(text: &str, byte: usize) -> usize {
@@ -347,7 +418,9 @@ pub fn apply(text: &str, selection: (usize, usize), format: Format) -> (String, 
     let (a, b) = (selection.0.min(selection.1), selection.0.max(selection.1));
     let (sa, sb) = (byte_of(text, a), byte_of(text, b));
     match format {
-        Format::Bold | Format::Italic | Format::Code | Format::Link => inline_format(text, sa, sb, format),
+        Format::Bold | Format::Italic | Format::Code | Format::Link => {
+            inline_format(text, sa, sb, format)
+        }
         Format::Bullets | Format::Numbers | Format::Quote => line_format(text, sa, sb, format),
     }
 }
@@ -366,18 +439,31 @@ fn inline_format(text: &str, sa: usize, sb: usize, format: Format) -> (String, (
         Format::Code => ("`", "`"),
         _ => ("[", "](https://)"),
     };
-    if selected.is_empty() && format != Format::Link && tail.starts_with(close) && !(format == Format::Italic && tail.starts_with("**")) && head.contains(open) {
+    if selected.is_empty()
+        && format != Format::Link
+        && tail.starts_with(close)
+        && !(format == Format::Italic && tail.starts_with("**"))
+        && head.contains(open)
+    {
         let at = chars_of(text, sb) + close.chars().count();
         let out = text.to_string();
         return (out, (at, at));
     }
     if format == Format::Link {
-        let label = if selected.is_empty() { "link" } else { selected };
+        let label = if selected.is_empty() {
+            "link"
+        } else {
+            selected
+        };
         let out = format!("{head}[{label}](https://){tail}");
         let url_start = chars_of(&out, sa + 1 + label.len() + 2);
         return (out, (url_start, url_start + "https://".len()));
     }
-    if selected.len() >= open.len() + close.len() && selected.starts_with(open) && selected.ends_with(close) && !(format == Format::Italic && selected.starts_with("**")) {
+    if selected.len() >= open.len() + close.len()
+        && selected.starts_with(open)
+        && selected.ends_with(close)
+        && !(format == Format::Italic && selected.starts_with("**"))
+    {
         let inner = &selected[open.len()..selected.len() - close.len()];
         let out = format!("{head}{inner}{tail}");
         let start = chars_of(&out, sa);
@@ -398,12 +484,17 @@ fn line_prefix(format: Format, n: usize) -> String {
 
 fn has_prefix(line: &str, format: Format) -> Option<usize> {
     match format {
-        Format::Bullets => ["- ", "* ", "+ "].iter().find(|p| line.starts_with(*p)).map(|p| p.len()),
+        Format::Bullets => ["- ", "* ", "+ "]
+            .iter()
+            .find(|p| line.starts_with(*p))
+            .map(|p| p.len()),
         Format::Numbers => {
             let d = line.bytes().take_while(u8::is_ascii_digit).count();
             (d > 0 && line[d..].starts_with(". ")).then_some(d + 2)
         }
-        _ => line.strip_prefix('>').map(|r| if r.starts_with(' ') { 2 } else { 1 }),
+        _ => line
+            .strip_prefix('>')
+            .map(|r| if r.starts_with(' ') { 2 } else { 1 }),
     }
 }
 
@@ -412,7 +503,11 @@ fn line_format(text: &str, sa: usize, sb: usize, format: Format) -> (String, (us
     let line_end = text[sb..].find('\n').map(|i| i + sb).unwrap_or(text.len());
     let block = &text[line_start..line_end];
     let lines: Vec<&str> = block.split('\n').collect();
-    let all = lines.iter().filter(|l| !l.trim().is_empty()).all(|l| has_prefix(l, format).is_some()) && lines.iter().any(|l| !l.trim().is_empty());
+    let all = lines
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .all(|l| has_prefix(l, format).is_some())
+        && lines.iter().any(|l| !l.trim().is_empty());
     let mut n = 0;
     let rewritten: Vec<String> = lines
         .iter()
@@ -449,7 +544,9 @@ mod tests {
 
     #[test]
     fn plain_text_has_no_marks() {
-        assert!(!has_marks("hello there\nsecond line\n\n5 * 3 * 2 and a_b_c\n-- \nMe"));
+        assert!(!has_marks(
+            "hello there\nsecond line\n\n5 * 3 * 2 and a_b_c\n-- \nMe"
+        ));
     }
 
     #[test]
@@ -472,7 +569,10 @@ mod tests {
     #[test]
     fn nested_lists_and_quotes() {
         let h = html("- one\n  - inner\n- two\n\n1. a\n2. b\n\n> quoted\n> *more*");
-        assert!(h.contains("<ul><li>one<ul><li>inner</li></ul></li><li>two</li></ul>"), "{h}");
+        assert!(
+            h.contains("<ul><li>one<ul><li>inner</li></ul></li><li>two</li></ul>"),
+            "{h}"
+        );
         assert!(h.contains("<ol><li>a</li><li>b</li></ol>"));
         assert!(h.contains("<blockquote>"));
         assert!(h.contains("<em>more</em>"));
@@ -481,7 +581,10 @@ mod tests {
     #[test]
     fn code_blocks_keep_marks_literal() {
         let h = html("```\nlet a = *x*;\n<b>\n```");
-        assert!(h.contains("<pre><code>let a = *x*;\n&lt;b&gt;</code></pre>"), "{h}");
+        assert!(
+            h.contains("<pre><code>let a = *x*;\n&lt;b&gt;</code></pre>"),
+            "{h}"
+        );
     }
 
     #[test]
@@ -494,7 +597,10 @@ mod tests {
             end = r.end;
         }
         assert_eq!(end, t.len());
-        assert!(s.iter().any(|(r, st)| *st == Style::Bold && &t[r.clone()] == "bold"));
+        assert!(
+            s.iter()
+                .any(|(r, st)| *st == Style::Bold && &t[r.clone()] == "bold")
+        );
     }
 
     #[test]

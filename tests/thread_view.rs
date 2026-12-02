@@ -38,7 +38,10 @@ fn specs() -> Vec<ConvSpec> {
             unread: false,
             attach: false,
             account: 0,
-            paragraphs: &["On Thu, Ann Byrne wrote:\n> Hi, can we meet on Friday to go over the needs request?", "Yes, Friday works for me."],
+            paragraphs: &[
+                "On Thu, Ann Byrne wrote:\n> Hi, can we meet on Friday to go over the needs request?",
+                "Yes, Friday works for me.",
+            ],
             quoted: &["> Hi, can we meet on Friday to go over the needs request?"],
         },
         ConvSpec {
@@ -74,7 +77,10 @@ fn specs() -> Vec<ConvSpec> {
             unread: true,
             attach: false,
             account: 0,
-            paragraphs: &["Also one more thing about the room, it holds twelve people.", "Room 4 is booked for Friday at ten."],
+            paragraphs: &[
+                "Also one more thing about the room, it holds twelve people.",
+                "Room 4 is booked for Friday at ten.",
+            ],
             quoted: &LONG_TAIL,
         },
     ]
@@ -105,7 +111,10 @@ fn harness_sized(store: FakeStore, size: egui::Vec2) -> Harness<'static, (bool, 
 }
 
 fn open_thread(size: egui::Vec2) -> Harness<'static, (bool, App)> {
-    let mut h = harness_sized(FakeStore::conversation("Assesment of needs request", &specs()), size);
+    let mut h = harness_sized(
+        FakeStore::conversation("Assesment of needs request", &specs()),
+        size,
+    );
     h.key_press(egui::Key::Enter);
     h.run();
     h.run();
@@ -114,8 +123,20 @@ fn open_thread(size: egui::Vec2) -> Harness<'static, (bool, App)> {
 }
 
 fn ids(h: &Harness<'static, (bool, App)>) -> Vec<u64> {
-    let head = h.state().1.store.list(&Query::new(Folder::Inbox), 0, 1).items[0].id;
-    h.state().1.store.thread(head).iter().map(|t| t.summary.id.0).collect()
+    let head = h
+        .state()
+        .1
+        .store
+        .list(&Query::new(Folder::Inbox), 0, 1)
+        .items[0]
+        .id;
+    h.state()
+        .1
+        .store
+        .thread(head)
+        .iter()
+        .map(|t| t.summary.id.0)
+        .collect()
 }
 
 fn card_top(h: &Harness<'static, (bool, App)>, label: &str) -> f32 {
@@ -127,7 +148,15 @@ fn a_thread_reads_oldest_first_with_the_newest_unread_open() {
     let h = open_thread(egui::vec2(1280.0, 1000.0));
     let order = ids(&h);
     assert_eq!(order, vec![1, 2, 3, 4, 5]);
-    let tops: Vec<f32> = ["Hi, can we meet", "Yes, Friday works", "Great, my notes", "Also one more thing"].iter().map(|l| card_top(&h, l)).collect();
+    let tops: Vec<f32> = [
+        "Hi, can we meet",
+        "Yes, Friday works",
+        "Great, my notes",
+        "Also one more thing",
+    ]
+    .iter()
+    .map(|l| card_top(&h, l))
+    .collect();
     assert!(tops.windows(2).all(|w| w[0] < w[1]), "{tops:?}");
     assert!(h.state().1.cards.is_open(5));
     for older in 1..=4 {
@@ -156,11 +185,20 @@ fn your_own_message_carries_the_you_mark_and_others_do_not() {
 #[test]
 fn same_sender_same_minute_cards_differ_by_snippet_and_full_time() {
     let h = open_thread(egui::vec2(1280.0, 1000.0));
-    let a = format!("{:?}", h.get_by_label_contains("Great, my notes are attached."));
+    let a = format!(
+        "{:?}",
+        h.get_by_label_contains("Great, my notes are attached.")
+    );
     let b = format!("{:?}", h.get_by_label_contains("Also one more thing"));
     assert!(a.contains("14:25") && b.contains("14:25"));
     assert_ne!(a, b);
-    let head = h.state().1.store.list(&Query::new(Folder::Inbox), 0, 1).items[0].id;
+    let head = h
+        .state()
+        .1
+        .store
+        .list(&Query::new(Folder::Inbox), 0, 1)
+        .items[0]
+        .id;
     let thread = h.state().1.store.thread(head);
     assert_ne!(thread[2].sent, thread[3].sent);
     assert!(thread[2].sent.ends_with(":50") && thread[3].sent.ends_with(":55"));
@@ -235,7 +273,10 @@ fn j_k_and_enter_move_between_and_toggle_cards() {
 #[test]
 fn a_reply_does_not_repeat_the_parents_text() {
     let h = open_thread(egui::vec2(1280.0, 1000.0));
-    assert_eq!(h.query_all_by_label_contains("Also one more thing").count(), 1);
+    assert_eq!(
+        h.query_all_by_label_contains("Also one more thing").count(),
+        1
+    );
     h.get_by_label_contains("Room 4 is booked");
 }
 
@@ -245,7 +286,11 @@ fn an_expanded_reply_hides_the_attribution_and_the_parents_quoted_lines() {
     h.get_by_label("expand all").click();
     h.run();
     h.run();
-    assert_eq!(h.query_all_by_label_contains("Hi, can we meet on Friday").count(), 1);
+    assert_eq!(
+        h.query_all_by_label_contains("Hi, can we meet on Friday")
+            .count(),
+        1
+    );
     assert_eq!(h.query_all_by_label_contains("wrote:").count(), 0);
     h.get_by_label_contains("message body: Yes, Friday works for me.");
 }
@@ -262,8 +307,13 @@ fn quoted_tail_stays_folded_until_asked() {
 
 #[test]
 fn only_the_expanded_visible_unread_card_is_marked_read_after_the_dwell() {
-    let mut h = harness_sized(FakeStore::conversation("Assesment of needs request", &specs()), egui::vec2(1280.0, 1000.0));
-    let unread = |h: &Harness<'static, (bool, App)>, id: u64| h.state().1.store.get(MessageId(id)).unwrap().summary.unread;
+    let mut h = harness_sized(
+        FakeStore::conversation("Assesment of needs request", &specs()),
+        egui::vec2(1280.0, 1000.0),
+    );
+    let unread = |h: &Harness<'static, (bool, App)>, id: u64| {
+        h.state().1.store.get(MessageId(id)).unwrap().summary.unread
+    };
     assert!(unread(&h, 5));
     std::thread::sleep(std::time::Duration::from_millis(1200));
     h.run();
@@ -275,7 +325,10 @@ fn only_the_expanded_visible_unread_card_is_marked_read_after_the_dwell() {
 fn collapsed_unread_cards_stay_unread() {
     let mut specs = specs();
     specs[2].unread = true;
-    let mut h = harness_sized(FakeStore::conversation("Assesment of needs request", &specs), egui::vec2(1280.0, 1000.0));
+    let mut h = harness_sized(
+        FakeStore::conversation("Assesment of needs request", &specs),
+        egui::vec2(1280.0, 1000.0),
+    );
     h.key_press(egui::Key::Enter);
     h.run();
     std::thread::sleep(std::time::Duration::from_millis(1200));
@@ -295,7 +348,13 @@ fn long_snippets_end_with_an_ellipsis_inside_the_card_at_phone_width() {
     let mut harness = Harness::new_ui(|ui| {
         mailbench::kit::setup(ui.ctx());
         let avail = 390.0 - 24.0 - 24.0 - 50.0;
-        let g = mailbench::kit::fit_text(ui, long, mailbench::kit::body(12.5), egui::Color32::WHITE, avail);
+        let g = mailbench::kit::fit_text(
+            ui,
+            long,
+            mailbench::kit::body(12.5),
+            egui::Color32::WHITE,
+            avail,
+        );
         width = g.size().x;
         text = g.text().to_string();
         assert!(width <= avail, "{width} > {avail}");
@@ -346,21 +405,25 @@ fn n_and_p_step_through_the_message_list_while_the_reader_has_focus() {
 }
 
 fn sent_specs() -> Vec<ConvSpec> {
-    [("14:20", "Thu 23 Nov 14:20:11"), ("14:31", "Thu 23 Nov 14:31:40"), ("14:52", "Thu 23 Nov 14:52:03")]
-        .iter()
-        .map(|(when, sent)| ConvSpec {
-            from: "Kieran",
-            address: "kieran@harkin.me",
-            to: &["info@owon.com.cc"],
-            when,
-            sent,
-            unread: false,
-            attach: false,
-            account: 0,
-            paragraphs: &["Could you send the datasheet for the PCT513."],
-            quoted: &[],
-        })
-        .collect()
+    [
+        ("14:20", "Thu 23 Nov 14:20:11"),
+        ("14:31", "Thu 23 Nov 14:31:40"),
+        ("14:52", "Thu 23 Nov 14:52:03"),
+    ]
+    .iter()
+    .map(|(when, sent)| ConvSpec {
+        from: "Kieran",
+        address: "kieran@harkin.me",
+        to: &["info@owon.com.cc"],
+        when,
+        sent,
+        unread: false,
+        attach: false,
+        account: 0,
+        paragraphs: &["Could you send the datasheet for the PCT513."],
+        quoted: &[],
+    })
+    .collect()
 }
 
 #[test]
@@ -374,7 +437,11 @@ fn render_sent_recipient_screens() {
         h.get_by_label("collapse all").click();
         h.run();
         h.run();
-        let name = if size.x > 800.0 { "thread-sent-recipients.png" } else { "thread-sent-recipients-phone.png" };
+        let name = if size.x > 800.0 {
+            "thread-sent-recipients.png"
+        } else {
+            "thread-sent-recipients-phone.png"
+        };
         shot(&mut h, name);
     }
 }
@@ -382,9 +449,15 @@ fn render_sent_recipient_screens() {
 #[test]
 fn the_list_row_count_and_the_card_count_follow_the_same_rule() {
     let store = FakeStore::conversation("Datasheet", &sent_specs()).with_draft(1);
-    let row = store.list(&Query::new(Folder::Inbox), 0, 10).items.remove(0);
+    let row = store
+        .list(&Query::new(Folder::Inbox), 0, 10)
+        .items
+        .remove(0);
     let cards = store.thread(row.id);
-    assert_eq!(row.thread as usize, cards.iter().filter(|t| !t.draft).count());
+    assert_eq!(
+        row.thread as usize,
+        cards.iter().filter(|t| !t.draft).count()
+    );
     assert_eq!(row.thread, 2);
     assert_eq!(cards.iter().filter(|t| t.draft).count(), 1);
 }
@@ -406,7 +479,10 @@ fn render_draft_card_screens() {
             h.get_by_label("collapse all").click();
             h.run();
             h.run();
-            shot(&mut h, &format!("thread-{tag}{}.png", if phone { "-phone" } else { "" }));
+            shot(
+                &mut h,
+                &format!("thread-{tag}{}.png", if phone { "-phone" } else { "" }),
+            );
         }
     }
 }

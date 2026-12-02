@@ -22,7 +22,10 @@ pub fn strip_hidden(text: &str) -> String {
 }
 
 pub fn display(text: &str) -> String {
-    let flat: String = strip_hidden(text).chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let flat: String = strip_hidden(text)
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
     flat.trim().replace("<<<", "< < <").replace(">>>", "> > >")
 }
 
@@ -46,7 +49,9 @@ pub fn nonce() -> String {
 }
 
 fn defang(body: &str) -> String {
-    strip_hidden(body).replace("<<<", "< < <").replace(">>>", "> > >")
+    strip_hidden(body)
+        .replace("<<<", "< < <")
+        .replace(">>>", "> > >")
 }
 
 pub fn block(sender: &str, body: &str, nonce: &str) -> String {

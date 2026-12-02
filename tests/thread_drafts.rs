@@ -20,25 +20,43 @@ impl Backend for Offline {
 }
 
 fn addr(address: &str) -> Address {
-    Address { name: None, address: address.into() }
+    Address {
+        name: None,
+        address: address.into(),
+    }
 }
 
 fn mail(uid: u32, id: &str, refs: &[&str], subject: &str, to: &str) -> MessageSummary {
     MessageSummary {
         uid,
         subject: Some(subject.into()),
-        from: vec![Address { name: Some("Kieran".into()), address: "kieran@harkin.me".into() }],
-        to: if to.is_empty() { vec![] } else { vec![addr(to)] },
+        from: vec![Address {
+            name: Some("Kieran".into()),
+            address: "kieran@harkin.me".into(),
+        }],
+        to: if to.is_empty() {
+            vec![]
+        } else {
+            vec![addr(to)]
+        },
         date: Some(1000 + uid as i64),
         message_id: Some(id.into()),
         references: refs.iter().map(|r| r.to_string()).collect(),
-        flags: Flags { seen: true, ..Default::default() },
+        flags: Flags {
+            seen: true,
+            ..Default::default()
+        },
         ..Default::default()
     }
 }
 
 fn folder(name: &str, role: FolderRole) -> Folder {
-    Folder { name: name.into(), delimiter: None, role: Some(role), selectable: true }
+    Folder {
+        name: name.into(),
+        delimiter: None,
+        role: Some(role),
+        selectable: true,
+    }
 }
 
 fn open(folders: Vec<(&str, FolderRole, Vec<MessageSummary>)>) -> (RealStore, tempfile::TempDir) {
@@ -47,18 +65,35 @@ fn open(folders: Vec<(&str, FolderRole, Vec<MessageSummary>)>) -> (RealStore, te
     {
         let store = Store::create(&path, None, Some(("pw", KdfParams::fast()))).unwrap();
         let mut sink = StoreSink::new(&store, "acct", true);
-        let all: Vec<Folder> = folders.iter().map(|(n, r, _)| folder(n, r.clone())).collect();
+        let all: Vec<Folder> = folders
+            .iter()
+            .map(|(n, r, _)| folder(n, r.clone()))
+            .collect();
         sink.put_folders(&all).unwrap();
         for (name, _, messages) in &folders {
             let n = messages.len() as u32;
             sink.put_summaries(name, messages).unwrap();
-            sink.put_token(name, &SyncToken { uid_validity: 1, uid_next: n + 1, highest_mod_seq: None }).unwrap();
+            sink.put_token(
+                name,
+                &SyncToken {
+                    uid_validity: 1,
+                    uid_next: n + 1,
+                    highest_mod_seq: None,
+                },
+            )
+            .unwrap();
         }
     }
     let store = Store::open(&path, &[Unlock::Password("pw")]).unwrap();
     let real = RealStore::open(
         store,
-        vec![AccountSetup { id: "acct".into(), name: "t".into(), address: "kieran@harkin.me".into(), sender: String::new(), backend: Box::new(Offline) }],
+        vec![AccountSetup {
+            id: "acct".into(),
+            name: "t".into(),
+            address: "kieran@harkin.me".into(),
+            sender: String::new(),
+            backend: Box::new(Offline),
+        }],
     );
     (real, dir)
 }
@@ -81,8 +116,19 @@ fn thread_of(real: &RealStore, folder: ms::Folder) -> (ms::Summary, Vec<ThreadIt
 
 fn leftovers() -> Vec<(&'static str, FolderRole, Vec<MessageSummary>)> {
     vec![
-        ("Sent", FolderRole::Sent, vec![mail(3, "<m@x>", &[], "", "info@owon.com.cc")]),
-        ("Drafts", FolderRole::Drafts, vec![mail(1, "<m@x>", &[], "", ""), mail(2, "<m@x>", &[], "", "info@owon")]),
+        (
+            "Sent",
+            FolderRole::Sent,
+            vec![mail(3, "<m@x>", &[], "", "info@owon.com.cc")],
+        ),
+        (
+            "Drafts",
+            FolderRole::Drafts,
+            vec![
+                mail(1, "<m@x>", &[], "", ""),
+                mail(2, "<m@x>", &[], "", "info@owon"),
+            ],
+        ),
     ]
 }
 
@@ -98,8 +144,16 @@ fn leftover_autosaves_of_a_sent_message_are_not_shown_or_counted() {
 #[test]
 fn a_live_reply_draft_is_a_draft_card_and_is_not_counted() {
     let (real, _dir) = open(vec![
-        ("Sent", FolderRole::Sent, vec![mail(1, "<a@x>", &[], "Plan", "info@owon.com.cc")]),
-        ("Drafts", FolderRole::Drafts, vec![mail(2, "<d@x>", &["<a@x>"], "Re: Plan", "info@owon.com.cc")]),
+        (
+            "Sent",
+            FolderRole::Sent,
+            vec![mail(1, "<a@x>", &[], "Plan", "info@owon.com.cc")],
+        ),
+        (
+            "Drafts",
+            FolderRole::Drafts,
+            vec![mail(2, "<d@x>", &["<a@x>"], "Re: Plan", "info@owon.com.cc")],
+        ),
     ]);
     let (row, items) = thread_of(&real, ms::Folder::Sent);
     assert_eq!(items.len(), 2);
@@ -110,11 +164,18 @@ fn a_live_reply_draft_is_a_draft_card_and_is_not_counted() {
 #[test]
 fn only_the_newest_draft_of_a_conversation_is_shown() {
     let (real, _dir) = open(vec![
-        ("Sent", FolderRole::Sent, vec![mail(1, "<a@x>", &[], "Plan", "info@owon.com.cc")]),
+        (
+            "Sent",
+            FolderRole::Sent,
+            vec![mail(1, "<a@x>", &[], "Plan", "info@owon.com.cc")],
+        ),
         (
             "Drafts",
             FolderRole::Drafts,
-            vec![mail(2, "<d1@x>", &["<a@x>"], "Re: Plan", ""), mail(3, "<d2@x>", &["<a@x>"], "Re: Plan", "info@owon.com.cc")],
+            vec![
+                mail(2, "<d1@x>", &["<a@x>"], "Re: Plan", ""),
+                mail(3, "<d2@x>", &["<a@x>"], "Re: Plan", "info@owon.com.cc"),
+            ],
         ),
     ]);
     let (_, items) = thread_of(&real, ms::Folder::Sent);
@@ -124,8 +185,16 @@ fn only_the_newest_draft_of_a_conversation_is_shown() {
 #[test]
 fn trash_members_are_hidden_outside_trash() {
     let (real, _dir) = open(vec![
-        ("Sent", FolderRole::Sent, vec![mail(1, "<a@x>", &[], "Plan", "info@owon.com.cc")]),
-        ("Trash", FolderRole::Trash, vec![mail(2, "<b@x>", &["<a@x>"], "Re: Plan", "info@owon.com.cc")]),
+        (
+            "Sent",
+            FolderRole::Sent,
+            vec![mail(1, "<a@x>", &[], "Plan", "info@owon.com.cc")],
+        ),
+        (
+            "Trash",
+            FolderRole::Trash,
+            vec![mail(2, "<b@x>", &["<a@x>"], "Re: Plan", "info@owon.com.cc")],
+        ),
     ]);
     let (row, items) = thread_of(&real, ms::Folder::Sent);
     assert_eq!(items.len(), 1);
@@ -137,8 +206,16 @@ fn trash_members_are_hidden_outside_trash() {
 #[test]
 fn drafts_without_a_subject_do_not_join_an_unrelated_sent_mail() {
     let (real, _dir) = open(vec![
-        ("Sent", FolderRole::Sent, vec![mail(1, "<a@x>", &[], "", "info@owon.com.cc")]),
-        ("Drafts", FolderRole::Drafts, vec![mail(2, "<d@x>", &[], "", "info@owon.com.cc")]),
+        (
+            "Sent",
+            FolderRole::Sent,
+            vec![mail(1, "<a@x>", &[], "", "info@owon.com.cc")],
+        ),
+        (
+            "Drafts",
+            FolderRole::Drafts,
+            vec![mail(2, "<d@x>", &[], "", "info@owon.com.cc")],
+        ),
     ]);
     let (_, items) = thread_of(&real, ms::Folder::Sent);
     assert_eq!(items.len(), 1);
@@ -148,27 +225,42 @@ fn drafts_without_a_subject_do_not_join_an_unrelated_sent_mail() {
 #[ignore]
 fn render_real_draft_screens() {
     let sent = mail(3, "<m@x>", &[], "", "info@owon.com.cc");
-    let leftovers = vec![mail(1, "<m@x>", &[], "", ""), mail(2, "<m@x>", &[], "", "info@owon")];
+    let leftovers = vec![
+        mail(1, "<m@x>", &[], "", ""),
+        mail(2, "<m@x>", &[], "", "info@owon"),
+    ];
     let reply = mail(4, "<r@x>", &["<m@x>"], "", "info@owon.com.cc");
-    for (tag, drafts) in [("nodraft", leftovers.clone()), ("draft", [leftovers, vec![reply]].concat())] {
-        for (size, suffix) in [(egui::vec2(1280.0, 800.0), ""), (egui::vec2(392.0, 844.0), "-phone")] {
-            let (real, _dir) = open(vec![("Sent", FolderRole::Sent, vec![sent.clone()]), ("Drafts", FolderRole::Drafts, drafts.clone())]);
+    for (tag, drafts) in [
+        ("nodraft", leftovers.clone()),
+        ("draft", [leftovers, vec![reply]].concat()),
+    ] {
+        for (size, suffix) in [
+            (egui::vec2(1280.0, 800.0), ""),
+            (egui::vec2(392.0, 844.0), "-phone"),
+        ] {
+            let (real, _dir) = open(vec![
+                ("Sent", FolderRole::Sent, vec![sent.clone()]),
+                ("Drafts", FolderRole::Drafts, drafts.clone()),
+            ]);
             first(&real, ms::Folder::Sent);
             let mut app = App::with_store(Box::new(real));
             app.selected = 0;
             app.folder = ms::Folder::Sent;
-            let mut h = Harness::builder().with_size(size).with_pixels_per_point(1.0).build_ui_state(
-                |ui, (ready, app): &mut (bool, App)| {
-                    if !*ready {
-                        mailbench::kit::setup(ui.ctx());
-                        *ready = true;
-                        ui.ctx().request_repaint();
-                        return;
-                    }
-                    app.show(ui);
-                },
-                (false, app),
-            );
+            let mut h = Harness::builder()
+                .with_size(size)
+                .with_pixels_per_point(1.0)
+                .build_ui_state(
+                    |ui, (ready, app): &mut (bool, App)| {
+                        if !*ready {
+                            mailbench::kit::setup(ui.ctx());
+                            *ready = true;
+                            ui.ctx().request_repaint();
+                            return;
+                        }
+                        app.show(ui);
+                    },
+                    (false, app),
+                );
             for _ in 0..4 {
                 h.run();
             }
@@ -187,7 +279,8 @@ fn render_real_draft_screens() {
             }
             let img = h.render().expect("render");
             let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens");
-            img.save(dir.join(format!("thread-real-{tag}{suffix}.png"))).unwrap();
+            img.save(dir.join(format!("thread-real-{tag}{suffix}.png")))
+                .unwrap();
         }
     }
 }

@@ -8,12 +8,19 @@ use std::time::{Duration, Instant};
 fn png(w: u32, h: u32) -> Vec<u8> {
     let img = image::RgbaImage::from_pixel(w, h, image::Rgba([200, 30, 90, 255]));
     let mut out = Vec::new();
-    image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+    image::DynamicImage::ImageRgba8(img)
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
     out
 }
 
 fn store(dir: &tempfile::TempDir) -> Store {
-    Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap()
+    Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap()
 }
 
 fn counting(bytes: Vec<u8>) -> (Fetcher, Arc<AtomicUsize>) {
@@ -61,7 +68,20 @@ fn a_lookup_that_may_not_fetch_never_calls_the_fetcher() {
 
 #[test]
 fn private_loopback_and_link_local_addresses_are_refused() {
-    for ip in ["127.0.0.1", "10.0.0.5", "192.168.1.20", "172.16.4.4", "169.254.169.254", "0.0.0.0", "100.64.0.1", "::1", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "::ffff:10.1.2.3"] {
+    for ip in [
+        "127.0.0.1",
+        "10.0.0.5",
+        "192.168.1.20",
+        "172.16.4.4",
+        "169.254.169.254",
+        "0.0.0.0",
+        "100.64.0.1",
+        "::1",
+        "fe80::1",
+        "fd00::1",
+        "::ffff:127.0.0.1",
+        "::ffff:10.1.2.3",
+    ] {
         assert!(!is_public(ip.parse::<IpAddr>().unwrap()), "{ip}");
     }
     for ip in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"] {
@@ -86,7 +106,10 @@ fn only_https_urls_are_valid() {
     assert!(!valid_url("http://img.example/a.png"));
     assert!(!valid_url("file:///etc/passwd"));
     assert!(!valid_url("https://img.example/a b.png"));
-    assert!(!valid_url(&format!("https://img.example/{}", "a".repeat(3000))));
+    assert!(!valid_url(&format!(
+        "https://img.example/{}",
+        "a".repeat(3000)
+    )));
 }
 
 #[test]
@@ -175,5 +198,12 @@ fn the_cache_is_evicted_to_its_limit_oldest_first() {
     }
     a.get(&s, "https://img.example/none.png", false);
     assert!(s.count(KIND).unwrap() as usize <= MAX_CACHED);
-    assert!(s.get(KIND, &key_of(&format!("https://img.example/{}.png", MAX_CACHED + 9))).unwrap().is_some());
+    assert!(
+        s.get(
+            KIND,
+            &key_of(&format!("https://img.example/{}.png", MAX_CACHED + 9))
+        )
+        .unwrap()
+        .is_some()
+    );
 }

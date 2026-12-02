@@ -2,7 +2,9 @@ use serde::{Deserialize, Serialize};
 
 macro_rules! id_type {
     ($name:ident) => {
-        #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        #[derive(
+            Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+        )]
         pub struct $name(pub String);
 
         impl $name {
@@ -75,7 +77,11 @@ pub struct Member {
 
 impl Member {
     pub fn new(id: &str, name: &str) -> Member {
-        Member { id: MemberId::new(id), display_name: name.to_string(), ..Default::default() }
+        Member {
+            id: MemberId::new(id),
+            display_name: name.to_string(),
+            ..Default::default()
+        }
     }
 
     pub fn with_role(mut self, role: Role) -> Member {
@@ -89,7 +95,9 @@ impl Member {
 }
 
 pub fn initials(name: &str) -> String {
-    let mut words = name.split_whitespace().filter_map(|w| w.chars().find(|c| c.is_alphanumeric()));
+    let mut words = name
+        .split_whitespace()
+        .filter_map(|w| w.chars().find(|c| c.is_alphanumeric()));
     let first = words.next();
     let last = words.last();
     match (first, last) {
@@ -142,7 +150,13 @@ pub struct ChatMessage {
 }
 
 impl ChatMessage {
-    pub fn new(id: &str, room: &RoomId, sender: &MemberId, sent_at: i64, body: &str) -> ChatMessage {
+    pub fn new(
+        id: &str,
+        room: &RoomId,
+        sender: &MemberId,
+        sent_at: i64,
+        body: &str,
+    ) -> ChatMessage {
         ChatMessage {
             id: MessageId::new(id),
             room: room.clone(),
@@ -163,7 +177,9 @@ impl ChatMessage {
     }
 
     pub fn reacted(&self, emoji: &str, who: &MemberId) -> bool {
-        self.reactions.iter().any(|r| r.emoji == emoji && r.members.contains(who))
+        self.reactions
+            .iter()
+            .any(|r| r.emoji == emoji && r.members.contains(who))
     }
 }
 
@@ -178,7 +194,10 @@ pub struct ChatDraft {
 
 impl ChatDraft {
     pub fn text(body: &str) -> ChatDraft {
-        ChatDraft { body: body.to_string(), ..Default::default() }
+        ChatDraft {
+            body: body.to_string(),
+            ..Default::default()
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -207,7 +226,9 @@ pub struct Room {
 
 impl Room {
     pub fn activity(&self) -> i64 {
-        self.last_message.as_ref().map_or(self.created_at, |m| m.sent_at)
+        self.last_message
+            .as_ref()
+            .map_or(self.created_at, |m| m.sent_at)
     }
 
     pub fn member(&self, id: &MemberId) -> Option<&Member> {
@@ -218,7 +239,12 @@ impl Room {
         if !self.name.trim().is_empty() {
             return self.name.clone();
         }
-        let names: Vec<&str> = self.members.iter().filter(|m| &m.id != me).map(|m| m.display_name.as_str()).collect();
+        let names: Vec<&str> = self
+            .members
+            .iter()
+            .filter(|m| &m.id != me)
+            .map(|m| m.display_name.as_str())
+            .collect();
         match names.len() {
             0 => "Empty room".into(),
             1..=3 => names.join(", "),
@@ -267,15 +293,43 @@ impl Capabilities {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChatEvent {
     NewMessage(ChatMessage),
-    Edited { room: RoomId, id: MessageId, body: String },
-    Deleted { room: RoomId, id: MessageId },
-    Reaction { room: RoomId, id: MessageId, emoji: String, member: MemberId, added: bool },
-    Typing { room: RoomId, member: MemberId, on: bool },
-    Presence { member: MemberId, presence: Presence },
+    Edited {
+        room: RoomId,
+        id: MessageId,
+        body: String,
+    },
+    Deleted {
+        room: RoomId,
+        id: MessageId,
+    },
+    Reaction {
+        room: RoomId,
+        id: MessageId,
+        emoji: String,
+        member: MemberId,
+        added: bool,
+    },
+    Typing {
+        room: RoomId,
+        member: MemberId,
+        on: bool,
+    },
+    Presence {
+        member: MemberId,
+        presence: Presence,
+    },
     RoomChanged(Room),
     RoomLeft(RoomId),
-    MemberChanged { room: RoomId, member: Member, present: bool },
-    Read { room: RoomId, member: MemberId, up_to: MessageId },
+    MemberChanged {
+        room: RoomId,
+        member: Member,
+        present: bool,
+    },
+    Read {
+        room: RoomId,
+        member: MemberId,
+        up_to: MessageId,
+    },
     Connection(bool),
 }
 

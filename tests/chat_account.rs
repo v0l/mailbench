@@ -10,7 +10,12 @@ fn chat_config() -> AccountConfig {
 #[test]
 fn a_chat_account_round_trips_and_is_not_a_mail_backend() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("a.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("a.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     let cfg = chat_config();
     assert!(cfg.is_chat());
     assert!(!cfg.is_nostr() && !cfg.is_jmap());
@@ -24,7 +29,12 @@ fn a_chat_account_round_trips_and_is_not_a_mail_backend() {
 #[test]
 fn the_chat_account_is_created_once_and_hidden_from_mail() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("c.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("c.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     let first = accounts::ensure_chat_account(&store).unwrap();
     let again = accounts::ensure_chat_account(&store).unwrap();
     assert_eq!(first.id, again.id);
@@ -46,7 +56,12 @@ fn only_the_fake_chat_backend_exists() {
 #[test]
 fn an_account_file_written_before_chat_existed_still_loads() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("b.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("b.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     let old = AccountConfig {
         id: "old".into(),
         name: "work".into(),

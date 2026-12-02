@@ -7,28 +7,54 @@ use common::{GM_IMAP as IMAP, GM_IMAPS as IMAPS, GM_SMTP as SMTP, GM_SMTPS as SM
 
 fn user() -> String {
     static N: AtomicU32 = AtomicU32::new(0);
-    assert!(common::greenmail(), "docker is required for greenmail tests");
-    let name = format!("u{}x{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed));
+    assert!(
+        common::greenmail(),
+        "docker is required for greenmail tests"
+    );
+    let name = format!(
+        "u{}x{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    );
     common::create_greenmail_user(&name);
     name
 }
 
 fn auth(name: &str) -> Auth {
-    Auth::Password { user: name.to_string(), password: "secret".into() }
+    Auth::Password {
+        user: name.to_string(),
+        password: "secret".into(),
+    }
 }
 
 fn imap(name: &str) -> ImapBackend {
-    ImapBackend::new(ImapConfig::new("127.0.0.1", IMAP, Security::Plain, auth(name)))
+    ImapBackend::new(ImapConfig::new(
+        "127.0.0.1",
+        IMAP,
+        Security::Plain,
+        auth(name),
+    ))
 }
 
 fn smtp(name: &str) -> SmtpBackend {
-    SmtpBackend::new(SmtpConfig::new("127.0.0.1", SMTP, Security::Plain, auth(name)))
+    SmtpBackend::new(SmtpConfig::new(
+        "127.0.0.1",
+        SMTP,
+        Security::Plain,
+        auth(name),
+    ))
 }
 
 fn mail(name: &str, subject: &str) -> OutgoingMessage {
     OutgoingMessage {
-        from: Address { name: Some("Sender".into()), address: "sender@localhost".into() },
-        to: vec![Address { name: None, address: format!("{name}@localhost") }],
+        from: Address {
+            name: Some("Sender".into()),
+            address: "sender@localhost".into(),
+        },
+        to: vec![Address {
+            name: None,
+            address: format!("{name}@localhost"),
+        }],
         subject: subject.into(),
         body: format!("body of {subject}"),
         ..Default::default()
@@ -71,7 +97,10 @@ async fn send_then_sync_into_sink() {
     assert!(sink.tokens["INBOX"].uid_next > 2);
 
     let report = sync_account(&mut i, &mut sink).await.unwrap();
-    assert_eq!((report.added, report.flag_changes, report.resets), (0, 0, 0));
+    assert_eq!(
+        (report.added, report.flag_changes, report.resets),
+        (0, 0, 0)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -88,8 +117,13 @@ async fn incremental_sync_picks_up_new_mail_flags_and_expunges() {
 
     s.send(&mail(&name, "three")).await.unwrap();
     wait_for(&mut i, 3).await;
-    let seen = Flags { seen: true, ..Default::default() };
-    i.set_flags("INBOX", &uids[..1], &FlagUpdate::Add(seen)).await.unwrap();
+    let seen = Flags {
+        seen: true,
+        ..Default::default()
+    };
+    i.set_flags("INBOX", &uids[..1], &FlagUpdate::Add(seen))
+        .await
+        .unwrap();
     i.delete_messages("INBOX", &uids[1..2]).await.unwrap();
 
     let report = sync_account(&mut i, &mut sink).await.unwrap();
@@ -99,7 +133,10 @@ async fn incremental_sync_picks_up_new_mail_flags_and_expunges() {
     assert_eq!(inbox.len(), 2);
     assert!(inbox[&uids[0]].flags.seen);
     assert!(!inbox.contains_key(&uids[1]));
-    assert_eq!(inbox.values().last().unwrap().subject.as_deref(), Some("three"));
+    assert_eq!(
+        inbox.values().last().unwrap().subject.as_deref(),
+        Some("three")
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -114,7 +151,15 @@ async fn interrupted_first_sync_resumes_without_refetching() {
 
     let mut sink = MemorySink::default();
     let state = i.open_folder("INBOX").await.unwrap();
-    sink.put_token("INBOX", &SyncToken { uid_validity: state.token.uid_validity, uid_next: 0, highest_mod_seq: None }).unwrap();
+    sink.put_token(
+        "INBOX",
+        &SyncToken {
+            uid_validity: state.token.uid_validity,
+            uid_next: 0,
+            highest_mod_seq: None,
+        },
+    )
+    .unwrap();
     let partial = i.fetch_summaries("INBOX", &uids[3..]).await.unwrap();
     sink.put_summaries("INBOX", &partial).unwrap();
 
@@ -131,7 +176,11 @@ async fn stale_uidvalidity_resets_folder() {
     let mut i = imap(&name);
     s.send(&mail(&name, "a")).await.unwrap();
     wait_for(&mut i, 1).await;
-    let stale = SyncToken { uid_validity: 1, uid_next: 50, highest_mod_seq: None };
+    let stale = SyncToken {
+        uid_validity: 1,
+        uid_next: 50,
+        highest_mod_seq: None,
+    };
     let delta = i.sync_folder("INBOX", Some(&stale)).await.unwrap();
     assert!(delta.reset);
     assert_eq!(delta.added.len(), 1);
@@ -184,8 +233,16 @@ async fn watch_reports_new_mail_via_idle() {
     let mut watch = i.watch("INBOX").await.unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
     smtp(&name).send(&mail(&name, "push")).await.unwrap();
-    let event = tokio::time::timeout(Duration::from_secs(15), watch.events.recv()).await.unwrap().unwrap();
-    assert_eq!(event, Event::FolderChanged { folder: "INBOX".into() });
+    let event = tokio::time::timeout(Duration::from_secs(15), watch.events.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        event,
+        Event::FolderChanged {
+            folder: "INBOX".into()
+        }
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -193,7 +250,10 @@ async fn tls_connections_work_for_imap_and_smtp() {
     let name = user();
     let mut cfg = SmtpConfig::new("127.0.0.1", SMTPS, Security::Tls, auth(&name));
     cfg.accept_invalid_certs = true;
-    SmtpBackend::new(cfg).send(&mail(&name, "tls")).await.unwrap();
+    SmtpBackend::new(cfg)
+        .send(&mail(&name, "tls"))
+        .await
+        .unwrap();
     let mut cfg = ImapConfig::new("127.0.0.1", IMAPS, Security::Tls, auth(&name));
     cfg.accept_invalid_certs = true;
     let mut i = ImapBackend::new(cfg);
@@ -210,7 +270,10 @@ async fn tls_rejects_untrusted_certificate_by_default() {
 #[tokio::test(flavor = "multi_thread")]
 async fn bad_password_is_an_auth_error() {
     let name = user();
-    let bad = Auth::Password { user: name, password: "wrong".into() };
+    let bad = Auth::Password {
+        user: name,
+        password: "wrong".into(),
+    };
     let mut i = ImapBackend::new(ImapConfig::new("127.0.0.1", IMAP, Security::Plain, bad));
     assert!(matches!(i.list_folders().await, Err(BackendError::Auth(_))));
 }
@@ -218,7 +281,10 @@ async fn bad_password_is_an_auth_error() {
 #[tokio::test(flavor = "multi_thread")]
 async fn account_routes_send_to_smtp_and_reads_to_imap() {
     let name = user();
-    let mut account = Account { mail: Box::new(imap(&name)), outbound: Box::new(smtp(&name)) };
+    let mut account = Account {
+        mail: Box::new(imap(&name)),
+        outbound: Box::new(smtp(&name)),
+    };
     assert!(account.capabilities().await.unwrap().send);
     account.send(&mail(&name, "via account")).await.unwrap();
     wait_for(&mut account, 1).await;
@@ -227,7 +293,10 @@ async fn account_routes_send_to_smtp_and_reads_to_imap() {
 #[tokio::test(flavor = "multi_thread")]
 async fn smtp_backend_has_no_mail_access() {
     let name = user();
-    assert!(matches!(smtp(&name).list_folders().await, Err(BackendError::Unsupported(_))));
+    assert!(matches!(
+        smtp(&name).list_folders().await,
+        Err(BackendError::Unsupported(_))
+    ));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -241,13 +310,21 @@ async fn smtp_rejects_message_without_recipients() {
 #[tokio::test(flavor = "multi_thread")]
 async fn inline_image_arrives_as_related_part_with_matching_content_id() {
     let name = user();
-    let img = image::RgbaImage::from_fn(6, 6, |x, y| image::Rgba([(x * 40) as u8, (y * 40) as u8, 9, 255]));
+    let img = image::RgbaImage::from_fn(6, 6, |x, y| {
+        image::Rgba([(x * 40) as u8, (y * 40) as u8, 9, 255])
+    });
     let mut png = Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
     let mut m = mail(&name, "inline pic");
     m.body = "hello **there**\n\n![dot.png](cid:feed01)\n".into();
     m.html_alternative = true;
-    m.attachments.push(Attachment { name: "dot.png".into(), mime: "image/png".into(), data: png.clone(), cid: Some("feed01".into()) });
+    m.attachments.push(Attachment {
+        name: "dot.png".into(),
+        mime: "image/png".into(),
+        data: png.clone(),
+        cid: Some("feed01".into()),
+    });
     smtp(&name).send(&m).await.unwrap();
     let mut i = imap(&name);
     let uids = wait_for(&mut i, 1).await;

@@ -1,7 +1,9 @@
 use super::prefs::AgentPrefs;
 use super::sanitize;
 use super::tools::{Tools, definition, error_result, iso_date, text_result, with_items};
-use crate::mailstore::{Filter, FlagChange, Folder, MailStore, Message, MessageId, Query, StoreError, Summary};
+use crate::mailstore::{
+    Filter, FlagChange, Folder, MailStore, Message, MessageId, Query, StoreError, Summary,
+};
 use base64::Engine;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -20,7 +22,11 @@ const SNIPPET_WAIT: Duration = Duration::from_secs(4);
 
 fn flag_words(unread: &Value, flagged: &Value, attachments: &Value) -> String {
     let mut words = Vec::new();
-    words.push(if unread == &json!(true) { "unread" } else { "read" });
+    words.push(if unread == &json!(true) {
+        "unread"
+    } else {
+        "read"
+    });
     if flagged == &json!(true) {
         words.push("flagged");
     }
@@ -64,7 +70,9 @@ pub struct MailTools {
 pub type Res<T> = Result<T, String>;
 
 pub fn parse_id(text: &str) -> Res<MessageId> {
-    u64::from_str_radix(text.trim().trim_start_matches("0x"), 16).map(MessageId).map_err(|_| format!("{text} is not a message id"))
+    u64::from_str_radix(text.trim().trim_start_matches("0x"), 16)
+        .map(MessageId)
+        .map_err(|_| format!("{text} is not a message id"))
 }
 
 pub fn id_text(id: MessageId) -> String {
@@ -72,7 +80,10 @@ pub fn id_text(id: MessageId) -> String {
 }
 
 fn now_secs() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn until(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
@@ -87,7 +98,10 @@ fn until(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
 }
 
 fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
-    args.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
+    args.get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
 }
 
 fn bool_arg(args: &Value, key: &str) -> bool {
@@ -95,14 +109,23 @@ fn bool_arg(args: &Value, key: &str) -> bool {
 }
 
 fn ids_arg(args: &Value) -> Res<Vec<MessageId>> {
-    let list = args.get("ids").and_then(Value::as_array).ok_or("ids must be a list of message ids")?;
+    let list = args
+        .get("ids")
+        .and_then(Value::as_array)
+        .ok_or("ids must be a list of message ids")?;
     if list.is_empty() {
         return Err("ids is empty".into());
     }
     if list.len() > MAX_IDS {
         return Err(format!("at most {MAX_IDS} ids per call"));
     }
-    list.iter().map(|v| v.as_str().ok_or_else(|| "ids must be strings".to_string()).and_then(parse_id)).collect()
+    list.iter()
+        .map(|v| {
+            v.as_str()
+                .ok_or_else(|| "ids must be strings".to_string())
+                .and_then(parse_id)
+        })
+        .collect()
 }
 
 fn folder_named(name: &str) -> Option<Folder> {
@@ -117,7 +140,14 @@ impl MailTools {
         prefs: Box<dyn Fn() -> AgentPrefs + Send + Sync>,
         audit: Option<crate::store::Store>,
     ) -> MailTools {
-        MailTools { store: Mutex::new(store), accounts, prefs, audit: audit.map(Mutex::new), sends: Mutex::new(Vec::new()), clock: Box::new(now_secs) }
+        MailTools {
+            store: Mutex::new(store),
+            accounts,
+            prefs,
+            audit: audit.map(Mutex::new),
+            sends: Mutex::new(Vec::new()),
+            clock: Box::new(now_secs),
+        }
     }
 
     pub fn with_clock(mut self, clock: Box<dyn Fn() -> i64 + Send + Sync>) -> MailTools {
@@ -134,12 +164,16 @@ impl MailTools {
     }
 
     pub(super) fn allowed(&self, prefs: &AgentPrefs, index: usize) -> bool {
-        self.accounts.get(index).is_some_and(|a| prefs.allows(&a.id))
+        self.accounts
+            .get(index)
+            .is_some_and(|a| prefs.allows(&a.id))
     }
 
     pub(super) fn resolve_account(&self, prefs: &AgentPrefs, wanted: &str) -> Res<usize> {
         let w = wanted.to_lowercase();
-        let found = self.accounts.iter().position(|a| a.id.to_lowercase() == w || a.name.to_lowercase() == w || a.address.to_lowercase() == w);
+        let found = self.accounts.iter().position(|a| {
+            a.id.to_lowercase() == w || a.name.to_lowercase() == w || a.address.to_lowercase() == w
+        });
         match found {
             None => Err(format!("no account matches {wanted}")),
             Some(i) if !self.allowed(prefs, i) => Err("not allowed".into()),
@@ -149,7 +183,10 @@ impl MailTools {
 
     pub(super) fn message(&self, prefs: &AgentPrefs, text: &str) -> Res<Message> {
         let id = parse_id(text)?;
-        let m = self.store().get(id).map_err(|_| format!("no message {text}"))?;
+        let m = self
+            .store()
+            .get(id)
+            .map_err(|_| format!("no message {text}"))?;
         if !self.allowed(prefs, m.summary.account) {
             return Err("not allowed".into());
         }
@@ -169,7 +206,10 @@ impl MailTools {
     }
 
     fn account_id(&self, index: usize) -> String {
-        self.accounts.get(index).map(|a| a.id.clone()).unwrap_or_default()
+        self.accounts
+            .get(index)
+            .map(|a| a.id.clone())
+            .unwrap_or_default()
     }
 
     fn summary_json(&self, s: &Summary, folder: &str, snippet: &str) -> Value {
@@ -191,14 +231,24 @@ impl MailTools {
 
     fn snippet_of(&self, store: &dyn MailStore, id: MessageId) -> String {
         match store.get(id) {
-            Ok(m) if m.body_state == crate::mailstore::BodyState::Ready && m.folder != Folder::Junk => sanitize::capped(&crate::thread::snippet(&m.paragraphs), SNIPPET_CHARS),
+            Ok(m)
+                if m.body_state == crate::mailstore::BodyState::Ready
+                    && m.folder != Folder::Junk =>
+            {
+                sanitize::capped(&crate::thread::snippet(&m.paragraphs), SNIPPET_CHARS)
+            }
             _ => String::new(),
         }
     }
 
     fn list_accounts(&self, prefs: &AgentPrefs) -> Value {
         let store = self.store();
-        let allowed: Vec<(usize, &AccountRef)> = self.accounts.iter().enumerate().filter(|(_, a)| prefs.allows(&a.id)).collect();
+        let allowed: Vec<(usize, &AccountRef)> = self
+            .accounts
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| prefs.allows(&a.id))
+            .collect();
         let items: Vec<Value> = allowed
             .iter()
             .map(|(i, a)| {
@@ -217,46 +267,99 @@ impl MailTools {
                     sanitize::cell(a["name"].as_str().unwrap_or_default(), 80),
                     sanitize::cell(a["address"].as_str().unwrap_or_default(), 120),
                     a["folders"],
-                    if a["can_send"] == json!(true) { "send allowed" } else { "send not allowed" }
+                    if a["can_send"] == json!(true) {
+                        "send allowed"
+                    } else {
+                        "send not allowed"
+                    }
                 )
             })
             .collect();
         let summary = format!("{} accounts agents may use", items.len());
-        let text = with_items(&summary, &lines, "\n", |shown, left| format!("... {left} more accounts omitted after {shown}"));
+        let text = with_items(&summary, &lines, "\n", |shown, left| {
+            format!("... {left} more accounts omitted after {shown}")
+        });
         text_result(&text, json!({"accounts": items}))
     }
 
     fn list_folders(&self, prefs: &AgentPrefs, args: &Value) -> Res<Value> {
-        let index = self.resolve_account(prefs, str_arg(args, "account").ok_or("account is required")?)?;
+        let index = self.resolve_account(
+            prefs,
+            str_arg(args, "account").ok_or("account is required")?,
+        )?;
         let store = self.store();
-        let tree: Vec<_> = store.tree().into_iter().filter(|t| t.account == index && t.selectable).collect();
+        let tree: Vec<_> = store
+            .tree()
+            .into_iter()
+            .filter(|t| t.account == index && t.selectable)
+            .collect();
         let folders: Vec<Value> = if tree.is_empty() {
-            store.account_folders(index).iter().map(|f| json!({"name": f.folder.name(), "unread": f.unread, "total": f.total})).collect()
+            store
+                .account_folders(index)
+                .iter()
+                .map(|f| json!({"name": f.folder.name(), "unread": f.unread, "total": f.total}))
+                .collect()
         } else {
             tree.iter().map(|t| json!({"name": t.folder.name(), "path": t.path, "unread": t.unread, "total": t.total})).collect()
         };
-        let roles: Vec<bool> = if tree.is_empty() { store.account_folders(index).iter().map(|f| !matches!(f.folder, Folder::Other(..))).collect() } else { tree.iter().map(|t| !matches!(t.folder, Folder::Other(..))).collect() };
+        let roles: Vec<bool> = if tree.is_empty() {
+            store
+                .account_folders(index)
+                .iter()
+                .map(|f| !matches!(f.folder, Folder::Other(..)))
+                .collect()
+        } else {
+            tree.iter()
+                .map(|t| !matches!(t.folder, Folder::Other(..)))
+                .collect()
+        };
         drop(store);
         let lines: Vec<String> = folders
             .iter()
             .zip(roles)
             .map(|(f, has_role)| {
                 let name = f["name"].as_str().unwrap_or_default();
-                let path = f["path"].as_str().filter(|p| *p != name).map(|p| format!(" | path {}", sanitize::cell(p, 200))).unwrap_or_default();
-                format!("{} | {} | {} unread | {} total{path}", sanitize::cell(name, 200), if has_role { sanitize::cell(name, 40) } else { "-".into() }, f["unread"], f["total"])
+                let path = f["path"]
+                    .as_str()
+                    .filter(|p| *p != name)
+                    .map(|p| format!(" | path {}", sanitize::cell(p, 200)))
+                    .unwrap_or_default();
+                format!(
+                    "{} | {} | {} unread | {} total{path}",
+                    sanitize::cell(name, 200),
+                    if has_role {
+                        sanitize::cell(name, 40)
+                    } else {
+                        "-".into()
+                    },
+                    f["unread"],
+                    f["total"]
+                )
             })
             .collect();
         let summary = format!("{} folders in {}", folders.len(), self.accounts[index].name);
-        let text = with_items(&summary, &lines, "\n", |shown, left| format!("... {left} more folders omitted after {shown}"));
-        Ok(text_result(&text, json!({"account": self.account_id(index), "folders": folders})))
+        let text = with_items(&summary, &lines, "\n", |shown, left| {
+            format!("... {left} more folders omitted after {shown}")
+        });
+        Ok(text_result(
+            &text,
+            json!({"account": self.account_id(index), "folders": folders}),
+        ))
     }
 
     fn search_folders(&self, folder: Option<&str>) -> Vec<(Folder, String, String)> {
         match folder {
-            None => [Folder::Inbox, Folder::Archive, Folder::Sent, Folder::Drafts].into_iter().map(|f| (f.clone(), f.name().to_string(), String::new())).collect(),
+            None => [Folder::Inbox, Folder::Archive, Folder::Sent, Folder::Drafts]
+                .into_iter()
+                .map(|f| (f.clone(), f.name().to_string(), String::new()))
+                .collect(),
             Some(name) => match folder_named(name) {
                 Some(f) => vec![(f.clone(), f.name().to_string(), String::new())],
-                None => vec![(Folder::Inbox, name.to_lowercase(), format!(" in:{}", name.replace(['"', ' '], "")))],
+                None => vec![(
+                    Folder::Inbox,
+                    name.to_lowercase(),
+                    format!(" in:{}", name.replace(['"', ' '], "")),
+                )],
             },
         }
     }
@@ -276,18 +379,34 @@ impl MailTools {
             Some(a) => Some(self.resolve_account(prefs, a)?),
             None => None,
         };
-        let filter = if bool_arg(args, "unread") { Filter::Unread } else { Filter::All };
-        let limit = args.get("limit").and_then(Value::as_u64).map(|n| (n as usize).clamp(1, MAX_LIMIT)).unwrap_or(DEFAULT_LIMIT);
+        let filter = if bool_arg(args, "unread") {
+            Filter::Unread
+        } else {
+            Filter::All
+        };
+        let limit = args
+            .get("limit")
+            .and_then(Value::as_u64)
+            .map(|n| (n as usize).clamp(1, MAX_LIMIT))
+            .unwrap_or(DEFAULT_LIMIT);
         let offset = match str_arg(args, "cursor") {
             None => 0,
-            Some(c) => c.strip_prefix("o").and_then(|n| n.parse::<usize>().ok()).ok_or("bad cursor")?,
+            Some(c) => c
+                .strip_prefix("o")
+                .and_then(|n| n.parse::<usize>().ok())
+                .ok_or("bad cursor")?,
         };
         let store = self.store();
         let mut seen = std::collections::HashSet::new();
         let mut all: Vec<Summary> = Vec::new();
         let mut labels: Vec<String> = Vec::new();
         for (folder, label, extra) in self.search_folders(str_arg(args, "folder")) {
-            let q = Query { folder, filter, text: format!("{text}{extra}").trim().to_string(), account };
+            let q = Query {
+                folder,
+                filter,
+                text: format!("{text}{extra}").trim().to_string(),
+                account,
+            };
             store.list(&q, 0, 1000);
             until(SEARCH_WAIT, || !store.searching(&q));
             for s in store.list(&q, 0, 1000).items {
@@ -298,7 +417,14 @@ impl MailTools {
             }
         }
         let wanted: Vec<MessageId> = all.iter().skip(offset).take(limit).map(|s| s.id).collect();
-        until(SNIPPET_WAIT, || wanted.iter().all(|id| store.get(*id).map(|m| m.body_state != crate::mailstore::BodyState::Loading).unwrap_or(true)));
+        until(SNIPPET_WAIT, || {
+            wanted.iter().all(|id| {
+                store
+                    .get(*id)
+                    .map(|m| m.body_state != crate::mailstore::BodyState::Loading)
+                    .unwrap_or(true)
+            })
+        });
         let total = all.len();
         let page: Vec<Value> = all
             .iter()
@@ -310,8 +436,16 @@ impl MailTools {
         let next = (offset + page.len() < total).then(|| format!("o{}", offset + page.len()));
         let summary = format!("{} of {total} messages", page.len());
         let lines: Vec<String> = page.iter().map(listing_line).collect();
-        let text = with_items(&summary, &lines, "\n", |shown, left| format!("... {left} more items omitted, pass cursor o{} to continue", offset + shown));
-        Ok(text_result(&text, json!({"messages": page, "total": total, "nextCursor": next})))
+        let text = with_items(&summary, &lines, "\n", |shown, left| {
+            format!(
+                "... {left} more items omitted, pass cursor o{} to continue",
+                offset + shown
+            )
+        });
+        Ok(text_result(
+            &text,
+            json!({"messages": page, "total": total, "nextCursor": next}),
+        ))
     }
 
     fn attachments_json(&self, m: &Message) -> Vec<Value> {
@@ -322,7 +456,14 @@ impl MailTools {
             .collect()
     }
 
-    fn render(&self, m: &Message, id: MessageId, include_html: bool, include_junk: bool, nonce: &str) -> Value {
+    fn render(
+        &self,
+        m: &Message,
+        id: MessageId,
+        include_html: bool,
+        include_junk: bool,
+        nonce: &str,
+    ) -> Value {
         let from = format!("{} <{}>", m.summary.from, m.from_address);
         let mut out = json!({
             "id": id_text(id),
@@ -342,7 +483,8 @@ impl MailTools {
         let withheld = m.folder == Folder::Junk && !include_junk;
         if withheld {
             out["text"] = json!(null);
-            out["withheld"] = json!("This message is in Junk. Ask again with include_junk true to read it.");
+            out["withheld"] =
+                json!("This message is in Junk. Ask again with include_junk true to read it.");
             return out;
         }
         out["text"] = json!(sanitize::block(&from, &m.paragraphs.join("\n\n"), nonce));
@@ -353,21 +495,61 @@ impl MailTools {
     }
 
     fn message_text(v: &Value) -> String {
-        let attachments = v["attachments"].as_array().filter(|a| !a.is_empty()).map(|list| {
-            let lines: Vec<String> = list.iter().map(|a| format!("{} | {} | {} | {}", a["id"].as_str().unwrap_or_default(), a["name"].as_str().unwrap_or_default(), a["size"].as_str().unwrap_or_default(), a["mime"].as_str().unwrap_or_default())).collect();
-            format!("\n\nAttachments (id | name | size | type):\n{}", lines.join("\n"))
-        });
+        let attachments = v["attachments"]
+            .as_array()
+            .filter(|a| !a.is_empty())
+            .map(|list| {
+                let lines: Vec<String> = list
+                    .iter()
+                    .map(|a| {
+                        format!(
+                            "{} | {} | {} | {}",
+                            a["id"].as_str().unwrap_or_default(),
+                            a["name"].as_str().unwrap_or_default(),
+                            a["size"].as_str().unwrap_or_default(),
+                            a["mime"].as_str().unwrap_or_default()
+                        )
+                    })
+                    .collect();
+                format!(
+                    "\n\nAttachments (id | name | size | type):\n{}",
+                    lines.join("\n")
+                )
+            });
         let head = format!(
             "Id: {}\nFrom: {} <{}>\nTo: {}\nCc: {}\nSubject: {}\nDate: {}\nFolder: {}\nStatus: {}\n",
             v["id"].as_str().unwrap_or_default(),
             v["from"].as_str().unwrap_or_default(),
             v["from_address"].as_str().unwrap_or_default(),
-            v["to"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default(),
-            v["cc"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default(),
+            v["to"]
+                .as_array()
+                .map(|a| a
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", "))
+                .unwrap_or_default(),
+            v["cc"]
+                .as_array()
+                .map(|a| a
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", "))
+                .unwrap_or_default(),
             v["subject"].as_str().unwrap_or_default(),
             v["sent"].as_str().unwrap_or_default(),
             v["folder"].as_str().unwrap_or_default(),
-            flag_words(&v["unread"], &v["flagged"], &json!(!v["attachments"].as_array().map(Vec::is_empty).unwrap_or(true))),
+            flag_words(
+                &v["unread"],
+                &v["flagged"],
+                &json!(
+                    !v["attachments"]
+                        .as_array()
+                        .map(Vec::is_empty)
+                        .unwrap_or(true)
+                )
+            ),
         );
         let body = match (v["text"].as_str(), v["withheld"].as_str()) {
             (Some(t), _) => format!("{head}\n{t}"),
@@ -381,9 +563,24 @@ impl MailTools {
         let m = self.message(prefs, str_arg(args, "id").ok_or("id is required")?)?;
         let id = m.summary.id;
         let include_junk = bool_arg(args, "include_junk");
-        let m = if m.folder == Folder::Junk && !include_junk { m } else { self.ready(id, m)? };
-        let v = self.render(&m, id, bool_arg(args, "include_html"), include_junk, &sanitize::nonce());
-        let text = format!("Message {} in {}\n\n{}", id_text(id), m.folder.name(), Self::message_text(&v));
+        let m = if m.folder == Folder::Junk && !include_junk {
+            m
+        } else {
+            self.ready(id, m)?
+        };
+        let v = self.render(
+            &m,
+            id,
+            bool_arg(args, "include_html"),
+            include_junk,
+            &sanitize::nonce(),
+        );
+        let text = format!(
+            "Message {} in {}\n\n{}",
+            id_text(id),
+            m.folder.name(),
+            Self::message_text(&v)
+        );
         Ok(text_result(&text, v))
     }
 
@@ -399,16 +596,31 @@ impl MailTools {
                 continue;
             }
             let id = item.summary.id;
-            let Ok(m) = self.store().get(id) else { continue };
-            let m = if m.folder == Folder::Junk && !include_junk { m } else { self.ready(id, m.clone()).unwrap_or(m) };
+            let Ok(m) = self.store().get(id) else {
+                continue;
+            };
+            let m = if m.folder == Folder::Junk && !include_junk {
+                m
+            } else {
+                self.ready(id, m.clone()).unwrap_or(m)
+            };
             let v = self.render(&m, id, false, include_junk, &nonce);
             parts.push(Self::message_text(&v));
             messages.push(v);
         }
         let truncated = items.len() > THREAD_MAX;
-        let summary = format!("{} messages in the thread of {}", messages.len(), id_text(first.summary.id));
-        let text = with_items(&summary, &parts, "\n\n", |shown, left| format!("... {left} more messages omitted after {shown}, fetch them with get_message"));
-        Ok(text_result(&text, json!({"messages": messages, "truncated": truncated})))
+        let summary = format!(
+            "{} messages in the thread of {}",
+            messages.len(),
+            id_text(first.summary.id)
+        );
+        let text = with_items(&summary, &parts, "\n\n", |shown, left| {
+            format!("... {left} more messages omitted after {shown}, fetch them with get_message")
+        });
+        Ok(text_result(
+            &text,
+            json!({"messages": messages, "truncated": truncated}),
+        ))
     }
 
     fn attachment(&self, prefs: &AgentPrefs, args: &Value) -> Res<Value> {
@@ -416,29 +628,61 @@ impl MailTools {
         if m.folder == Folder::Junk {
             return Err("attachments of Junk messages are not returned".into());
         }
-        let which: usize = str_arg(args, "attachment_id").and_then(|s| s.parse().ok()).ok_or("attachment_id is required")?;
-        let all = self.store().attachments(m.summary.id).map_err(|_| "the attachments could not be read".to_string())?;
+        let which: usize = str_arg(args, "attachment_id")
+            .and_then(|s| s.parse().ok())
+            .ok_or("attachment_id is required")?;
+        let all = self
+            .store()
+            .attachments(m.summary.id)
+            .map_err(|_| "the attachments could not be read".to_string())?;
         let a = all.get(which).ok_or("no such attachment")?;
         if a.data.len() > MAX_ATTACHMENT {
-            return Err(format!("attachment is {} bytes; only attachments up to {MAX_ATTACHMENT} bytes are returned", a.data.len()));
+            return Err(format!(
+                "attachment is {} bytes; only attachments up to {MAX_ATTACHMENT} bytes are returned",
+                a.data.len()
+            ));
         }
         let mime = a.mime.to_lowercase();
         let name = sanitize::display(&a.name);
         if mime.starts_with("image/") && mime != "image/svg+xml" {
             let data = base64::engine::general_purpose::STANDARD.encode(a.data.as_slice());
-            let mut r = text_result(&format!("image attachment {name} (attachment {which} of message {}, {} bytes, {mime})", id_text(m.summary.id), a.data.len()), json!({"id": id_text(m.summary.id), "attachment_id": which.to_string(), "name": name, "mime": mime, "size": a.data.len(), "encoding": "base64", "data": data}));
-            r["content"].as_array_mut().map(|c| c.push(json!({"type": "image", "data": data, "mimeType": mime})));
+            let mut r = text_result(
+                &format!(
+                    "image attachment {name} (attachment {which} of message {}, {} bytes, {mime})",
+                    id_text(m.summary.id),
+                    a.data.len()
+                ),
+                json!({"id": id_text(m.summary.id), "attachment_id": which.to_string(), "name": name, "mime": mime, "size": a.data.len(), "encoding": "base64", "data": data}),
+            );
+            r["content"]
+                .as_array_mut()
+                .map(|c| c.push(json!({"type": "image", "data": data, "mimeType": mime})));
             return Ok(r);
         }
-        let texty = mime.starts_with("text/") || matches!(mime.as_str(), "application/json" | "application/xml" | "application/x-yaml" | "application/toml") || mime == "image/svg+xml";
+        let texty = mime.starts_with("text/")
+            || matches!(
+                mime.as_str(),
+                "application/json" | "application/xml" | "application/x-yaml" | "application/toml"
+            )
+            || mime == "image/svg+xml";
         if !texty {
-            return Err(format!("{mime} attachments are not returned; only text and images up to {MAX_ATTACHMENT} bytes"));
+            return Err(format!(
+                "{mime} attachments are not returned; only text and images up to {MAX_ATTACHMENT} bytes"
+            ));
         }
-        let content = String::from_utf8(a.data.to_vec()).map_err(|_| "the attachment is not valid UTF-8 text".to_string())?;
+        let content = String::from_utf8(a.data.to_vec())
+            .map_err(|_| "the attachment is not valid UTF-8 text".to_string())?;
         let from = format!("{} <{}>", m.summary.from, m.from_address);
         let wrapped = sanitize::block(&from, &content, &sanitize::nonce());
-        let text = format!("Attachment {which} of message {}: {name} ({mime}, {} bytes)\n\n{wrapped}", id_text(m.summary.id), a.data.len());
-        Ok(text_result(&text, json!({"id": id_text(m.summary.id), "attachment_id": which.to_string(), "name": name, "mime": mime, "size": a.data.len(), "encoding": "text", "text": wrapped})))
+        let text = format!(
+            "Attachment {which} of message {}: {name} ({mime}, {} bytes)\n\n{wrapped}",
+            id_text(m.summary.id),
+            a.data.len()
+        );
+        Ok(text_result(
+            &text,
+            json!({"id": id_text(m.summary.id), "attachment_id": which.to_string(), "name": name, "mime": mime, "size": a.data.len(), "encoding": "text", "text": wrapped}),
+        ))
     }
 
     fn check_all(&self, prefs: &AgentPrefs, ids: &[MessageId]) -> Res<Vec<Message>> {
@@ -451,9 +695,22 @@ impl MailTools {
 
     fn change_flags(&self, prefs: &AgentPrefs, args: &Value, key: &str) -> Res<Value> {
         let ids = ids_arg(args)?;
-        let value = args.get(key).and_then(Value::as_bool).ok_or_else(|| format!("{key} must be true or false"))?;
+        let value = args
+            .get(key)
+            .and_then(Value::as_bool)
+            .ok_or_else(|| format!("{key} must be true or false"))?;
         self.check_all(prefs, &ids)?;
-        let change = if key == "read" { FlagChange { unread: Some(!value), flagged: None } } else { FlagChange { unread: None, flagged: Some(value) } };
+        let change = if key == "read" {
+            FlagChange {
+                unread: Some(!value),
+                flagged: None,
+            }
+        } else {
+            FlagChange {
+                unread: None,
+                flagged: Some(value),
+            }
+        };
         self.store().bulk_flags(&ids, change).map_err(store_error)?;
         let list = ids.iter().map(|i| id_text(*i)).collect::<Vec<_>>();
         let what = match (key, value) {
@@ -479,7 +736,11 @@ impl MailTools {
             store.move_to(m.summary.id, target).map_err(store_error)?;
         }
         let list = ids.iter().map(|i| id_text(*i)).collect::<Vec<_>>();
-        let text = format!("moved {} messages to {name}\n\n{}", ids.len(), list.join("\n"));
+        let text = format!(
+            "moved {} messages to {name}\n\n{}",
+            ids.len(),
+            list.join("\n")
+        );
         Ok(text_result(&text, json!({"moved": list, "folder": name})))
     }
 
@@ -495,7 +756,11 @@ impl MailTools {
                 self.store()
                     .tree()
                     .into_iter()
-                    .find(|t| t.account == account && t.selectable && (t.path.to_lowercase() == lower || t.leaf.to_lowercase() == lower))
+                    .find(|t| {
+                        t.account == account
+                            && t.selectable
+                            && (t.path.to_lowercase() == lower || t.leaf.to_lowercase() == lower)
+                    })
                     .map(|t| t.folder)
                     .ok_or_else(|| format!("no folder named {name}"))
             }
@@ -503,7 +768,9 @@ impl MailTools {
     }
 
     fn uri_id(uri: &str, kind: &str) -> Option<String> {
-        uri.strip_prefix(&format!("mailbench://{kind}/")).map(str::to_string).filter(|s| !s.is_empty())
+        uri.strip_prefix(&format!("mailbench://{kind}/"))
+            .map(str::to_string)
+            .filter(|s| !s.is_empty())
     }
 }
 

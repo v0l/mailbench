@@ -14,14 +14,22 @@ fn is_attribution(line: &str) -> bool {
 
 fn is_attribution_block(p: &str) -> bool {
     let flat = normal_text(p);
-    (flat.starts_with("On ") && flat.ends_with("wrote:")) || flat.starts_with("-----Original Message") || flat.starts_with("---------- Forwarded")
+    (flat.starts_with("On ") && flat.ends_with("wrote:"))
+        || flat.starts_with("-----Original Message")
+        || flat.starts_with("---------- Forwarded")
 }
 
 fn is_header_block(p: &str) -> bool {
     let mut lines = p.lines().map(str::trim);
     let first = lines.next().unwrap_or_default();
     let rest: Vec<&str> = lines.collect();
-    first.starts_with("From:") && rest.iter().any(|l| l.starts_with("Sent:") || l.starts_with("Date:")) && rest.iter().any(|l| l.starts_with("Subject:") || l.starts_with("To:"))
+    first.starts_with("From:")
+        && rest
+            .iter()
+            .any(|l| l.starts_with("Sent:") || l.starts_with("Date:"))
+        && rest
+            .iter()
+            .any(|l| l.starts_with("Subject:") || l.starts_with("To:"))
 }
 
 fn normal_text(s: &str) -> String {
@@ -66,12 +74,24 @@ pub fn snippet(paragraphs: &[String]) -> String {
 }
 
 fn normal(s: &str) -> String {
-    s.trim_start_matches(|c: char| c == '>' || c.is_whitespace()).split_whitespace().collect::<Vec<_>>().join(" ")
+    s.trim_start_matches(|c: char| c == '>' || c.is_whitespace())
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub fn without_parent_text(paragraphs: &[String], parent: &[String]) -> Vec<String> {
-    let parent_paras: HashSet<String> = new_text(parent).iter().map(|p| normal(p)).filter(|p| !p.is_empty()).collect();
-    let parent_lines: HashSet<String> = parent.iter().flat_map(|p| p.lines()).map(normal).filter(|l| !l.is_empty()).collect();
+    let parent_paras: HashSet<String> = new_text(parent)
+        .iter()
+        .map(|p| normal(p))
+        .filter(|p| !p.is_empty())
+        .collect();
+    let parent_lines: HashSet<String> = parent
+        .iter()
+        .flat_map(|p| p.lines())
+        .map(normal)
+        .filter(|l| !l.is_empty())
+        .collect();
     let all_parent = |p: &str| {
         let lines: Vec<String> = p.lines().map(normal).filter(|l| !l.is_empty()).collect();
         !lines.is_empty() && lines.iter().all(|l| parent_lines.contains(l))
@@ -92,7 +112,11 @@ pub fn without_parent_text(paragraphs: &[String], parent: &[String]) -> Vec<Stri
         }
         let kept: Vec<&str> = p
             .lines()
-            .filter(|l| !(is_attribution(l) || (is_quote_line(l) && (normal(l).is_empty() || parent_lines.contains(&normal(l))))))
+            .filter(|l| {
+                !(is_attribution(l)
+                    || (is_quote_line(l)
+                        && (normal(l).is_empty() || parent_lines.contains(&normal(l)))))
+            })
             .collect();
         if kept.iter().any(|l| !l.trim().is_empty()) {
             out.push(kept.join("\n"));
@@ -102,12 +126,23 @@ pub fn without_parent_text(paragraphs: &[String], parent: &[String]) -> Vec<Stri
 }
 
 pub fn without_parent_quote(quoted: &[String], parent: &[String]) -> Vec<String> {
-    let parent_lines: HashSet<String> = parent.iter().flat_map(|p| p.lines()).map(normal).filter(|l| !l.is_empty()).collect();
+    let parent_lines: HashSet<String> = parent
+        .iter()
+        .flat_map(|p| p.lines())
+        .map(normal)
+        .filter(|l| !l.is_empty())
+        .collect();
     if quoted.is_empty() {
         return Vec::new();
     }
-    let stripped: Vec<String> = quoted.iter().map(|l| normal(l.trim_start_matches(|c: char| c == '>' || c.is_whitespace()))).collect();
-    let covered = stripped.iter().filter(|l| l.is_empty() || parent_lines.contains(*l)).count();
+    let stripped: Vec<String> = quoted
+        .iter()
+        .map(|l| normal(l.trim_start_matches(|c: char| c == '>' || c.is_whitespace())))
+        .collect();
+    let covered = stripped
+        .iter()
+        .filter(|l| l.is_empty() || parent_lines.contains(*l))
+        .count();
     if covered == stripped.len() {
         Vec::new()
     } else {
@@ -129,7 +164,12 @@ impl OpenCards {
             self.open.retain(|i| ids.contains(i));
             return;
         }
-        *self = OpenCards { head, open: default_open.into_iter().collect(), quotes: Vec::new(), touched: false };
+        *self = OpenCards {
+            head,
+            open: default_open.into_iter().collect(),
+            quotes: Vec::new(),
+            touched: false,
+        };
     }
 
     pub fn is_open(&self, id: u64) -> bool {
@@ -185,7 +225,11 @@ mod tests {
 
     #[test]
     fn snippet_takes_the_first_new_line_and_skips_quoted_history() {
-        let body = p(&["On Mon, Ann wrote:\n> old words here", "Sounds good, see you then.", "More detail."]);
+        let body = p(&[
+            "On Mon, Ann wrote:\n> old words here",
+            "Sounds good, see you then.",
+            "More detail.",
+        ]);
         assert_eq!(snippet(&body), "Sounds good, see you then.");
     }
 
@@ -214,19 +258,29 @@ mod tests {
     fn paragraph_equal_to_the_parent_body_is_dropped() {
         let parent = p(&["Hi,\nCan we meet on Friday?"]);
         let child = p(&["Hi,  Can we meet\non Friday?", "Yes, Friday works."]);
-        assert_eq!(without_parent_text(&child, &parent), p(&["Yes, Friday works."]));
+        assert_eq!(
+            without_parent_text(&child, &parent),
+            p(&["Yes, Friday works."])
+        );
     }
 
     #[test]
     fn a_short_reply_equal_to_a_short_parent_line_is_kept() {
         let parent = p(&["Thanks"]);
-        assert_eq!(without_parent_text(&p(&["Thanks"]), &parent), p(&["Thanks"]));
+        assert_eq!(
+            without_parent_text(&p(&["Thanks"]), &parent),
+            p(&["Thanks"])
+        );
     }
 
     #[test]
     fn quoted_block_that_repeats_the_parent_is_dropped_but_a_foreign_one_stays() {
         let parent = p(&["Can we meet on Friday?", "Bring the board."]);
-        let same = vec!["> Can we meet on Friday?".to_string(), ">".to_string(), "> Bring the board.".to_string()];
+        let same = vec![
+            "> Can we meet on Friday?".to_string(),
+            ">".to_string(),
+            "> Bring the board.".to_string(),
+        ];
         assert!(without_parent_quote(&same, &parent).is_empty());
         let other = vec!["> Something else entirely".to_string()];
         assert_eq!(without_parent_quote(&other, &parent), other);

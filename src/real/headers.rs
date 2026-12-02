@@ -20,7 +20,9 @@ fn split(raw: &[u8]) -> Vec<(String, String)> {
 }
 
 fn first<'a>(all: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    all.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+    all.iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str())
 }
 
 fn address_of(value: &str) -> String {
@@ -32,17 +34,28 @@ fn address_of(value: &str) -> String {
 }
 
 fn domain_of(address: &str) -> Option<String> {
-    address.rsplit_once('@').map(|(_, d)| d.trim().to_string()).filter(|d| !d.is_empty())
+    address
+        .rsplit_once('@')
+        .map(|(_, d)| d.trim().to_string())
+        .filter(|d| !d.is_empty())
 }
 
 fn method_result(value: &str, method: &str) -> Option<String> {
     let prefix = format!("{method}=");
     let results: Vec<String> = value
         .split(|c: char| c.is_whitespace() || c == ';' || c == '(')
-        .filter_map(|t| t.to_lowercase().strip_prefix(&prefix).map(|r| r.trim_matches(|c| c == ')' || c == ';').to_string()))
+        .filter_map(|t| {
+            t.to_lowercase()
+                .strip_prefix(&prefix)
+                .map(|r| r.trim_matches(|c| c == ')' || c == ';').to_string())
+        })
         .filter(|r| !r.is_empty())
         .collect();
-    results.iter().find(|r| *r == "pass").cloned().or_else(|| results.into_iter().next())
+    results
+        .iter()
+        .find(|r| *r == "pass")
+        .cloned()
+        .or_else(|| results.into_iter().next())
 }
 
 pub fn from_name(all: &[(String, String)]) -> String {
@@ -58,7 +71,11 @@ pub fn from_name(all: &[(String, String)]) -> String {
 fn spam(all: &[(String, String)]) -> (Option<f32>, bool) {
     let score = first(all, "X-Spam-Score").and_then(|v| {
         let tail = v.split_once("score=").map(|(_, t)| t).unwrap_or(v);
-        let number: String = tail.trim().chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-')).collect();
+        let number: String = tail
+            .trim()
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-'))
+            .collect();
         number.parse().ok()
     });
     let flagged = first(all, "X-Spam-Flag").is_some_and(|f| f.eq_ignore_ascii_case("yes"))
@@ -71,7 +88,11 @@ fn authentication(all: &[(String, String)]) -> AuthResult {
     let Some(v) = first(all, "Authentication-Results") else {
         return AuthResult::default();
     };
-    AuthResult { spf: method_result(v, "spf"), dkim: method_result(v, "dkim"), dmarc: method_result(v, "dmarc") }
+    AuthResult {
+        spf: method_result(v, "spf"),
+        dkim: method_result(v, "dkim"),
+        dmarc: method_result(v, "dmarc"),
+    }
 }
 
 fn unsubscribe(all: &[(String, String)]) -> Option<Unsubscribe> {
@@ -81,14 +102,24 @@ fn unsubscribe(all: &[(String, String)]) -> Option<Unsubscribe> {
         .skip(1)
         .filter_map(|s| s.split_once('>').map(|(t, _)| t.trim()))
         .collect();
-    let one_click_header = first(all, "List-Unsubscribe-Post").is_some_and(|p| p.to_lowercase().contains("one-click"));
-    if let Some(url) = targets.iter().find(|t| t.to_lowercase().starts_with("https://")) {
-        return Some(Unsubscribe { target: url.to_string(), one_click: one_click_header });
+    let one_click_header =
+        first(all, "List-Unsubscribe-Post").is_some_and(|p| p.to_lowercase().contains("one-click"));
+    if let Some(url) = targets
+        .iter()
+        .find(|t| t.to_lowercase().starts_with("https://"))
+    {
+        return Some(Unsubscribe {
+            target: url.to_string(),
+            one_click: one_click_header,
+        });
     }
     targets
         .iter()
         .find(|t| t.to_lowercase().starts_with("mailto:"))
-        .map(|t| Unsubscribe { target: t.to_string(), one_click: false })
+        .map(|t| Unsubscribe {
+            target: t.to_string(),
+            one_click: false,
+        })
 }
 
 fn list_id(all: &[(String, String)]) -> Option<String> {
@@ -108,7 +139,8 @@ fn reply_to_differs(all: &[(String, String)]) -> Option<String> {
 }
 
 fn bulk(all: &[(String, String)]) -> bool {
-    first(all, "Precedence").is_some_and(|p| matches!(p.to_lowercase().as_str(), "bulk" | "list" | "junk"))
+    first(all, "Precedence")
+        .is_some_and(|p| matches!(p.to_lowercase().as_str(), "bulk" | "list" | "junk"))
         || first(all, "Auto-Submitted").is_some_and(|a| !a.eq_ignore_ascii_case("no"))
         || first(all, "List-Unsubscribe").is_some()
 }
@@ -128,7 +160,10 @@ pub fn parse_headers(raw: &[u8]) -> Headers {
         smime: None,
         decrypt_note: None,
         bulk: bulk(&all),
-        hops: all.iter().filter(|(k, _)| k.eq_ignore_ascii_case("Received")).count(),
+        hops: all
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("Received"))
+            .count(),
         all,
     }
 }
@@ -157,7 +192,10 @@ mod tests {
 
     #[test]
     fn list_id_is_the_bracketed_part() {
-        assert_eq!(parse_headers(NEWSLETTER).list_id.as_deref(), Some("weekly.lists.example.com"));
+        assert_eq!(
+            parse_headers(NEWSLETTER).list_id.as_deref(),
+            Some("weekly.lists.example.com")
+        );
     }
 
     #[test]
@@ -170,7 +208,10 @@ mod tests {
 
     #[test]
     fn reply_to_on_another_domain_is_flagged() {
-        assert_eq!(parse_headers(NEWSLETTER).reply_to_differs.as_deref(), Some("bounce@tracker.example.net"));
+        assert_eq!(
+            parse_headers(NEWSLETTER).reply_to_differs.as_deref(),
+            Some("bounce@tracker.example.net")
+        );
         let same = parse_headers(b"From: A <a@x.test>\r\nReply-To: b@x.test\r\n\r\n");
         assert_eq!(same.reply_to_differs, None);
     }
@@ -208,7 +249,9 @@ mod tests {
         assert_eq!(h.spam_score, Some(3.41));
         assert!(!h.spam);
         assert_eq!(h.hops, 2);
-        let flagged = parse_headers(b"X-Spam-Status: Yes, score=9.5\r\nX-Spam-Score: spam, score=9.5\r\n\r\n");
+        let flagged = parse_headers(
+            b"X-Spam-Status: Yes, score=9.5\r\nX-Spam-Score: spam, score=9.5\r\n\r\n",
+        );
         assert!(flagged.spam);
         assert_eq!(flagged.spam_score, Some(9.5));
     }

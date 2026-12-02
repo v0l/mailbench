@@ -18,7 +18,9 @@ fn main() -> eframe::Result {
     mailbench::attach::install_exit_wipe(mailbench::attach::default_open_dir());
     mailbench::attach::install_panic_wipe(mailbench::attach::default_open_dir());
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_title("mailbench"),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1280.0, 800.0])
+            .with_title("mailbench"),
         ..Default::default()
     };
     eframe::run_native(

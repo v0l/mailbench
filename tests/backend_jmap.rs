@@ -7,14 +7,24 @@ mod common;
 fn user() -> String {
     static N: AtomicU32 = AtomicU32::new(0);
     assert!(common::stalwart(), "docker is required for stalwart tests");
-    let name = format!("u{}x{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed));
+    let name = format!(
+        "u{}x{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    );
     common::create_stalwart_user(&name);
     name
 }
 
 fn jmap_as(name: &str, password: &str) -> JmapBackend {
-    let auth = Auth::Password { user: name.to_string(), password: password.into() };
-    JmapBackend::new(JmapConfig::new(&format!("http://127.0.0.1:{}", common::SW_HTTP), auth))
+    let auth = Auth::Password {
+        user: name.to_string(),
+        password: password.into(),
+    };
+    JmapBackend::new(JmapConfig::new(
+        &format!("http://127.0.0.1:{}", common::SW_HTTP),
+        auth,
+    ))
 }
 
 fn jmap(name: &str) -> JmapBackend {
@@ -23,8 +33,14 @@ fn jmap(name: &str) -> JmapBackend {
 
 fn mail(from: &str, to: &str, subject: &str) -> OutgoingMessage {
     OutgoingMessage {
-        from: Address { name: Some("Sender".into()), address: format!("{from}@example.org") },
-        to: vec![Address { name: None, address: format!("{to}@example.org") }],
+        from: Address {
+            name: Some("Sender".into()),
+            address: format!("{from}@example.org"),
+        },
+        to: vec![Address {
+            name: None,
+            address: format!("{to}@example.org"),
+        }],
         subject: subject.into(),
         body: format!("body of {subject}"),
         ..Default::default()
@@ -67,7 +83,10 @@ async fn lists_folders_with_roles() {
     let name = user();
     let mut b = jmap(&name);
     let folders = b.list_folders().await.unwrap();
-    let inbox = folders.iter().find(|f| f.role == Some(FolderRole::Inbox)).expect("inbox");
+    let inbox = folders
+        .iter()
+        .find(|f| f.role == Some(FolderRole::Inbox))
+        .expect("inbox");
     assert_eq!(inbox.name, "Inbox");
     assert!(folders.iter().any(|f| f.role == Some(FolderRole::Sent)));
     assert!(folders.iter().any(|f| f.role == Some(FolderRole::Drafts)));
@@ -93,11 +112,25 @@ async fn send_then_sync_into_sink() {
     assert_eq!(m.from[0].name.as_deref(), Some("Sender"));
     assert!(m.message_id.is_some());
     assert!(m.date.is_some());
-    let sent_name = b.list_folders().await.unwrap().into_iter().find(|f| f.role == Some(FolderRole::Sent)).unwrap().name;
-    assert_eq!(sink.messages[&sent_name].len(), 2, "sent copy is filed by the server");
+    let sent_name = b
+        .list_folders()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|f| f.role == Some(FolderRole::Sent))
+        .unwrap()
+        .name;
+    assert_eq!(
+        sink.messages[&sent_name].len(),
+        2,
+        "sent copy is filed by the server"
+    );
 
     let report = sync_account(&mut b, &mut sink).await.unwrap();
-    assert_eq!((report.added, report.flag_changes, report.resets), (0, 0, 0));
+    assert_eq!(
+        (report.added, report.flag_changes, report.resets),
+        (0, 0, 0)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -105,15 +138,28 @@ async fn bodies_download_as_rfc822() {
     let name = user();
     let mut b = jmap(&name);
     let mut m = mail(&name, &name, "with attachment");
-    m.attachments.push(Attachment { name: "a.txt".into(), mime: "text/plain".into(), data: b"attached bytes".to_vec(), ..Default::default() });
+    m.attachments.push(Attachment {
+        name: "a.txt".into(),
+        mime: "text/plain".into(),
+        data: b"attached bytes".to_vec(),
+        ..Default::default()
+    });
     b.send(&m).await.unwrap();
     let uids = wait_for(&mut b, "Inbox", 1).await;
     let raw = b.fetch("Inbox", uids[0]).await.unwrap();
     let parsed = mail_parser::MessageParser::default().parse(&raw).unwrap();
     assert_eq!(parsed.subject(), Some("with attachment"));
-    assert!(parsed.body_text(0).unwrap().contains("body of with attachment"));
+    assert!(
+        parsed
+            .body_text(0)
+            .unwrap()
+            .contains("body of with attachment")
+    );
     assert_eq!(parsed.attachments().len(), 1);
-    assert_eq!(parsed.attachments().next().unwrap().decoded().as_ref(), b"attached bytes");
+    assert_eq!(
+        parsed.attachments().next().unwrap().decoded().as_ref(),
+        b"attached bytes"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -128,18 +174,42 @@ async fn incremental_sync_uses_changes_for_new_mail_flags_and_destroys() {
     b.send(&mail(&name, &name, "two")).await.unwrap();
     wait_for(&mut b, "Inbox", 2).await;
     let report = sync_account(&mut b, &mut sink).await.unwrap();
-    assert_eq!((report.added, report.resets), (2, 0), "new inbox and sent copy only");
+    assert_eq!(
+        (report.added, report.resets),
+        (2, 0),
+        "new inbox and sent copy only"
+    );
     assert_eq!(sink.messages["Inbox"].len(), 2);
 
     let uids = b.search("Inbox", "ALL").await.unwrap();
-    b.set_flags("Inbox", &uids[..1], &FlagUpdate::Add(Flags { seen: true, flagged: true, keywords: vec!["project".into()], ..Default::default() })).await.unwrap();
+    b.set_flags(
+        "Inbox",
+        &uids[..1],
+        &FlagUpdate::Add(Flags {
+            seen: true,
+            flagged: true,
+            keywords: vec!["project".into()],
+            ..Default::default()
+        }),
+    )
+    .await
+    .unwrap();
     let report = sync_account(&mut b, &mut sink).await.unwrap();
     assert_eq!((report.added, report.flag_changes), (0, 1));
     let flags = &sink.messages["Inbox"][&uids[0]].flags;
     assert!(flags.seen && flags.flagged);
     assert_eq!(flags.keywords, ["project"]);
 
-    b.set_flags("Inbox", &uids[..1], &FlagUpdate::Remove(Flags { flagged: true, ..Default::default() })).await.unwrap();
+    b.set_flags(
+        "Inbox",
+        &uids[..1],
+        &FlagUpdate::Remove(Flags {
+            flagged: true,
+            ..Default::default()
+        }),
+    )
+    .await
+    .unwrap();
     sync_account(&mut b, &mut sink).await.unwrap();
     assert!(!sink.messages["Inbox"][&uids[0]].flags.flagged);
 
@@ -155,10 +225,20 @@ async fn folders_move_search_and_append() {
     let mut b = jmap(&name);
     b.create_folder("Projects").await.unwrap();
     b.create_folder("Projects/Deep").await.unwrap();
-    let names: Vec<_> = b.list_folders().await.unwrap().into_iter().map(|f| f.name).collect();
-    assert!(names.contains(&"Projects".to_string()) && names.contains(&"Projects/Deep".to_string()));
+    let names: Vec<_> = b
+        .list_folders()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|f| f.name)
+        .collect();
+    assert!(
+        names.contains(&"Projects".to_string()) && names.contains(&"Projects/Deep".to_string())
+    );
 
-    b.send(&mail(&name, &name, "needle in haystack")).await.unwrap();
+    b.send(&mail(&name, &name, "needle in haystack"))
+        .await
+        .unwrap();
     b.send(&mail(&name, &name, "other")).await.unwrap();
     wait_for(&mut b, "Inbox", 2).await;
     let hits = b.search("Inbox", "needle").await.unwrap();
@@ -168,14 +248,28 @@ async fn folders_move_search_and_append() {
     assert_eq!(b.search("Inbox", "ALL").await.unwrap().len(), 1);
     assert_eq!(b.search("Projects", "ALL").await.unwrap().len(), 1);
 
-    b.rename_folder("Projects/Deep", "Projects/Deeper").await.unwrap();
+    b.rename_folder("Projects/Deep", "Projects/Deeper")
+        .await
+        .unwrap();
     b.delete_folder("Projects/Deeper").await.unwrap();
 
     let raw = b"From: a@example.org\r\nTo: b@example.org\r\nSubject: appended\r\nMessage-ID: <app@example.org>\r\n\r\nhello\r\n";
-    b.append_flagged("Projects", &Flags { seen: true, ..Default::default() }, raw).await.unwrap();
+    b.append_flagged(
+        "Projects",
+        &Flags {
+            seen: true,
+            ..Default::default()
+        },
+        raw,
+    )
+    .await
+    .unwrap();
     let mut sink = MemorySink::default();
     sync_account(&mut b, &mut sink).await.unwrap();
-    let appended = sink.messages["Projects"].values().find(|m| m.subject.as_deref() == Some("appended")).expect("appended");
+    let appended = sink.messages["Projects"]
+        .values()
+        .find(|m| m.subject.as_deref() == Some("appended"))
+        .expect("appended");
     assert!(appended.flags.seen);
 }
 
@@ -187,15 +281,26 @@ async fn watch_reports_new_mail_over_event_source() {
     tokio::time::sleep(Duration::from_millis(500)).await;
     let mut sender = jmap(&name);
     sender.send(&mail(&name, &name, "pushed")).await.unwrap();
-    let event = tokio::time::timeout(Duration::from_secs(20), watch.events.recv()).await.expect("event in time").expect("channel open");
-    assert_eq!(event, Event::FolderChanged { folder: "Inbox".into() });
+    let event = tokio::time::timeout(Duration::from_secs(20), watch.events.recv())
+        .await
+        .expect("event in time")
+        .expect("channel open");
+    assert_eq!(
+        event,
+        Event::FolderChanged {
+            folder: "Inbox".into()
+        }
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn sending_to_another_user_delivers_there() {
     let alice = user();
     let bob = user();
-    jmap(&alice).send(&mail(&alice, &bob, "hello bob")).await.unwrap();
+    jmap(&alice)
+        .send(&mail(&alice, &bob, "hello bob"))
+        .await
+        .unwrap();
     let mut b = jmap(&bob);
     let uids = wait_for(&mut b, "Inbox", 1).await;
     let summaries = b.fetch_summaries("Inbox", &uids).await.unwrap();

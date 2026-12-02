@@ -55,7 +55,10 @@ impl World {
     }
 
     fn room_index(&self, id: &RoomId) -> ChatResult<usize> {
-        self.rooms.iter().position(|r| &r.id == id).ok_or_else(|| ChatError::NotFound(id.0.clone()))
+        self.rooms
+            .iter()
+            .position(|r| &r.id == id)
+            .ok_or_else(|| ChatError::NotFound(id.0.clone()))
     }
 
     fn message_mut(&mut self, room: &RoomId, id: &MessageId) -> ChatResult<&mut ChatMessage> {
@@ -66,7 +69,11 @@ impl World {
     }
 
     fn guard(&self) -> ChatResult<()> {
-        if self.offline { Err(ChatError::Offline) } else { Ok(()) }
+        if self.offline {
+            Err(ChatError::Offline)
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -100,7 +107,12 @@ impl FakeChat {
             next: 0,
             sends: 0,
         }));
-        (FakeChat { world: world.clone() }, FakeHandle { world })
+        (
+            FakeChat {
+                world: world.clone(),
+            },
+            FakeHandle { world },
+        )
     }
 
     pub fn with_contacts() -> (FakeChat, FakeHandle) {
@@ -173,7 +185,14 @@ impl FakeHandle {
             }
         }
         let created_at = w.clock;
-        let room = Room { id: RoomId::new(id), name: name.into(), kind, members, created_at, ..Default::default() };
+        let room = Room {
+            id: RoomId::new(id),
+            name: name.into(),
+            kind,
+            members,
+            created_at,
+            ..Default::default()
+        };
         w.rooms.push(room.clone());
         w.log.entry(room.id.clone()).or_default();
         room.id
@@ -203,7 +222,13 @@ impl FakeHandle {
         let mut batch = Vec::new();
         for i in 0..count {
             let id = w.fresh_id("old");
-            batch.push(ChatMessage::new(&id, room, &MemberId::new(from), super::controller::now_secs() - 600 - 86_400 + i as i64 * 20, &format!("older message {i}")));
+            batch.push(ChatMessage::new(
+                &id,
+                room,
+                &MemberId::new(from),
+                super::controller::now_secs() - 600 - 86_400 + i as i64 * 20,
+                &format!("older message {i}"),
+            ));
         }
         let log = w.log.entry(room.clone()).or_default();
         batch.append(log);
@@ -217,12 +242,22 @@ impl FakeHandle {
     }
 
     pub fn typing(&self, room: &RoomId, who: &str, on: bool) {
-        lock(&self.world).emit(ChatEvent::Typing { room: room.clone(), member: MemberId::new(who), on });
+        lock(&self.world).emit(ChatEvent::Typing {
+            room: room.clone(),
+            member: MemberId::new(who),
+            on,
+        });
     }
 
     pub fn react_as(&self, room: &RoomId, id: &MessageId, who: &str, emoji: &str, added: bool) {
         let mut w = lock(&self.world);
-        let event = ChatEvent::Reaction { room: room.clone(), id: id.clone(), emoji: emoji.into(), member: MemberId::new(who), added };
+        let event = ChatEvent::Reaction {
+            room: room.clone(),
+            id: id.clone(),
+            emoji: emoji.into(),
+            member: MemberId::new(who),
+            added,
+        };
         w.emit(event);
     }
 
@@ -232,7 +267,11 @@ impl FakeHandle {
             m.body = body.into();
             m.edited = true;
         }
-        w.emit(ChatEvent::Edited { room: room.clone(), id: id.clone(), body: body.into() });
+        w.emit(ChatEvent::Edited {
+            room: room.clone(),
+            id: id.clone(),
+            body: body.into(),
+        });
     }
 
     pub fn delete_as(&self, room: &RoomId, id: &MessageId) {
@@ -241,7 +280,10 @@ impl FakeHandle {
             m.deleted = true;
             m.body.clear();
         }
-        w.emit(ChatEvent::Deleted { room: room.clone(), id: id.clone() });
+        w.emit(ChatEvent::Deleted {
+            room: room.clone(),
+            id: id.clone(),
+        });
     }
 
     pub fn log(&self, room: &RoomId) -> Vec<ChatMessage> {
@@ -261,13 +303,29 @@ impl FakeHandle {
             }
         }
         let first = self.say(&crew, "ann", "Van is loaded, leaving at nine.");
-        let mut reply = ChatMessage::new("", &crew, &MemberId::new("bo"), 0, "I will meet you at the depot.");
+        let mut reply = ChatMessage::new(
+            "",
+            &crew,
+            &MemberId::new("bo"),
+            0,
+            "I will meet you at the depot.",
+        );
         reply.reply_to = Some(first.clone());
         let second = self.say_message(reply);
         self.say(&crew, "bo", "Bring the long ladder.");
         self.say(&crew, "me", "On it, ladder is in the shed.");
-        let mut with_file = ChatMessage::new("", &crew, &MemberId::new("cy"), 0, "Route for today attached.");
-        with_file.attachments.push(ChatAttachment { name: "route.pdf".into(), size: 48_200, mime: "application/pdf".into() });
+        let mut with_file = ChatMessage::new(
+            "",
+            &crew,
+            &MemberId::new("cy"),
+            0,
+            "Route for today attached.",
+        );
+        with_file.attachments.push(ChatAttachment {
+            name: "route.pdf".into(),
+            size: 48_200,
+            mime: "application/pdf".into(),
+        });
         self.say_message(with_file);
         self.react_as(&crew, &first, "bo", "+1", true);
         self.react_as(&crew, &first, "cy", "+1", true);
@@ -306,7 +364,12 @@ impl ChatBackend for FakeChat {
         Ok(w.rooms.clone())
     }
 
-    async fn history(&mut self, room: &RoomId, before: Option<&MessageId>, limit: usize) -> ChatResult<Vec<ChatMessage>> {
+    async fn history(
+        &mut self,
+        room: &RoomId,
+        before: Option<&MessageId>,
+        limit: usize,
+    ) -> ChatResult<Vec<ChatMessage>> {
         let lag = {
             let w = lock(&self.world);
             w.guard()?;
@@ -319,7 +382,10 @@ impl ChatBackend for FakeChat {
         let w = lock(&self.world);
         let log = w.log.get(room).cloned().unwrap_or_default();
         let end = match before {
-            Some(id) => log.iter().position(|m| &m.id == id).ok_or_else(|| ChatError::NotFound(id.0.clone()))?,
+            Some(id) => log
+                .iter()
+                .position(|m| &m.id == id)
+                .ok_or_else(|| ChatError::NotFound(id.0.clone()))?,
             None => log.len(),
         };
         let start = end.saturating_sub(limit);
@@ -338,7 +404,9 @@ impl ChatBackend for FakeChat {
             }
             if let Some(max) = w.caps.max_message_len {
                 if draft.body.chars().count() > max {
-                    return Err(ChatError::Rejected(format!("messages are limited to {max} characters")));
+                    return Err(ChatError::Rejected(format!(
+                        "messages are limited to {max} characters"
+                    )));
                 }
             }
             w.lag
@@ -355,9 +423,18 @@ impl ChatBackend for FakeChat {
         m.attachments = draft.attachments.clone();
         let m = w.push(m);
         if w.auto_reply {
-            let other = w.rooms.iter().find(|r| &r.id == room).and_then(|r| r.members.iter().find(|x| x.id != w.me.id)).cloned();
+            let other = w
+                .rooms
+                .iter()
+                .find(|r| &r.id == room)
+                .and_then(|r| r.members.iter().find(|x| x.id != w.me.id))
+                .cloned();
             if let Some(other) = other {
-                w.emit(ChatEvent::Typing { room: room.clone(), member: other.id.clone(), on: true });
+                w.emit(ChatEvent::Typing {
+                    room: room.clone(),
+                    member: other.id.clone(),
+                    on: true,
+                });
                 let at = w.stamp_live();
                 let rid = w.fresh_id("m");
                 let first = draft.body.split_whitespace().next().unwrap_or("that");
@@ -378,11 +455,17 @@ impl ChatBackend for FakeChat {
         let me = w.me.id.clone();
         let m = w.message_mut(room, id)?;
         if m.sender != me {
-            return Err(ChatError::Rejected("only your own messages can be edited".into()));
+            return Err(ChatError::Rejected(
+                "only your own messages can be edited".into(),
+            ));
         }
         m.body = body.into();
         m.edited = true;
-        w.emit(ChatEvent::Edited { room: room.clone(), id: id.clone(), body: body.into() });
+        w.emit(ChatEvent::Edited {
+            room: room.clone(),
+            id: id.clone(),
+            body: body.into(),
+        });
         Ok(())
     }
 
@@ -395,11 +478,20 @@ impl ChatBackend for FakeChat {
         let m = w.message_mut(room, id)?;
         m.deleted = true;
         m.body.clear();
-        w.emit(ChatEvent::Deleted { room: room.clone(), id: id.clone() });
+        w.emit(ChatEvent::Deleted {
+            room: room.clone(),
+            id: id.clone(),
+        });
         Ok(())
     }
 
-    async fn react(&mut self, room: &RoomId, id: &MessageId, emoji: &str, on: bool) -> ChatResult<()> {
+    async fn react(
+        &mut self,
+        room: &RoomId,
+        id: &MessageId,
+        emoji: &str,
+        on: bool,
+    ) -> ChatResult<()> {
         let mut w = lock(&self.world);
         w.guard()?;
         if !w.caps.reactions {
@@ -417,10 +509,19 @@ impl ChatBackend for FakeChat {
                     m.reactions.remove(i);
                 }
             }
-            None if on => m.reactions.push(Reaction { emoji: emoji.into(), members: vec![me.clone()] }),
+            None if on => m.reactions.push(Reaction {
+                emoji: emoji.into(),
+                members: vec![me.clone()],
+            }),
             None => {}
         }
-        w.emit(ChatEvent::Reaction { room: room.clone(), id: id.clone(), emoji: emoji.into(), member: me, added: on });
+        w.emit(ChatEvent::Reaction {
+            room: room.clone(),
+            id: id.clone(),
+            emoji: emoji.into(),
+            member: me,
+            added: on,
+        });
         Ok(())
     }
 
@@ -428,10 +529,16 @@ impl ChatBackend for FakeChat {
         let mut w = lock(&self.world);
         w.guard()?;
         let at = w.room_index(room)?;
-        let seen = w.log.get(room).and_then(|l| l.iter().position(|m| &m.id == up_to));
+        let seen = w
+            .log
+            .get(room)
+            .and_then(|l| l.iter().position(|m| &m.id == up_to));
         let me = w.me.id.clone();
         let unread = match (seen, w.log.get(room)) {
-            (Some(i), Some(l)) => l[i + 1..].iter().filter(|m| m.sender != me && !m.deleted).count() as u32,
+            (Some(i), Some(l)) => l[i + 1..]
+                .iter()
+                .filter(|m| m.sender != me && !m.deleted)
+                .count() as u32,
             _ => 0,
         };
         w.rooms[at].unread = unread;
@@ -442,17 +549,35 @@ impl ChatBackend for FakeChat {
         let mut w = lock(&self.world);
         w.guard()?;
         if members.is_empty() {
-            return Err(ChatError::Rejected("a room needs at least one other person".into()));
+            return Err(ChatError::Rejected(
+                "a room needs at least one other person".into(),
+            ));
         }
         let mut list = vec![w.me.clone()];
         for id in members {
-            let c = w.contacts.iter().find(|c| &c.id == id).cloned().ok_or_else(|| ChatError::NotFound(id.0.clone()))?;
+            let c = w
+                .contacts
+                .iter()
+                .find(|c| &c.id == id)
+                .cloned()
+                .ok_or_else(|| ChatError::NotFound(id.0.clone()))?;
             list.push(c);
         }
-        let kind = if members.len() == 1 && name.trim().is_empty() { RoomKind::Direct } else { RoomKind::Group };
+        let kind = if members.len() == 1 && name.trim().is_empty() {
+            RoomKind::Direct
+        } else {
+            RoomKind::Group
+        };
         let id = RoomId::new(w.fresh_id("room"));
         let created_at = w.stamp();
-        let room = Room { id: id.clone(), name: name.trim().into(), kind, members: list, created_at, ..Default::default() };
+        let room = Room {
+            id: id.clone(),
+            name: name.trim().into(),
+            kind,
+            members: list,
+            created_at,
+            ..Default::default()
+        };
         w.rooms.push(room.clone());
         w.log.insert(id, Vec::new());
         Ok(room)
@@ -463,10 +588,19 @@ impl ChatBackend for FakeChat {
         w.guard()?;
         let at = w.room_index(room)?;
         for id in members {
-            let c = w.contacts.iter().find(|c| &c.id == id).cloned().ok_or_else(|| ChatError::NotFound(id.0.clone()))?;
+            let c = w
+                .contacts
+                .iter()
+                .find(|c| &c.id == id)
+                .cloned()
+                .ok_or_else(|| ChatError::NotFound(id.0.clone()))?;
             if w.rooms[at].member(id).is_none() {
                 w.rooms[at].members.push(c.clone());
-                w.emit(ChatEvent::MemberChanged { room: room.clone(), member: c, present: true });
+                w.emit(ChatEvent::MemberChanged {
+                    room: room.clone(),
+                    member: c,
+                    present: true,
+                });
             }
         }
         Ok(())

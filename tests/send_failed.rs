@@ -2,8 +2,8 @@ use mailbench::backend::*;
 use mailbench::mailstore::{self as ms, MailStore, OutAttachment, Outgoing, Query};
 use mailbench::real::{AccountSetup, RealStore};
 use mailbench::store::{KdfParams, Store, Unlock};
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 const ACCEPT: u8 = 0;
@@ -56,11 +56,19 @@ fn rig(mode: u8) -> Rig {
             name: "t".into(),
             address: "me@example.test".into(),
             sender: String::new(),
-            backend: Box::new(Scripted { sends: sends.clone(), mode: mode.clone() }),
+            backend: Box::new(Scripted {
+                sends: sends.clone(),
+                mode: mode.clone(),
+            }),
         }],
     );
     real.set_send_hold(Duration::ZERO);
-    Rig { real, sends, mode, _dir: dir }
+    Rig {
+        real,
+        sends,
+        mode,
+        _dir: dir,
+    }
 }
 
 fn until(what: &str, cond: impl Fn() -> bool) {
@@ -79,7 +87,12 @@ fn letter() -> Outgoing {
         bcc: "hidden@example.test".into(),
         subject: "Quarterly report".into(),
         body: "Numbers attached".into(),
-        attachments: vec![OutAttachment { name: "q.csv".into(), mime: "text/csv".into(), data: b"a,b\n1,2\n".to_vec(), cid: None }],
+        attachments: vec![OutAttachment {
+            name: "q.csv".into(),
+            mime: "text/csv".into(),
+            data: b"a,b\n1,2\n".to_vec(),
+            cid: None,
+        }],
         ..Default::default()
     }
 }
@@ -119,7 +132,11 @@ fn retry_queues_one_send_and_a_success_clears_the_failure() {
     until("the failure", || failed_text(&r.real).is_some());
     r.mode.store(ACCEPT, Ordering::SeqCst);
     r.real.retry_send(id).unwrap();
-    until("the retry", || r.sends.load(Ordering::SeqCst) == 2 && r.real.pending() == 0 && failed_text(&r.real).is_none());
+    until("the retry", || {
+        r.sends.load(Ordering::SeqCst) == 2
+            && r.real.pending() == 0
+            && failed_text(&r.real).is_none()
+    });
     settle(&r);
     assert_eq!(r.sends.load(Ordering::SeqCst), 2);
     assert_eq!(r.real.failed_sends(), 0);
@@ -131,7 +148,9 @@ fn retry_that_is_rejected_again_goes_back_to_failed() {
     let id = r.real.append(ms::Folder::Sent, letter()).unwrap();
     until("the failure", || failed_text(&r.real).is_some());
     r.real.retry_send(id).unwrap();
-    until("the second attempt", || r.sends.load(Ordering::SeqCst) == 2 && r.real.pending() == 0);
+    until("the second attempt", || {
+        r.sends.load(Ordering::SeqCst) == 2 && r.real.pending() == 0
+    });
     until("failed again", || failed_text(&r.real).is_some());
 }
 
@@ -143,7 +162,10 @@ fn edit_returns_the_same_content_and_removes_the_failed_entry() {
     let mut real = r.real;
     let out = real.edit_send(id).unwrap();
     let want = letter();
-    assert_eq!((out.to, out.cc, out.bcc, out.subject, out.body), (want.to, want.cc, want.bcc, want.subject, want.body));
+    assert_eq!(
+        (out.to, out.cc, out.bcc, out.subject, out.body),
+        (want.to, want.cc, want.bcc, want.subject, want.body)
+    );
     assert_eq!(out.attachments.len(), 1);
     assert_eq!(out.attachments[0].name, "q.csv");
     assert_eq!(out.attachments[0].data, want.attachments[0].data);

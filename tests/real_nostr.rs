@@ -1,5 +1,5 @@
-use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use mailbench::app::App;
 use mailbench::backend::*;
 use mailbench::mailstore::{self as ms, MailStore, Query};
@@ -20,8 +20,14 @@ fn nostr(n: u8, relay: &str) -> NostrBackend {
 
 fn dm(from: &NostrBackend, to: &NostrBackend, subject: &str) -> OutgoingMessage {
     OutgoingMessage {
-        from: Address { name: None, address: from.address() },
-        to: vec![Address { name: None, address: to.address() }],
+        from: Address {
+            name: None,
+            address: from.address(),
+        },
+        to: vec![Address {
+            name: None,
+            address: to.address(),
+        }],
         subject: subject.into(),
         body: "hello over nostr".into(),
         ..Default::default()
@@ -29,23 +35,32 @@ fn dm(from: &NostrBackend, to: &NostrBackend, subject: &str) -> OutgoingMessage 
 }
 
 fn setup(b: NostrBackend) -> AccountSetup {
-    AccountSetup { id: "nostr".into(), name: "dms".into(), address: b.address(), sender: String::new(), backend: Box::new(b) }
+    AccountSetup {
+        id: "nostr".into(),
+        name: "dms".into(),
+        address: b.address(),
+        sender: String::new(),
+        backend: Box::new(b),
+    }
 }
 
 fn harness(real: RealStore) -> Harness<'static, State> {
     let app = App::with_store(Box::new(real));
-    Harness::builder().with_size(egui::vec2(1280.0, 800.0)).with_pixels_per_point(1.0).build_ui_state(
-        |ui, (ready, app): &mut State| {
-            if !*ready {
-                mailbench::kit::setup(ui.ctx());
-                *ready = true;
-                ui.ctx().request_repaint();
-                return;
-            }
-            app.show(ui);
-        },
-        (false, app),
-    )
+    Harness::builder()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_pixels_per_point(1.0)
+        .build_ui_state(
+            |ui, (ready, app): &mut State| {
+                if !*ready {
+                    mailbench::kit::setup(ui.ctx());
+                    *ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                app.show(ui);
+            },
+            (false, app),
+        )
 }
 
 fn until(h: &mut Harness<'static, State>, what: &str, cond: impl Fn(&App) -> bool) {
@@ -67,10 +82,17 @@ async fn open() -> (Harness<'static, State>, tempfile::TempDir, MockRelay) {
     let bob = nostr(2, &url);
     alice.send(&dm(&alice, &bob, "Plans")).await.unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     let real = RealStore::open(store, vec![setup(bob)]);
     let mut h = harness(real);
-    until(&mut h, "dm in inbox", |a| a.store.counts(&Query::new(ms::Folder::Inbox)).all == 1);
+    until(&mut h, "dm in inbox", |a| {
+        a.store.counts(&Query::new(ms::Folder::Inbox)).all == 1
+    });
     (h, dir, relay)
 }
 
@@ -91,7 +113,11 @@ fn a_formatted_message_goes_over_nostr_as_exactly_the_typed_text() {
         let raw = bob.fetch("Inbox", delta.added[0].uid).await.unwrap();
         let parsed = mail_parser::MessageParser::default().parse(&raw).unwrap();
         assert_eq!(parsed.body_text(0).unwrap().trim_end(), typed);
-        assert!(!String::from_utf8_lossy(&raw).to_lowercase().contains("text/html"));
+        assert!(
+            !String::from_utf8_lossy(&raw)
+                .to_lowercase()
+                .contains("text/html")
+        );
         assert!(!String::from_utf8_lossy(&raw).contains("multipart"));
         assert!(!String::from_utf8_lossy(&raw).contains("<strong>"));
     });
@@ -121,7 +147,17 @@ fn unread_is_local_and_survives_a_resync() {
         let q = Query::new(ms::Folder::Inbox);
         assert_eq!(h.state().1.store.counts(&q).unread, 1);
         let id = h.state().1.store.list(&q, 0, 10).items[0].id;
-        h.state_mut().1.store.set_flags(id, ms::FlagChange { unread: Some(false), flagged: None }).unwrap();
+        h.state_mut()
+            .1
+            .store
+            .set_flags(
+                id,
+                ms::FlagChange {
+                    unread: Some(false),
+                    flagged: None,
+                },
+            )
+            .unwrap();
         until(&mut h, "read", |a| a.store.counts(&q).unread == 0);
         std::thread::sleep(Duration::from_millis(1500));
         h.run();
@@ -136,13 +172,24 @@ fn archiving_moves_a_dm_to_the_local_archive_folder() {
         let (mut h, _d, _r) = open().await;
         let q = Query::new(ms::Folder::Inbox);
         let id = h.state().1.store.list(&q, 0, 10).items[0].id;
-        h.state_mut().1.store.move_to(id, ms::Folder::Archive).unwrap();
+        h.state_mut()
+            .1
+            .store
+            .move_to(id, ms::Folder::Archive)
+            .unwrap();
         until(&mut h, "archived", |a| {
             a.store.counts(&q).all == 0 && a.store.counts(&Query::new(ms::Folder::Archive)).all == 1
         });
         std::thread::sleep(Duration::from_millis(1500));
         h.run();
-        assert_eq!(h.state().1.store.counts(&Query::new(ms::Folder::Archive)).all, 1);
+        assert_eq!(
+            h.state()
+                .1
+                .store
+                .counts(&Query::new(ms::Folder::Archive))
+                .all,
+            1
+        );
         assert_eq!(h.state().1.store.counts(&q).all, 0);
     });
 }
@@ -154,15 +201,27 @@ fn archiving_and_unarchiving_keeps_the_account_folder_counts_equal_to_the_rows()
         let inbox = Query::in_account(ms::Folder::Inbox, 0);
         let archive = Query::in_account(ms::Folder::Archive, 0);
         let id = h.state().1.store.list(&inbox, 0, 10).items[0].id;
-        h.state_mut().1.store.move_to(id, ms::Folder::Archive).unwrap();
-        until(&mut h, "archived", |a| a.store.counts(&archive).all == 1 && a.store.counts(&inbox).all == 0);
+        h.state_mut()
+            .1
+            .store
+            .move_to(id, ms::Folder::Archive)
+            .unwrap();
+        until(&mut h, "archived", |a| {
+            a.store.counts(&archive).all == 1 && a.store.counts(&inbox).all == 0
+        });
         let folders = h.state().1.store.account_folders(0);
         let shown = |f: ms::Folder| folders.iter().find(|x| x.folder == f).map(|x| x.total);
         assert_eq!(shown(ms::Folder::Archive), Some(1));
         assert_eq!(shown(ms::Folder::Inbox), Some(0));
         assert_eq!(h.state().1.store.list(&archive, 0, 10).items.len(), 1);
-        h.state_mut().1.store.move_to(id, ms::Folder::Inbox).unwrap();
-        until(&mut h, "unarchived", |a| a.store.counts(&inbox).all == 1 && a.store.counts(&archive).all == 0);
+        h.state_mut()
+            .1
+            .store
+            .move_to(id, ms::Folder::Inbox)
+            .unwrap();
+        until(&mut h, "unarchived", |a| {
+            a.store.counts(&inbox).all == 1 && a.store.counts(&archive).all == 0
+        });
     });
 }
 
@@ -177,23 +236,45 @@ fn a_sender_picture_is_blocked_until_images_are_allowed_and_nip05_needs_proof() 
         let client = nostr_sdk::Client::new(keys.clone());
         client.add_relay(url.as_str()).await.unwrap();
         client.connect().await;
-        let meta = nostr_sdk::Metadata::new().name("Alice").picture(nostr_sdk::Url::parse("https://img.example.test/a.png").unwrap()).nip05("alice@127.0.0.1.invalid");
-        client.send_event_builder(nostr_sdk::EventBuilder::metadata(&meta)).await.unwrap();
+        let meta = nostr_sdk::Metadata::new()
+            .name("Alice")
+            .picture(nostr_sdk::Url::parse("https://img.example.test/a.png").unwrap())
+            .nip05("alice@127.0.0.1.invalid");
+        client
+            .send_event_builder(nostr_sdk::EventBuilder::metadata(&meta))
+            .await
+            .unwrap();
         alice.send(&dm(&alice, &bob, "Plans")).await.unwrap();
 
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+        let store = Store::create(
+            &dir.path().join("mail.db"),
+            None,
+            Some(("pw", KdfParams::fast())),
+        )
+        .unwrap();
         let real = RealStore::open(store, vec![setup(bob)]);
         let mut h = harness(real);
-        until(&mut h, "dm in inbox", |a| a.store.counts(&Query::new(ms::Folder::Inbox)).all == 1);
-        let id = h.state().1.store.list(&Query::new(ms::Folder::Inbox), 0, 10).items[0].id;
+        until(&mut h, "dm in inbox", |a| {
+            a.store.counts(&Query::new(ms::Folder::Inbox)).all == 1
+        });
+        let id = h
+            .state()
+            .1
+            .store
+            .list(&Query::new(ms::Folder::Inbox), 0, 10)
+            .items[0]
+            .id;
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
             h.run();
             if let Ok(m) = h.state().1.store.get(id) {
                 if m.body_state == ms::BodyState::Ready && m.remote_images.is_some() {
                     assert_eq!(m.remote_images.as_deref(), Some("img.example.test"));
-                    assert!(m.headers.all.iter().any(|(k, v)| k == "X-Nostr-Picture" && v == "https://img.example.test/a.png"));
+                    assert!(
+                        m.headers.all.iter().any(|(k, v)| k == "X-Nostr-Picture"
+                            && v == "https://img.example.test/a.png")
+                    );
                     assert!(!m.headers.all.iter().any(|(k, _)| k == "X-Nostr-Nip05"));
                     assert!(!h.state().1.images_loaded.contains(&id));
                     return;
@@ -211,11 +292,17 @@ fn a_nostr_account_has_no_labels_and_label_search_finds_nothing() {
         let (mut h, _d, _r) = open().await;
         assert!(h.state().1.store.labels().is_empty());
         assert!(h.query_by_label_contains("label ").is_none());
-        let q = Query { text: "label:work".into(), ..Query::new(ms::Folder::Inbox) };
+        let q = Query {
+            text: "label:work".into(),
+            ..Query::new(ms::Folder::Inbox)
+        };
         h.state_mut().1.search = "label:work".into();
         h.run();
         assert_eq!(h.state().1.store.counts(&q).all, 0);
-        let plain = Query { text: "hello".into(), ..Query::new(ms::Folder::Inbox) };
+        let plain = Query {
+            text: "hello".into(),
+            ..Query::new(ms::Folder::Inbox)
+        };
         h.state_mut().1.search = "hello".into();
         h.run();
         assert!(h.state().1.store.list(&plain, 0, 10).items.len() <= 1);

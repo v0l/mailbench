@@ -46,7 +46,9 @@ fn harness(size: egui::Vec2) -> Harness<'static, (bool, App)> {
 }
 
 fn save(h: &mut Harness<'static, (bool, App)>, name: &str) {
-    let dir = std::env::var_os("SCREENS_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens"));
+    let dir = std::env::var_os("SCREENS_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens"));
     std::fs::create_dir_all(&dir).unwrap();
     h.render().expect("render").save(dir.join(name)).unwrap();
 }
@@ -57,7 +59,10 @@ fn failed_send_card_is_readable_at_desktop_width() {
     h.get_by_label_contains("no such user");
     for key in ["edit", "retry", "discard"] {
         let r = h.get_by_label(key).rect();
-        assert!(r.right() <= 1280.0 && r.bottom() <= 800.0 && r.left() >= 0.0, "{key} {r:?}");
+        assert!(
+            r.right() <= 1280.0 && r.bottom() <= 800.0 && r.left() >= 0.0,
+            "{key} {r:?}"
+        );
     }
     save(&mut h, "send-failed-desktop.png");
 }
@@ -72,7 +77,10 @@ fn failed_send_keys_are_tappable_and_inside_the_screen_at_phone_width() {
     for key in ["edit", "retry", "discard"] {
         let r = h.get_by_label(key).rect();
         assert!(r.height() >= 44.0, "{key} is {}px tall", r.height());
-        assert!(r.left() >= 0.0 && r.right() <= 390.0 && r.bottom() <= 844.0, "{key} {r:?}");
+        assert!(
+            r.left() >= 0.0 && r.right() <= 390.0 && r.bottom() <= 844.0,
+            "{key} {r:?}"
+        );
     }
     save(&mut h, "send-failed-phone.png");
 }

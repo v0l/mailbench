@@ -50,7 +50,11 @@ pub enum Stream {
 }
 
 impl AsyncRead for Stream {
-    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
         match self.get_mut() {
             Stream::Plain(s) => Pin::new(s).poll_read(cx, buf),
             Stream::Tls(s) => Pin::new(s.as_mut()).poll_read(cx, buf),
@@ -59,7 +63,11 @@ impl AsyncRead for Stream {
 }
 
 impl AsyncWrite for Stream {
-    fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
         match self.get_mut() {
             Stream::Plain(s) => Pin::new(s).poll_write(cx, buf),
             Stream::Tls(s) => Pin::new(s.as_mut()).poll_write(cx, buf),
@@ -101,7 +109,9 @@ async fn tls_wrap(cfg: &ImapConfig, tcp: TcpStream) -> Result<Stream> {
         .danger_accept_invalid_certs(cfg.accept_invalid_certs)
         .danger_accept_invalid_hostnames(cfg.accept_invalid_certs)
         .build()?;
-    let tls = tokio_native_tls::TlsConnector::from(connector).connect(&cfg.host, tcp).await?;
+    let tls = tokio_native_tls::TlsConnector::from(connector)
+        .connect(&cfg.host, tcp)
+        .await?;
     Ok(Stream::Tls(Box::new(tls)))
 }
 
@@ -114,7 +124,11 @@ async fn greet(client: &mut Client<Stream>) -> Result<()> {
 }
 
 async fn open_client(cfg: &ImapConfig) -> Result<Client<Stream>> {
-    let tcp = timeout(CONNECT_TIMEOUT, TcpStream::connect((cfg.host.as_str(), cfg.port))).await??;
+    let tcp = timeout(
+        CONNECT_TIMEOUT,
+        TcpStream::connect((cfg.host.as_str(), cfg.port)),
+    )
+    .await??;
     tcp.set_nodelay(true)?;
     match cfg.security {
         Security::Plain => {
@@ -144,7 +158,15 @@ async fn connect(cfg: &ImapConfig) -> Result<ImapSession> {
     let session = match &cfg.auth {
         Auth::Password { user, password } => client.login(user, password).await,
         Auth::XOAuth2 { user, access_token } => {
-            client.authenticate("XOAUTH2", XOAuth2 { user: user.clone(), token: access_token.clone() }).await
+            client
+                .authenticate(
+                    "XOAUTH2",
+                    XOAuth2 {
+                        user: user.clone(),
+                        token: access_token.clone(),
+                    },
+                )
+                .await
         }
     };
     session.map_err(|(e, _)| BackendError::Auth(e.to_string()))
@@ -174,7 +196,12 @@ pub struct ImapBackend {
 
 impl ImapBackend {
     pub fn new(cfg: ImapConfig) -> Self {
-        Self { cfg, session: None, caps: None, selected: None }
+        Self {
+            cfg,
+            session: None,
+            caps: None,
+            selected: None,
+        }
     }
 
     async fn ensure(&mut self) -> Result<Capabilities> {
@@ -182,7 +209,11 @@ impl ImapBackend {
             let mut session = connect(&self.cfg).await?;
             let caps = caps_of(&timeout(COMMAND_TIMEOUT, session.capabilities()).await??);
             if caps.condstore {
-                timeout(COMMAND_TIMEOUT, session.run_command_and_check_ok("ENABLE CONDSTORE")).await??;
+                timeout(
+                    COMMAND_TIMEOUT,
+                    session.run_command_and_check_ok("ENABLE CONDSTORE"),
+                )
+                .await??;
             }
             self.caps = Some(caps);
             self.selected = None;
@@ -211,14 +242,20 @@ impl ImapBackend {
         } else {
             timeout(COMMAND_TIMEOUT, session.select(folder)).await
         };
-        let mailbox = self.forget(result.map_err(BackendError::from).and_then(|r| r.map_err(BackendError::from)))?;
+        let mailbox = self.forget(
+            result
+                .map_err(BackendError::from)
+                .and_then(|r| r.map_err(BackendError::from)),
+        )?;
         self.selected = Some(folder.to_string());
         Ok(Some(mailbox))
     }
 
     async fn reselect(&mut self, folder: &str) -> Result<Mailbox> {
         self.selected = None;
-        self.select(folder).await?.ok_or_else(|| BackendError::Protocol("select failed".into()))
+        self.select(folder)
+            .await?
+            .ok_or_else(|| BackendError::Protocol("select failed".into()))
     }
 
     fn session(&mut self) -> &mut ImapSession {
@@ -286,7 +323,9 @@ fn parse_fetch_flags(f: &Fetch) -> Flags {
 }
 
 fn user_labels<'a>(raw: impl Iterator<Item = &'a str>) -> Vec<String> {
-    raw.filter(|l| !l.starts_with('\\')).map(decode_mutf7).collect()
+    raw.filter(|l| !l.starts_with('\\'))
+        .map(decode_mutf7)
+        .collect()
 }
 
 fn decode_mutf7(s: &str) -> String {
@@ -308,7 +347,9 @@ fn decode_mutf7(s: &str) -> String {
             let mut n = 0;
             let mut units: Vec<u16> = Vec::new();
             for c in body.bytes() {
-                let Some(v) = B64.iter().position(|b| *b == c) else { continue };
+                let Some(v) = B64.iter().position(|b| *b == c) else {
+                    continue;
+                };
                 bits = (bits << 6) | v as u32;
                 n += 6;
                 if n >= 16 {
@@ -344,18 +385,34 @@ fn parse_flags<'a>(flags: impl Iterator<Item = Flag<'a>>) -> Flags {
 fn addresses(list: Option<mail_parser::AddressList<'_>>) -> Vec<Address> {
     list.map(|l| {
         l.mailboxes()
-            .filter_map(|m| Some(Address { name: m.name().map(str::to_string), address: m.address()?.to_string() }))
+            .filter_map(|m| {
+                Some(Address {
+                    name: m.name().map(str::to_string),
+                    address: m.address()?.to_string(),
+                })
+            })
             .collect()
     })
     .unwrap_or_default()
 }
 
 fn text_list(list: Option<mail_parser::TextList<'_>>) -> Vec<String> {
-    list.map(|l| l.iter().map(str::to_string).collect()).unwrap_or_default()
+    list.map(|l| l.iter().map(str::to_string).collect())
+        .unwrap_or_default()
 }
 
-pub(crate) fn summarize(uid: u32, flags: Flags, size: Option<u32>, header: &[u8]) -> MessageSummary {
-    let mut summary = MessageSummary { uid, flags, size, ..Default::default() };
+pub(crate) fn summarize(
+    uid: u32,
+    flags: Flags,
+    size: Option<u32>,
+    header: &[u8],
+) -> MessageSummary {
+    let mut summary = MessageSummary {
+        uid,
+        flags,
+        size,
+        ..Default::default()
+    };
     if let Some(msg) = mail_parser::MessageParser::default().parse_headers(header) {
         summary.subject = msg.subject().map(str::to_string);
         summary.from = addresses(msg.from());
@@ -372,8 +429,12 @@ pub(crate) fn summarize(uid: u32, flags: Flags, size: Option<u32>, header: &[u8]
 
 fn token_of(mailbox: &Mailbox) -> Result<SyncToken> {
     Ok(SyncToken {
-        uid_validity: mailbox.uid_validity.ok_or_else(|| BackendError::Protocol("no UIDVALIDITY".into()))?,
-        uid_next: mailbox.uid_next.ok_or_else(|| BackendError::Protocol("no UIDNEXT".into()))?,
+        uid_validity: mailbox
+            .uid_validity
+            .ok_or_else(|| BackendError::Protocol("no UIDVALIDITY".into()))?,
+        uid_next: mailbox
+            .uid_next
+            .ok_or_else(|| BackendError::Protocol("no UIDNEXT".into()))?,
         highest_mod_seq: mailbox.highest_modseq,
     })
 }
@@ -438,7 +499,9 @@ impl Backend for ImapBackend {
     async fn create_folder(&mut self, name: &str) -> Result<()> {
         self.ensure().await?;
         let s = self.session();
-        timed!(self, async { s.create(name).await.map_err(BackendError::from) })
+        timed!(self, async {
+            s.create(name).await.map_err(BackendError::from)
+        })
     }
 
     async fn rename_folder(&mut self, from: &str, to: &str) -> Result<()> {
@@ -447,7 +510,9 @@ impl Backend for ImapBackend {
             self.selected = None;
         }
         let s = self.session();
-        timed!(self, async { s.rename(from, to).await.map_err(BackendError::from) })
+        timed!(self, async {
+            s.rename(from, to).await.map_err(BackendError::from)
+        })
     }
 
     async fn delete_folder(&mut self, name: &str) -> Result<()> {
@@ -456,7 +521,9 @@ impl Backend for ImapBackend {
             self.selected = None;
         }
         let s = self.session();
-        timed!(self, async { s.delete(name).await.map_err(BackendError::from) })
+        timed!(self, async {
+            s.delete(name).await.map_err(BackendError::from)
+        })
     }
 
     async fn open_folder(&mut self, folder: &str) -> Result<FolderState> {
@@ -484,19 +551,34 @@ impl Backend for ImapBackend {
         let set = uid_set(uids);
         let s = self.session();
         timed!(self, async {
-            let query = format!("(UID FLAGS{} RFC822.SIZE {HEADER_FIELDS})", gmail_item(&caps));
+            let query = format!(
+                "(UID FLAGS{} RFC822.SIZE {HEADER_FIELDS})",
+                gmail_item(&caps)
+            );
             let stream = s.uid_fetch(&set, &query).await?;
             let fetches: Vec<Fetch> = stream.try_collect().await?;
             let mut out: Vec<MessageSummary> = fetches
                 .iter()
-                .filter_map(|f| Some(summarize(f.uid?, parse_fetch_flags(f), f.size, header_bytes(f))))
+                .filter_map(|f| {
+                    Some(summarize(
+                        f.uid?,
+                        parse_fetch_flags(f),
+                        f.size,
+                        header_bytes(f),
+                    ))
+                })
                 .collect();
             out.sort_by_key(|m| m.uid);
             Ok::<_, BackendError>(out)
         })
     }
 
-    async fn changed_flags(&mut self, folder: &str, below: u32, since_mod_seq: Option<u64>) -> Result<Vec<(u32, Flags)>> {
+    async fn changed_flags(
+        &mut self,
+        folder: &str,
+        below: u32,
+        since_mod_seq: Option<u64>,
+    ) -> Result<Vec<(u32, Flags)>> {
         if below <= 1 {
             return Ok(Vec::new());
         }
@@ -511,8 +593,11 @@ impl Backend for ImapBackend {
         let s = self.session();
         timed!(self, async {
             let fetches: Vec<Fetch> = s.uid_fetch(&range, &query).await?.try_collect().await?;
-            let mut out: Vec<(u32, Flags)> =
-                fetches.iter().filter_map(|f| Some((f.uid?, parse_fetch_flags(f)))).filter(|(u, _)| *u < below).collect();
+            let mut out: Vec<(u32, Flags)> = fetches
+                .iter()
+                .filter_map(|f| Some((f.uid?, parse_fetch_flags(f))))
+                .filter(|(u, _)| *u < below)
+                .collect();
             out.sort_by_key(|(u, _)| *u);
             Ok::<_, BackendError>(out)
         })
@@ -522,7 +607,11 @@ impl Backend for ImapBackend {
         self.select(folder).await?;
         let s = self.session();
         timed!(self, async {
-            let fetches: Vec<Fetch> = s.uid_fetch(uid.to_string(), "(UID BODY.PEEK[])").await?.try_collect().await?;
+            let fetches: Vec<Fetch> = s
+                .uid_fetch(uid.to_string(), "(UID BODY.PEEK[])")
+                .await?
+                .try_collect()
+                .await?;
             fetches
                 .iter()
                 .find(|f| f.uid == Some(uid))
@@ -562,7 +651,11 @@ impl Backend for ImapBackend {
                 s.uid_mv(&set, destination).await?;
             } else {
                 s.uid_copy(&set, destination).await?;
-                let _: Vec<Fetch> = s.uid_store(&set, "+FLAGS.SILENT (\\Deleted)").await?.try_collect().await?;
+                let _: Vec<Fetch> = s
+                    .uid_store(&set, "+FLAGS.SILENT (\\Deleted)")
+                    .await?
+                    .try_collect()
+                    .await?;
                 expunge(s, &caps, &set).await?;
             }
             Ok::<_, BackendError>(())
@@ -578,7 +671,11 @@ impl Backend for ImapBackend {
         let set = uid_set(uids);
         let s = self.session();
         timed!(self, async {
-            let _: Vec<Fetch> = s.uid_store(&set, "+FLAGS.SILENT (\\Deleted)").await?.try_collect().await?;
+            let _: Vec<Fetch> = s
+                .uid_store(&set, "+FLAGS.SILENT (\\Deleted)")
+                .await?
+                .try_collect()
+                .await?;
             expunge(s, &caps, &set).await
         })
     }
@@ -596,14 +693,22 @@ impl Backend for ImapBackend {
     async fn append(&mut self, folder: &str, raw: &[u8]) -> Result<()> {
         self.ensure().await?;
         let s = self.session();
-        timed!(self, async { s.append(folder, None, None, raw).await.map_err(BackendError::from) })
+        timed!(self, async {
+            s.append(folder, None, None, raw)
+                .await
+                .map_err(BackendError::from)
+        })
     }
 
     async fn append_flagged(&mut self, folder: &str, flags: &Flags, raw: &[u8]) -> Result<()> {
         self.ensure().await?;
         let s = self.session();
         let list = flag_list(flags);
-        timed!(self, async { s.append(folder, Some(list.as_str()), None, raw).await.map_err(BackendError::from) })
+        timed!(self, async {
+            s.append(folder, Some(list.as_str()), None, raw)
+                .await
+                .map_err(BackendError::from)
+        })
     }
 
     fn sent_copy_by_server(&self) -> bool {
@@ -625,27 +730,38 @@ impl Backend for ImapBackend {
             loop {
                 let mut idle = session.take().expect("session").idle();
                 if let Err(e) = idle.init().await {
-                    let _ = tx.send(Event::Disconnected { reason: e.to_string() });
+                    let _ = tx.send(Event::Disconnected {
+                        reason: e.to_string(),
+                    });
                     return;
                 }
                 let (fut, _stop) = idle.wait_with_timeout(wait);
                 let outcome = fut.await;
                 match outcome {
                     Ok(IdleResponse::NewData(_)) => {
-                        if tx.send(Event::FolderChanged { folder: folder.clone() }).is_err() {
+                        if tx
+                            .send(Event::FolderChanged {
+                                folder: folder.clone(),
+                            })
+                            .is_err()
+                        {
                             return;
                         }
                     }
                     Ok(_) => {}
                     Err(e) => {
-                        let _ = tx.send(Event::Disconnected { reason: e.to_string() });
+                        let _ = tx.send(Event::Disconnected {
+                            reason: e.to_string(),
+                        });
                         return;
                     }
                 }
                 match idle.done().await {
                     Ok(s) => session = Some(s),
                     Err(e) => {
-                        let _ = tx.send(Event::Disconnected { reason: e.to_string() });
+                        let _ = tx.send(Event::Disconnected {
+                            reason: e.to_string(),
+                        });
                         return;
                     }
                 }
@@ -678,13 +794,21 @@ mod tests {
     #[test]
     fn gmail_labels_are_requested_only_with_the_extension() {
         assert_eq!(gmail_item(&Capabilities::default()), "");
-        assert_eq!(gmail_item(&Capabilities { gmail_ext: true, ..Default::default() }), " X-GM-LABELS");
+        assert_eq!(
+            gmail_item(&Capabilities {
+                gmail_ext: true,
+                ..Default::default()
+            }),
+            " X-GM-LABELS"
+        );
     }
 
     fn labels_in(response: &[u8]) -> Vec<String> {
         use async_imap::imap_proto::{AttributeValue, Response};
         let (_, parsed) = Response::parse(response).unwrap();
-        let Response::Fetch(_, attrs) = parsed else { panic!("not a fetch") };
+        let Response::Fetch(_, attrs) = parsed else {
+            panic!("not a fetch")
+        };
         attrs
             .iter()
             .find_map(|a| match a {
@@ -697,7 +821,16 @@ mod tests {
     #[test]
     fn x_gm_labels_response_keeps_user_labels_decoded() {
         let raw = b"* 7 FETCH (UID 4412 X-GM-LABELS (\\Inbox \\Important Receipts \"Bench Night\" \"&AOk-t&AOk-\" \"&2D3eAA- fun\" \"A &- B\") FLAGS (\\Seen))\r\n";
-        assert_eq!(labels_in(raw), ["Receipts", "Bench Night", "\u{e9}t\u{e9}", "\u{1f600} fun", "A & B"]);
+        assert_eq!(
+            labels_in(raw),
+            [
+                "Receipts",
+                "Bench Night",
+                "\u{e9}t\u{e9}",
+                "\u{1f600} fun",
+                "A & B"
+            ]
+        );
     }
 
     #[test]

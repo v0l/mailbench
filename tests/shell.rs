@@ -5,7 +5,7 @@ use mailbench::backend::*;
 use mailbench::dns::Srv;
 use mailbench::mailstore::{self as ms, Query};
 use mailbench::shell::{Env, Protect, Shell};
-use mailbench::store::{Keychain, KdfParams, Store, StoreError};
+use mailbench::store::{KdfParams, Keychain, Store, StoreError};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -59,7 +59,10 @@ struct FixtureNet {
 
 impl Net for FixtureNet {
     fn get(&self, url: &str) -> Option<String> {
-        self.pages.iter().find(|(k, _)| url.starts_with(k.as_str())).map(|(_, v)| v.clone())
+        self.pages
+            .iter()
+            .find(|(k, _)| url.starts_with(k.as_str()))
+            .map(|(_, v)| v.clone())
     }
     fn srv(&self, _: &str) -> Vec<Srv> {
         Vec::new()
@@ -70,7 +73,10 @@ impl Net for FixtureNet {
 }
 
 fn env(net: FixtureNet) -> Env {
-    Env { net: Arc::new(net), opener: Arc::new(|_| {}) }
+    Env {
+        net: Arc::new(net),
+        opener: Arc::new(|_| {}),
+    }
 }
 
 const AUTOCONFIG: &str = r#"<clientConfig version="1.1"><emailProvider id="example.test">
@@ -85,22 +91,30 @@ fn harness(shell: Shell) -> Harness<'static, State> {
 }
 
 fn harness_sized(shell: Shell, size: egui::Vec2) -> Harness<'static, State> {
-    Harness::builder().with_size(size).with_pixels_per_point(1.0).build_ui_state(
-        |ui, (ready, shell): &mut State| {
-            if !*ready {
-                mailbench::kit::setup(ui.ctx());
-                *ready = true;
-                ui.ctx().request_repaint();
-                return;
-            }
-            shell.show(ui);
-        },
-        (false, shell),
-    )
+    Harness::builder()
+        .with_size(size)
+        .with_pixels_per_point(1.0)
+        .build_ui_state(
+            |ui, (ready, shell): &mut State| {
+                if !*ready {
+                    mailbench::kit::setup(ui.ctx());
+                    *ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                shell.show(ui);
+            },
+            (false, shell),
+        )
 }
 
 fn boot(dir: &Path, kc: Rc<dyn Keychain>, env: Env) -> Harness<'static, State> {
-    let mut h = harness(Shell::new(dir.to_path_buf(), kc, env, Some(KdfParams::fast())));
+    let mut h = harness(Shell::new(
+        dir.to_path_buf(),
+        kc,
+        env,
+        Some(KdfParams::fast()),
+    ));
     h.run();
     h.run();
     h
@@ -150,7 +164,11 @@ fn first_run_with_password_then_restart_unlocks_and_wrong_password_errors() {
     h.get_by_label_contains("Everything mailbench keeps on this machine is encrypted");
     first_run_with_password(&mut h, "correct horse battery");
     assert!(db_exists(d.path()));
-    assert_eq!(h.state().1.screen_name(), "add account", "no accounts yet, so the first account is added next");
+    assert_eq!(
+        h.state().1.screen_name(),
+        "add account",
+        "no accounts yet, so the first account is added next"
+    );
     drop(h);
 
     let mut h = boot(d.path(), kc.clone(), env(FixtureNet::default()));
@@ -159,7 +177,9 @@ fn first_run_with_password_then_restart_unlocks_and_wrong_password_errors() {
     h.run();
     h.get_by_label("unlock").click();
     h.step();
-    until(&mut h, "wrong password reported", |s| !s.unlock_form().is_some_and(|f| f.busy()));
+    until(&mut h, "wrong password reported", |s| {
+        !s.unlock_form().is_some_and(|f| f.busy())
+    });
     assert_eq!(h.state().1.screen_name(), "unlock");
     h.get_by_label_contains("Wrong password");
     h.state_mut().1.unlock_form().unwrap().password = "correct horse battery".into();
@@ -193,7 +213,10 @@ fn dead_keychain_on_first_run_says_so_and_a_password_still_works() {
     h.run();
     assert_eq!(h.state().1.screen_name(), "first run");
     h.get_by_label_contains("No system keychain found");
-    assert_eq!(h.state_mut().1.first_form().unwrap().mode, Protect::Password);
+    assert_eq!(
+        h.state_mut().1.first_form().unwrap().mode,
+        Protect::Password
+    );
     assert!(!db_exists(d.path()));
     first_run_with_password(&mut h, "correct horse battery");
     assert_eq!(h.state().1.screen_name(), "add account");
@@ -232,8 +255,17 @@ fn keychain_failing_on_a_later_start_falls_back_to_the_password() {
 #[test]
 fn a_slow_password_unlock_keeps_the_screen_responsive_and_shows_progress() {
     let d = dir();
-    let slow = KdfParams { memory_kib: 64 * 1024, iterations: 6, lanes: 1 };
-    Store::create(&d.path().join("mail.db"), None, Some(("correct horse battery", slow))).unwrap();
+    let slow = KdfParams {
+        memory_kib: 64 * 1024,
+        iterations: 6,
+        lanes: 1,
+    };
+    Store::create(
+        &d.path().join("mail.db"),
+        None,
+        Some(("correct horse battery", slow)),
+    )
+    .unwrap();
     let kc: Rc<dyn Keychain> = Rc::new(MemKeychain::default());
     let mut h = boot(d.path(), kc, env(FixtureNet::default()));
     assert_eq!(h.state().1.screen_name(), "unlock");
@@ -242,7 +274,11 @@ fn a_slow_password_unlock_keeps_the_screen_responsive_and_shows_progress() {
     h.get_by_label("unlock").click();
     let frame = Instant::now();
     h.step();
-    assert!(frame.elapsed() < Duration::from_millis(150), "the frame after unlock took {:?}", frame.elapsed());
+    assert!(
+        frame.elapsed() < Duration::from_millis(150),
+        "the frame after unlock took {:?}",
+        frame.elapsed()
+    );
     assert!(h.state_mut().1.unlock_form().is_some_and(|f| f.busy()));
     h.step();
     h.get_by_label_contains("unlocking");
@@ -253,7 +289,11 @@ fn a_slow_password_unlock_keeps_the_screen_responsive_and_shows_progress() {
 #[test]
 fn password_shorter_than_eight_characters_cannot_continue() {
     let d = dir();
-    let mut h = boot(d.path(), Rc::new(MemKeychain::default()), env(FixtureNet::default()));
+    let mut h = boot(
+        d.path(),
+        Rc::new(MemKeychain::default()),
+        env(FixtureNet::default()),
+    );
     h.get_by_label_contains("Use a password").click();
     h.run();
     {
@@ -272,7 +312,10 @@ fn password_shorter_than_eight_characters_cannot_continue() {
 fn autodetect_fills_the_server_settings_from_autoconfig() {
     let d = dir();
     let mut net = FixtureNet::default();
-    net.pages.insert("https://autoconfig.example.test/mail/config-v1.1.xml".into(), AUTOCONFIG.into());
+    net.pages.insert(
+        "https://autoconfig.example.test/mail/config-v1.1.xml".into(),
+        AUTOCONFIG.into(),
+    );
     let mut h = boot(d.path(), Rc::new(MemKeychain::default()), env(net));
     h.get_by_label("continue").click();
     h.run();
@@ -280,9 +323,18 @@ fn autodetect_fills_the_server_settings_from_autoconfig() {
     h.state_mut().1.add_form().unwrap().email = "mara@example.test".into();
     h.run();
     h.get_by_label("detect").click();
-    until(&mut h, "detected settings", |s| s.add_form().unwrap().imap_host == "imap.example.test");
+    until(&mut h, "detected settings", |s| {
+        s.add_form().unwrap().imap_host == "imap.example.test"
+    });
     let f = h.state_mut().1.add_form().unwrap();
-    assert_eq!((f.imap_port.as_str(), f.smtp_host.as_str(), f.smtp_port.as_str()), ("993", "smtp.example.test", "587"));
+    assert_eq!(
+        (
+            f.imap_port.as_str(),
+            f.smtp_host.as_str(),
+            f.smtp_port.as_str()
+        ),
+        ("993", "smtp.example.test", "587")
+    );
     assert_eq!(f.username, "mara@example.test");
     h.get_by_label_contains("Found settings from the provider autoconfig");
 }
@@ -290,7 +342,11 @@ fn autodetect_fills_the_server_settings_from_autoconfig() {
 #[test]
 fn gmail_domain_without_an_oauth_client_offers_app_passwords() {
     let d = dir();
-    let mut h = boot(d.path(), Rc::new(MemKeychain::default()), env(FixtureNet::default()));
+    let mut h = boot(
+        d.path(),
+        Rc::new(MemKeychain::default()),
+        env(FixtureNet::default()),
+    );
     h.get_by_label("continue").click();
     h.run();
     h.run();
@@ -300,9 +356,14 @@ fn gmail_domain_without_an_oauth_client_offers_app_passwords() {
     }
     h.run();
     h.get_by_label("detect").click();
-    until(&mut h, "google settings", |s| s.add_form().unwrap().provider == Some(Provider::Google));
+    until(&mut h, "google settings", |s| {
+        s.add_form().unwrap().provider == Some(Provider::Google)
+    });
     h.get_by_label_contains("app password");
-    assert_eq!(h.state_mut().1.add_form().unwrap().imap_host, "imap.gmail.com");
+    assert_eq!(
+        h.state_mut().1.add_form().unwrap().imap_host,
+        "imap.gmail.com"
+    );
 }
 
 fn fill_greenmail(h: &mut Harness<'static, State>, name: &str, password: &str) {
@@ -342,11 +403,20 @@ fn add_jmap_account_through_the_form_syncs_opens_and_sends() {
     let address = format!("{name}@example.org");
     let mut seed = JmapBackend::new(JmapConfig::new(
         &format!("http://127.0.0.1:{}", common::SW_HTTP),
-        Auth::Password { user: name.clone(), password: "secret".into() },
+        Auth::Password {
+            user: name.clone(),
+            password: "secret".into(),
+        },
     ));
     mailbench::runtime::block_on(seed.send(&OutgoingMessage {
-        from: Address { name: Some("Zed".into()), address: address.clone() },
-        to: vec![Address { name: None, address: address.clone() }],
+        from: Address {
+            name: Some("Zed".into()),
+            address: address.clone(),
+        },
+        to: vec![Address {
+            name: None,
+            address: address.clone(),
+        }],
         subject: "Hello over JMAP".into(),
         body: "first jmap body".into(),
         ..Default::default()
@@ -369,20 +439,40 @@ fn add_jmap_account_through_the_form_syncs_opens_and_sends() {
         f.jmap_url = format!("http://127.0.0.1:{}", common::SW_HTTP);
     }
     save(&mut h, "jmap-add-account");
-    assert!(h.get_by_label("save and sync").accesskit_node().is_disabled());
+    assert!(
+        h.get_by_label("save and sync")
+            .accesskit_node()
+            .is_disabled()
+    );
     h.get_by_label("test connection").click();
-    until(&mut h, "both steps ok", |s| s.add_form().unwrap().test.all_ok());
+    until(&mut h, "both steps ok", |s| {
+        s.add_form().unwrap().test.all_ok()
+    });
     save(&mut h, "jmap-add-account-tested");
     h.get_by_label("save and sync").click();
     h.run();
     assert_eq!(h.state().1.screen_name(), "mail");
-    until(&mut h, "message synced", |s| s.app().is_some_and(|a| a.store.counts(&Query::new(ms::Folder::Inbox)).all == 1));
+    until(&mut h, "message synced", |s| {
+        s.app()
+            .is_some_and(|a| a.store.counts(&Query::new(ms::Folder::Inbox)).all == 1)
+    });
     {
         let app = h.state().1.app().unwrap();
-        assert_eq!(app.store.list(&Query::new(ms::Folder::Inbox), 0, 5).items[0].subject, "Hello over JMAP");
+        assert_eq!(
+            app.store.list(&Query::new(ms::Folder::Inbox), 0, 5).items[0].subject,
+            "Hello over JMAP"
+        );
     }
     h.key_press(egui::Key::Enter);
-    until(&mut h, "body shown", |s| s.app().is_some_and(|a| a.store.list(&Query::new(ms::Folder::Inbox), 0, 1).items.first().is_some_and(|m| a.store.get(m.id).is_ok_and(|m| !m.paragraphs.is_empty()))));
+    until(&mut h, "body shown", |s| {
+        s.app().is_some_and(|a| {
+            a.store
+                .list(&Query::new(ms::Folder::Inbox), 0, 1)
+                .items
+                .first()
+                .is_some_and(|m| a.store.get(m.id).is_ok_and(|m| !m.paragraphs.is_empty()))
+        })
+    });
     h.get_by_label_contains("message body: first jmap body");
     save(&mut h, "jmap-inbox-reader");
 
@@ -398,15 +488,38 @@ fn add_jmap_account_through_the_form_syncs_opens_and_sends() {
     }
     save(&mut h, "jmap-composer");
     h.get_by_label("send").click();
-    until(&mut h, "sent mail arrives in the inbox", |s| s.app().is_some_and(|a| a.store.counts(&Query::new(ms::Folder::Inbox)).all == 2));
-    let subjects: Vec<String> = h.state().1.app().unwrap().store.list(&Query::new(ms::Folder::Inbox), 0, 5).items.iter().map(|m| m.subject.clone()).collect();
-    assert!(subjects.contains(&"Sent from the UI".to_string()), "{subjects:?}");
+    until(&mut h, "sent mail arrives in the inbox", |s| {
+        s.app()
+            .is_some_and(|a| a.store.counts(&Query::new(ms::Folder::Inbox)).all == 2)
+    });
+    let subjects: Vec<String> = h
+        .state()
+        .1
+        .app()
+        .unwrap()
+        .store
+        .list(&Query::new(ms::Folder::Inbox), 0, 5)
+        .items
+        .iter()
+        .map(|m| m.subject.clone())
+        .collect();
+    assert!(
+        subjects.contains(&"Sent from the UI".to_string()),
+        "{subjects:?}"
+    );
     save(&mut h, "jmap-after-send");
     drop(h);
 
     let mut h = boot(d.path(), kc, env(FixtureNet::default()));
-    assert_eq!(h.state().1.screen_name(), "mail", "the saved jmap account is back after a restart");
-    until(&mut h, "messages from the store", |s| s.app().is_some_and(|a| a.store.counts(&Query::new(ms::Folder::Inbox)).all == 2));
+    assert_eq!(
+        h.state().1.screen_name(),
+        "mail",
+        "the saved jmap account is back after a restart"
+    );
+    until(&mut h, "messages from the store", |s| {
+        s.app()
+            .is_some_and(|a| a.store.counts(&Query::new(ms::Folder::Inbox)).all == 2)
+    });
 }
 
 #[test]
@@ -416,7 +529,11 @@ fn jmap_form_rejects_a_wrong_password_and_keeps_saving_disabled() {
     }
     let name = jmap_user("bad");
     let d = dir();
-    let mut h = boot(d.path(), Rc::new(MemKeychain::default()), env(FixtureNet::default()));
+    let mut h = boot(
+        d.path(),
+        Rc::new(MemKeychain::default()),
+        env(FixtureNet::default()),
+    );
     h.get_by_label("continue").click();
     h.run();
     h.run();
@@ -430,16 +547,27 @@ fn jmap_form_rejects_a_wrong_password_and_keeps_saving_disabled() {
     }
     h.run();
     h.get_by_label("test connection").click();
-    until(&mut h, "test finished", |s| !s.add_form().unwrap().test.running());
+    until(&mut h, "test finished", |s| {
+        !s.add_form().unwrap().test.running()
+    });
     h.get_by_label_contains("authentication failed");
-    assert!(h.get_by_label("save and sync").accesskit_node().is_disabled());
+    assert!(
+        h.get_by_label("save and sync")
+            .accesskit_node()
+            .is_disabled()
+    );
 }
 
 #[test]
 fn jmap_form_fits_at_phone_width() {
     let d = dir();
     let mut h = harness_sized(
-        Shell::new(d.path().to_path_buf(), Rc::new(MemKeychain::default()), env(FixtureNet::default()), Some(KdfParams::fast())),
+        Shell::new(
+            d.path().to_path_buf(),
+            Rc::new(MemKeychain::default()),
+            env(FixtureNet::default()),
+            Some(KdfParams::fast()),
+        ),
         egui::vec2(390.0, 844.0),
     );
     h.run();
@@ -451,9 +579,13 @@ fn jmap_form_fits_at_phone_width() {
     h.run();
     h.run();
     let key = h.get_by_label("test connection").rect();
-    assert!(key.right() <= 390.0 && key.left() >= 0.0, "test connection at {key:?}");
+    assert!(
+        key.right() <= 390.0 && key.left() >= 0.0,
+        "test connection at {key:?}"
+    );
     let img = h.render().expect("render");
-    img.save(out_dir().join("phone-jmap-add-account.png")).unwrap();
+    img.save(out_dir().join("phone-jmap-add-account.png"))
+        .unwrap();
     {
         let f = h.state_mut().1.add_form().unwrap();
         f.email = "someone@example.org".into();
@@ -461,28 +593,49 @@ fn jmap_form_fits_at_phone_width() {
         f.password = "secret".into();
         f.jmap_url = "https://api.fastmail.com/jmap/session".into();
         f.test.for_key = f.key();
-        f.test.results = vec![(mailbench::accounts::Step::Imap, Ok(())), (mailbench::accounts::Step::Smtp, Ok(()))];
+        f.test.results = vec![
+            (mailbench::accounts::Step::Imap, Ok(())),
+            (mailbench::accounts::Step::Smtp, Ok(())),
+        ];
     }
     h.run();
     h.run();
-    for text in ["JMAP session: connected and signed in", "sending (EmailSubmission): ready"] {
+    for text in [
+        "JMAP session: connected and signed in",
+        "sending (EmailSubmission): ready",
+    ] {
         let r = h.get_by_label_contains(text).rect();
-        assert!(r.left() >= 0.0 && r.right() <= 390.0 && r.bottom() <= 844.0, "{text} at {r:?}");
+        assert!(
+            r.left() >= 0.0 && r.right() <= 390.0 && r.bottom() <= 844.0,
+            "{text} at {r:?}"
+        );
     }
     for label in ["test connection", "save and sync"] {
         let r = h.get_by_label(label).rect();
-        assert!(r.left() >= 0.0 && r.right() <= 390.0 && r.bottom() <= 844.0, "{label} at {r:?}");
+        assert!(
+            r.left() >= 0.0 && r.right() <= 390.0 && r.bottom() <= 844.0,
+            "{label} at {r:?}"
+        );
     }
     let img = h.render().expect("render");
-    img.save(out_dir().join("phone-jmap-add-account-tested.png")).unwrap();
+    img.save(out_dir().join("phone-jmap-add-account-tested.png"))
+        .unwrap();
 }
 
 #[test]
 fn nostr_form_with_a_name_field_fits_both_sizes() {
-    for (w, h_px, file) in [(1280.0, 800.0, "nostr-add-account.png"), (390.0, 844.0, "phone-nostr-add-account.png")] {
+    for (w, h_px, file) in [
+        (1280.0, 800.0, "nostr-add-account.png"),
+        (390.0, 844.0, "phone-nostr-add-account.png"),
+    ] {
         let d = dir();
         let mut h = harness_sized(
-            Shell::new(d.path().to_path_buf(), Rc::new(MemKeychain::default()), env(FixtureNet::default()), Some(KdfParams::fast())),
+            Shell::new(
+                d.path().to_path_buf(),
+                Rc::new(MemKeychain::default()),
+                env(FixtureNet::default()),
+                Some(KdfParams::fast()),
+            ),
             egui::vec2(w, h_px),
         );
         h.run();
@@ -499,7 +652,10 @@ fn nostr_form_with_a_name_field_fits_both_sizes() {
         h.run();
         h.run();
         let key = h.get_by_label("test connection").rect();
-        assert!(key.left() >= 0.0 && key.right() <= w, "test connection at {key:?}");
+        assert!(
+            key.left() >= 0.0 && key.right() <= w,
+            "test connection at {key:?}"
+        );
         let img = h.render().expect("render");
         img.save(out_dir().join(file)).unwrap();
     }
@@ -519,10 +675,24 @@ fn add_account_against_greenmail_tests_then_saves_and_syncs_the_inbox() {
     }
     let name = greenmail_user();
     common::create_greenmail_user(&name);
-    let mut smtp = SmtpBackend::new(SmtpConfig::new("127.0.0.1", common::GM_SMTP, Security::Plain, Auth::Password { user: name.clone(), password: "secret".into() }));
+    let mut smtp = SmtpBackend::new(SmtpConfig::new(
+        "127.0.0.1",
+        common::GM_SMTP,
+        Security::Plain,
+        Auth::Password {
+            user: name.clone(),
+            password: "secret".into(),
+        },
+    ));
     mailbench::runtime::block_on(smtp.send(&OutgoingMessage {
-        from: Address { name: Some("Zed".into()), address: "zed@localhost".into() },
-        to: vec![Address { name: None, address: format!("{name}@localhost") }],
+        from: Address {
+            name: Some("Zed".into()),
+            address: "zed@localhost".into(),
+        },
+        to: vec![Address {
+            name: None,
+            address: format!("{name}@localhost"),
+        }],
         subject: "Login flow hello".into(),
         body: "first sync body".into(),
         ..Default::default()
@@ -533,23 +703,34 @@ fn add_account_against_greenmail_tests_then_saves_and_syncs_the_inbox() {
     let mut h = boot(d.path(), kc.clone(), env(FixtureNet::default()));
     setup_greenmail_account(&mut h, &name);
     h.get_by_label("test connection").click();
-    until(&mut h, "both steps ok", |s| s.add_form().unwrap().test.all_ok());
+    until(&mut h, "both steps ok", |s| {
+        s.add_form().unwrap().test.all_ok()
+    });
     h.get_by_label_contains("incoming mail (IMAP): connected and signed in");
     h.get_by_label_contains("outgoing mail (SMTP): connected and signed in");
     h.get_by_label("save and sync").click();
     h.run();
     assert_eq!(h.state().1.screen_name(), "mail");
     until(&mut h, "message synced", |s| {
-        s.app().is_some_and(|a| a.store.counts(&Query::new(ms::Folder::Inbox)).all == 1)
+        s.app()
+            .is_some_and(|a| a.store.counts(&Query::new(ms::Folder::Inbox)).all == 1)
     });
     let app = h.state().1.app().unwrap();
-    assert_eq!(app.store.list(&Query::new(ms::Folder::Inbox), 0, 5).items[0].subject, "Login flow hello");
+    assert_eq!(
+        app.store.list(&Query::new(ms::Folder::Inbox), 0, 5).items[0].subject,
+        "Login flow hello"
+    );
     drop(h);
 
     let mut h = boot(d.path(), kc, env(FixtureNet::default()));
-    assert_eq!(h.state().1.screen_name(), "mail", "the saved account is back after a restart");
+    assert_eq!(
+        h.state().1.screen_name(),
+        "mail",
+        "the saved account is back after a restart"
+    );
     until(&mut h, "message from the store", |s| {
-        s.app().is_some_and(|a| a.store.counts(&Query::new(ms::Folder::Inbox)).all == 1)
+        s.app()
+            .is_some_and(|a| a.store.counts(&Query::new(ms::Folder::Inbox)).all == 1)
     });
 }
 
@@ -561,13 +742,19 @@ fn a_wrong_password_shows_the_server_message_and_blocks_saving() {
     let name = format!("{}x", greenmail_user());
     common::create_greenmail_user(&name);
     let d = dir();
-    let mut h = boot(d.path(), Rc::new(MemKeychain::default()), env(FixtureNet::default()));
+    let mut h = boot(
+        d.path(),
+        Rc::new(MemKeychain::default()),
+        env(FixtureNet::default()),
+    );
     h.get_by_label("continue").click();
     h.run();
     h.run();
     fill_greenmail(&mut h, &name, "wrong");
     h.get_by_label("test connection").click();
-    until(&mut h, "test result", |s| !s.add_form().unwrap().test.running() && !s.add_form().unwrap().test.results.is_empty());
+    until(&mut h, "test result", |s| {
+        !s.add_form().unwrap().test.running() && !s.add_form().unwrap().test.results.is_empty()
+    });
     let results = h.state_mut().1.add_form().unwrap().test.results.clone();
     let err = results[0].1.clone().unwrap_err();
     assert!(err.starts_with("authentication failed"), "{err}");
@@ -589,14 +776,26 @@ fn removing_an_account_in_settings_deletes_its_synced_data() {
     let mut h = boot(d.path(), kc.clone(), env(FixtureNet::default()));
     setup_greenmail_account(&mut h, &name);
     h.get_by_label("test connection").click();
-    until(&mut h, "both steps ok", |s| s.add_form().unwrap().test.all_ok());
+    until(&mut h, "both steps ok", |s| {
+        s.add_form().unwrap().test.all_ok()
+    });
     h.get_by_label("save and sync").click();
     h.run();
     until(&mut h, "idle", |s| {
-        s.app().is_some_and(|a| a.store.accounts().iter().all(|x| x.sync == ms::SyncState::Idle))
+        s.app().is_some_and(|a| {
+            a.store
+                .accounts()
+                .iter()
+                .all(|x| x.sync == ms::SyncState::Idle)
+        })
     });
     h.state_mut().1.open_settings();
-    h.state_mut().1.settings_form().unwrap().page.open_section(mailbench::settings_page::Section::Accounts);
+    h.state_mut()
+        .1
+        .settings_form()
+        .unwrap()
+        .page
+        .open_section(mailbench::settings_page::Section::Accounts);
     h.state_mut().1.settings_form().unwrap().page.tab = mailbench::settings_page::Tab::Danger;
     h.run();
     h.run();
@@ -614,14 +813,23 @@ fn removing_an_account_in_settings_deletes_its_synced_data() {
     assert_eq!(h.state().1.screen_name(), "add account");
     drop(h);
     let h = boot(d.path(), kc, env(FixtureNet::default()));
-    assert_eq!(h.state().1.screen_name(), "add account", "no account left after a restart");
+    assert_eq!(
+        h.state().1.screen_name(),
+        "add account",
+        "no account left after a restart"
+    );
 }
 
 #[test]
 fn settings_fit_at_phone_width() {
     let d = dir();
     let mut h = harness_sized(
-        Shell::new(d.path().to_path_buf(), Rc::new(MemKeychain::default()), env(FixtureNet::default()), Some(KdfParams::fast())),
+        Shell::new(
+            d.path().to_path_buf(),
+            Rc::new(MemKeychain::default()),
+            env(FixtureNet::default()),
+            Some(KdfParams::fast()),
+        ),
         egui::vec2(390.0, 844.0),
     );
     h.run();
@@ -635,7 +843,10 @@ fn settings_fit_at_phone_width() {
     h.run();
     assert!(h.state().1.settings_open());
     let close = h.get_by_label("close").rect();
-    assert!(close.right() <= 390.0 && close.left() >= 0.0, "close at {close:?}");
+    assert!(
+        close.right() <= 390.0 && close.left() >= 0.0,
+        "close at {close:?}"
+    );
     let img = h.render().expect("render");
     img.save(out_dir().join("phone-settings.png")).unwrap();
 }
@@ -644,7 +855,12 @@ fn settings_fit_at_phone_width() {
 fn keys_panel_fits_at_phone_width() {
     let d = dir();
     let mut h = harness_sized(
-        Shell::new(d.path().to_path_buf(), Rc::new(MemKeychain::default()), env(FixtureNet::default()), Some(KdfParams::fast())),
+        Shell::new(
+            d.path().to_path_buf(),
+            Rc::new(MemKeychain::default()),
+            env(FixtureNet::default()),
+            Some(KdfParams::fast()),
+        ),
         egui::vec2(390.0, 844.0),
     );
     h.run();
@@ -653,7 +869,12 @@ fn keys_panel_fits_at_phone_width() {
     h.run();
     h.run();
     h.state_mut().1.open_settings();
-    h.state_mut().1.settings_form().unwrap().page.open_section(mailbench::settings_page::Section::Security);
+    h.state_mut()
+        .1
+        .settings_form()
+        .unwrap()
+        .page
+        .open_section(mailbench::settings_page::Section::Security);
     h.run();
     h.run();
     h.run();
@@ -689,7 +910,9 @@ fn keys_panel_fits_at_phone_width() {
 }
 
 fn out_dir() -> PathBuf {
-    let d = std::env::var_os("SCREENS_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens"));
+    let d = std::env::var_os("SCREENS_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens"));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
@@ -706,7 +929,10 @@ fn render_login_screens() {
     let d = dir();
     let kc: Rc<dyn Keychain> = Rc::new(MemKeychain::default());
     let mut net = FixtureNet::default();
-    net.pages.insert("https://autoconfig.example.test/mail/config-v1.1.xml".into(), AUTOCONFIG.into());
+    net.pages.insert(
+        "https://autoconfig.example.test/mail/config-v1.1.xml".into(),
+        AUTOCONFIG.into(),
+    );
     let mut h = boot(d.path(), kc.clone(), env(net));
     h.get_by_label_contains("Use both").click();
     h.run();
@@ -722,7 +948,9 @@ fn render_login_screens() {
     h.state_mut().1.add_form().unwrap().email = "mara@example.test".into();
     save(&mut h, "add-account");
     h.get_by_label("detect").click();
-    until(&mut h, "detected", |s| s.add_form().unwrap().imap_host == "imap.example.test");
+    until(&mut h, "detected", |s| {
+        s.add_form().unwrap().imap_host == "imap.example.test"
+    });
     h.state_mut().1.add_form().unwrap().password = "app-password-123".into();
     save(&mut h, "autodetect-result");
     drop(h);
@@ -738,30 +966,54 @@ fn render_login_screens() {
     let name = format!("{}s", greenmail_user());
     common::create_greenmail_user(&name);
     let d2 = dir();
-    let mut h = boot(d2.path(), Rc::new(MemKeychain::default()), env(FixtureNet::default()));
+    let mut h = boot(
+        d2.path(),
+        Rc::new(MemKeychain::default()),
+        env(FixtureNet::default()),
+    );
     h.get_by_label("continue").click();
     h.run();
     h.run();
     fill_greenmail(&mut h, &name, "wrong");
     h.get_by_label("test connection").click();
-    until(&mut h, "test result", |s| !s.add_form().unwrap().test.running() && !s.add_form().unwrap().test.results.is_empty());
+    until(&mut h, "test result", |s| {
+        !s.add_form().unwrap().test.running() && !s.add_form().unwrap().test.results.is_empty()
+    });
     save(&mut h, "test-failing");
     fill_greenmail(&mut h, &name, "secret");
     h.get_by_label("test connection").click();
-    until(&mut h, "both steps ok", |s| s.add_form().unwrap().test.all_ok());
+    until(&mut h, "both steps ok", |s| {
+        s.add_form().unwrap().test.all_ok()
+    });
     save(&mut h, "test-ok");
     h.get_by_label("save and sync").click();
     h.run();
-    until(&mut h, "idle", |s| s.app().is_some_and(|a| a.store.accounts().iter().all(|x| x.sync == ms::SyncState::Idle)));
+    until(&mut h, "idle", |s| {
+        s.app().is_some_and(|a| {
+            a.store
+                .accounts()
+                .iter()
+                .all(|x| x.sync == ms::SyncState::Idle)
+        })
+    });
     h.state_mut().1.open_settings();
     save(&mut h, "settings");
 }
 
 #[test]
 fn copy_has_no_em_or_en_dashes() {
-    for f in ["src/shell.rs", "src/accounts.rs", "src/autodetect.rs", "src/oauth.rs"] {
-        let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(f)).unwrap();
-        assert!(!text.contains('\u{2014}') && !text.contains('\u{2013}'), "{f}");
+    for f in [
+        "src/shell.rs",
+        "src/accounts.rs",
+        "src/autodetect.rs",
+        "src/oauth.rs",
+    ] {
+        let text =
+            std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(f)).unwrap();
+        assert!(
+            !text.contains('\u{2014}') && !text.contains('\u{2013}'),
+            "{f}"
+        );
     }
 }
 
@@ -771,7 +1023,13 @@ fn starting_the_shell_wipes_leftover_open_copies() {
     let open_dir = d.path().join("open");
     let leftover = mailbench::attach::write_private(&open_dir, "old.pdf", b"plain").unwrap();
     assert!(leftover.exists());
-    let _shell = Shell::with_open_dir(d.path().to_path_buf(), Rc::new(MemKeychain::default()), env(FixtureNet::default()), Some(KdfParams::fast()), open_dir.clone());
+    let _shell = Shell::with_open_dir(
+        d.path().to_path_buf(),
+        Rc::new(MemKeychain::default()),
+        env(FixtureNet::default()),
+        Some(KdfParams::fast()),
+        open_dir.clone(),
+    );
     assert!(!leftover.exists());
     assert!(!open_dir.exists());
 }
@@ -782,7 +1040,11 @@ fn a_nostr_account_without_a_relay_list_is_asked_to_publish_one() {
         let relay = nostr_relay_builder::MockRelay::run().await.unwrap();
         let url = relay.url().await.to_string();
         let d = dir();
-        let mut h = boot(d.path(), Rc::new(MemKeychain::default()), env(FixtureNet::default()));
+        let mut h = boot(
+            d.path(),
+            Rc::new(MemKeychain::default()),
+            env(FixtureNet::default()),
+        );
         h.get_by_label("continue").click();
         h.run();
         h.run();
@@ -794,11 +1056,28 @@ fn a_nostr_account_without_a_relay_list_is_asked_to_publish_one() {
         }
         h.run();
         h.get_by_label("test connection").click();
-        until(&mut h, "prompt", |s| !s.add_form().unwrap().test.running() && s.add_form().unwrap().test.all_ok());
+        until(&mut h, "prompt", |s| {
+            !s.add_form().unwrap().test.running() && s.add_form().unwrap().test.all_ok()
+        });
         h.run();
-        assert!(h.state_mut().1.add_form().unwrap().test.inbox_missing.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(
+            h.state_mut()
+                .1
+                .add_form()
+                .unwrap()
+                .test
+                .inbox_missing
+                .load(std::sync::atomic::Ordering::SeqCst)
+        );
         h.get_by_label_contains("Publish your DM relay list?");
-        assert!(!h.state_mut().1.add_form().unwrap().config().is_ok_and(|_| false));
+        assert!(
+            !h.state_mut()
+                .1
+                .add_form()
+                .unwrap()
+                .config()
+                .is_ok_and(|_| false)
+        );
         h.get_by_label("publish relay list").click();
         h.run();
         let f = h.state_mut().1.add_form().unwrap();
@@ -810,7 +1089,12 @@ fn a_nostr_account_without_a_relay_list_is_asked_to_publish_one() {
     });
 }
 
-fn add_nostr_through_the_form(h: &mut Harness<'static, State>, secret: &str, relay: &str, name: &str) {
+fn add_nostr_through_the_form(
+    h: &mut Harness<'static, State>,
+    secret: &str,
+    relay: &str,
+    name: &str,
+) {
     h.run();
     {
         let f = h.state_mut().1.add_form().unwrap();
@@ -821,7 +1105,9 @@ fn add_nostr_through_the_form(h: &mut Harness<'static, State>, secret: &str, rel
     }
     h.run();
     h.get_by_label("test connection").click();
-    until(h, "tested", |s| !s.add_form().unwrap().test.running() && s.add_form().unwrap().test.all_ok());
+    until(h, "tested", |s| {
+        !s.add_form().unwrap().test.running() && s.add_form().unwrap().test.all_ok()
+    });
     h.run();
     if h.query_by_label("not now").is_some() {
         h.get_by_label("not now").click();
@@ -840,8 +1126,13 @@ fn two_nostr_accounts_added_in_the_form_get_distinct_names_and_a_profile_fills_d
         let client = nostr_sdk::Client::new(carol.clone());
         client.add_relay(url.as_str()).await.unwrap();
         client.connect().await;
-        let meta = nostr_sdk::Metadata::new().name("carol").display_name("Carol B");
-        client.send_event_builder(nostr_sdk::EventBuilder::metadata(&meta)).await.unwrap();
+        let meta = nostr_sdk::Metadata::new()
+            .name("carol")
+            .display_name("Carol B");
+        client
+            .send_event_builder(nostr_sdk::EventBuilder::metadata(&meta))
+            .await
+            .unwrap();
         let d = dir();
         let kc: Rc<dyn Keychain> = Rc::new(MemKeychain::default());
         let mut h = boot(d.path(), kc.clone(), env(FixtureNet::default()));
@@ -860,7 +1151,12 @@ fn two_nostr_accounts_added_in_the_form_get_distinct_names_and_a_profile_fills_d
             assert_eq!(f.drafts[0].name, "carol");
             assert_eq!(f.drafts[0].display_name, "Carol B");
         }
-        h.state_mut().1.settings_form().unwrap().page.open_section(mailbench::settings_page::Section::Accounts);
+        h.state_mut()
+            .1
+            .settings_form()
+            .unwrap()
+            .page
+            .open_section(mailbench::settings_page::Section::Accounts);
         h.run();
         h.run();
         h.get_by_label("add account").hover();
@@ -884,7 +1180,14 @@ fn two_nostr_accounts_added_in_the_form_get_distinct_names_and_a_profile_fills_d
 }
 
 fn assert_folder_rows(h: &mut Harness<'static, State>, tag: &str, new_folder: bool) {
-    until(h, "inbox folder row", |s| s.app().is_some_and(|a| a.store.account_folders(0).iter().any(|f| f.folder == ms::Folder::Inbox)));
+    until(h, "inbox folder row", |s| {
+        s.app().is_some_and(|a| {
+            a.store
+                .account_folders(0)
+                .iter()
+                .any(|f| f.folder == ms::Folder::Inbox)
+        })
+    });
     for (w, hh, prefix) in [(1280.0, 800.0, ""), (390.0, 844.0, "phone-")] {
         h.set_size(egui::vec2(w, hh));
         h.run();
@@ -894,9 +1197,15 @@ fn assert_folder_rows(h: &mut Harness<'static, State>, tag: &str, new_folder: bo
             h.run();
             h.run();
         }
-        let rows = h.get_all_by_label_contains("inbox").map(|n| n.rect()).collect::<Vec<_>>();
+        let rows = h
+            .get_all_by_label_contains("inbox")
+            .map(|n| n.rect())
+            .collect::<Vec<_>>();
         assert!(rows.len() >= 2, "account inbox row missing");
-        assert!(rows.iter().all(|r| r.left() >= 0.0 && r.right() <= w), "inbox rows {rows:?}");
+        assert!(
+            rows.iter().all(|r| r.left() >= 0.0 && r.right() <= w),
+            "inbox rows {rows:?}"
+        );
         assert!(h.query_by_label_contains("syncing folders").is_none());
         if new_folder {
             let add = h.get_by_label_contains("new folder in");
@@ -905,12 +1214,16 @@ fn assert_folder_rows(h: &mut Harness<'static, State>, tag: &str, new_folder: bo
             h.run();
             let add = h.get_by_label_contains("new folder in").rect();
             let rows = rows.iter().map(|r| r.bottom()).fold(0.0, f32::max);
-            assert!(add.top() >= rows - 1.0, "new folder at {add:?} above a folder row ending {rows}");
+            assert!(
+                add.top() >= rows - 1.0,
+                "new folder at {add:?} above a folder row ending {rows}"
+            );
         } else {
             assert!(h.query_by_label_contains("new folder in").is_none());
         }
         let img = h.render().expect("render");
-        img.save(out_dir().join(format!("{prefix}{tag}-folders.png"))).unwrap();
+        img.save(out_dir().join(format!("{prefix}{tag}-folders.png")))
+            .unwrap();
     }
 }
 
@@ -922,10 +1235,16 @@ fn a_new_greenmail_account_shows_its_folders_with_new_folder_last() {
     let name = format!("{}f", greenmail_user());
     common::create_greenmail_user(&name);
     let d = dir();
-    let mut h = boot(d.path(), Rc::new(MemKeychain::default()), env(FixtureNet::default()));
+    let mut h = boot(
+        d.path(),
+        Rc::new(MemKeychain::default()),
+        env(FixtureNet::default()),
+    );
     setup_greenmail_account(&mut h, &name);
     h.get_by_label("test connection").click();
-    until(&mut h, "both steps ok", |s| s.add_form().unwrap().test.all_ok());
+    until(&mut h, "both steps ok", |s| {
+        s.add_form().unwrap().test.all_ok()
+    });
     h.get_by_label("save and sync").click();
     h.run();
     assert_eq!(h.state().1.screen_name(), "mail");
@@ -945,9 +1264,17 @@ fn nostr_account_name_persists_across_restart_and_renders_at_both_sizes() {
         h.run();
         add_nostr_through_the_form(&mut h, &"08".repeat(32), &url, "erin");
         drop(h);
-        for (w, h_px, file) in [(1280.0, 800.0, "nostr-named-settings.png"), (390.0, 844.0, "phone-nostr-named-settings.png")] {
+        for (w, h_px, file) in [
+            (1280.0, 800.0, "nostr-named-settings.png"),
+            (390.0, 844.0, "phone-nostr-named-settings.png"),
+        ] {
             let mut h = harness_sized(
-                Shell::new(d.path().to_path_buf(), kc.clone(), env(FixtureNet::default()), Some(KdfParams::fast())),
+                Shell::new(
+                    d.path().to_path_buf(),
+                    kc.clone(),
+                    env(FixtureNet::default()),
+                    Some(KdfParams::fast()),
+                ),
                 egui::vec2(w, h_px),
             );
             h.run();
@@ -955,15 +1282,30 @@ fn nostr_account_name_persists_across_restart_and_renders_at_both_sizes() {
             assert_ne!(h.state().1.screen_name(), "unlock");
             h.state_mut().1.open_settings();
             h.run();
-            h.state_mut().1.settings_form().unwrap().page.open_section(mailbench::settings_page::Section::Accounts);
+            h.state_mut()
+                .1
+                .settings_form()
+                .unwrap()
+                .page
+                .open_section(mailbench::settings_page::Section::Accounts);
             h.run();
             h.run();
-            assert_eq!(h.state_mut().1.settings_form().unwrap().drafts[0].name, "erin");
+            assert_eq!(
+                h.state_mut().1.settings_form().unwrap().drafts[0].name,
+                "erin"
+            );
             h.get_by_label_contains("account erin");
             let img = h.render().expect("render");
             img.save(out_dir().join(file)).unwrap();
-            let id = h.state_mut().1.settings_form().unwrap().drafts[0].id.clone();
-            h.state_mut().1.settings_form().unwrap().rename_offers.push(mailbench::shell::RenameOffer { id, name: "erin".into() });
+            let id = h.state_mut().1.settings_form().unwrap().drafts[0]
+                .id
+                .clone();
+            h.state_mut().1.settings_form().unwrap().rename_offers.push(
+                mailbench::shell::RenameOffer {
+                    id,
+                    name: "erin".into(),
+                },
+            );
             h.run();
             h.run();
             h.get_by_label("rename to erin");
@@ -979,7 +1321,11 @@ fn a_new_nostr_account_shows_its_folders_without_new_folder() {
         let relay = nostr_relay_builder::MockRelay::run().await.unwrap();
         let url = relay.url().await.to_string();
         let d = dir();
-        let mut h = boot(d.path(), Rc::new(MemKeychain::default()), env(FixtureNet::default()));
+        let mut h = boot(
+            d.path(),
+            Rc::new(MemKeychain::default()),
+            env(FixtureNet::default()),
+        );
         h.get_by_label("continue").click();
         h.run();
         h.run();
@@ -995,7 +1341,11 @@ fn a_new_jmap_account_shows_its_folders_with_new_folder_last() {
     }
     let name = jmap_user("fo");
     let d = dir();
-    let mut h = boot(d.path(), Rc::new(MemKeychain::default()), env(FixtureNet::default()));
+    let mut h = boot(
+        d.path(),
+        Rc::new(MemKeychain::default()),
+        env(FixtureNet::default()),
+    );
     h.get_by_label("continue").click();
     h.run();
     h.run();
@@ -1009,7 +1359,9 @@ fn a_new_jmap_account_shows_its_folders_with_new_folder_last() {
         f.jmap_url = format!("http://127.0.0.1:{}", common::SW_HTTP);
     }
     h.get_by_label("test connection").click();
-    until(&mut h, "both steps ok", |s| s.add_form().unwrap().test.all_ok());
+    until(&mut h, "both steps ok", |s| {
+        s.add_form().unwrap().test.all_ok()
+    });
     h.get_by_label("save and sync").click();
     h.run();
     assert_folder_rows(&mut h, "jmap", true);
@@ -1018,7 +1370,11 @@ fn a_new_jmap_account_shows_its_folders_with_new_folder_last() {
 struct ApproveAll;
 
 impl nostr_connect::prelude::NostrConnectSignerActions for ApproveAll {
-    fn approve(&self, _: &nostr_sdk::PublicKey, _: &nostr_connect::prelude::NostrConnectRequest) -> bool {
+    fn approve(
+        &self,
+        _: &nostr_sdk::PublicKey,
+        _: &nostr_connect::prelude::NostrConnectRequest,
+    ) -> bool {
         true
     }
 }
@@ -1026,11 +1382,23 @@ impl nostr_connect::prelude::NostrConnectSignerActions for ApproveAll {
 #[test]
 fn add_form_pastes_a_bunker_url_connects_and_only_then_allows_saving() {
     use nostr_connect::prelude::*;
-    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
     let relay = rt.block_on(nostr_relay_builder::MockRelay::run()).unwrap();
     let relay_url = rt.block_on(relay.url()).to_string();
     let user = nostr_sdk::Keys::parse(&"01".repeat(32)).unwrap();
-    let signer = NostrConnectRemoteSigner::new(NostrConnectKeys { signer: nostr_sdk::Keys::generate(), user: user.clone() }, [relay_url.as_str()], None, None).unwrap();
+    let signer = NostrConnectRemoteSigner::new(
+        NostrConnectKeys {
+            signer: nostr_sdk::Keys::generate(),
+            user: user.clone(),
+        },
+        [relay_url.as_str()],
+        None,
+        None,
+    )
+    .unwrap();
     let bunker = signer.bunker_uri().to_string();
     rt.spawn(async move {
         let _ = signer.serve(ApproveAll).await;
@@ -1038,7 +1406,11 @@ fn add_form_pastes_a_bunker_url_connects_and_only_then_allows_saving() {
     std::thread::sleep(Duration::from_millis(500));
 
     let d = dir();
-    let mut h = boot(d.path(), Rc::new(MemKeychain::default()), env(FixtureNet::default()));
+    let mut h = boot(
+        d.path(),
+        Rc::new(MemKeychain::default()),
+        env(FixtureNet::default()),
+    );
     h.get_by_label("continue").click();
     h.run();
     h.run();
@@ -1050,8 +1422,15 @@ fn add_form_pastes_a_bunker_url_connects_and_only_then_allows_saving() {
         f.relays = relay_url.clone();
     }
     h.run();
-    assert!(h.query_by_label_contains("Connected to the bunker").is_none());
-    assert!(h.get_by_label("save and sync").accesskit_node().is_disabled());
+    assert!(
+        h.query_by_label_contains("Connected to the bunker")
+            .is_none()
+    );
+    assert!(
+        h.get_by_label("save and sync")
+            .accesskit_node()
+            .is_disabled()
+    );
     h.get_by_label("connect bunker").click();
     let npub = nostr_sdk::ToBech32::to_bech32(&user.public_key()).unwrap();
     let deadline = Instant::now() + Duration::from_secs(40);
@@ -1060,15 +1439,35 @@ fn add_form_pastes_a_bunker_url_connects_and_only_then_allows_saving() {
         assert!(Instant::now() < deadline, "bunker never connected");
         std::thread::sleep(Duration::from_millis(100));
     }
-    assert!(h.get_by_label("save and sync").accesskit_node().is_disabled());
+    assert!(
+        h.get_by_label("save and sync")
+            .accesskit_node()
+            .is_disabled()
+    );
     h.get_by_label("test connection").click();
-    until(&mut h, "test done", |s| !s.add_form().unwrap().test.running() && s.add_form().unwrap().test.all_ok());
+    until(&mut h, "test done", |s| {
+        !s.add_form().unwrap().test.running() && s.add_form().unwrap().test.all_ok()
+    });
     h.run();
     h.get_by_label_contains("Publish your DM relay list?");
-    assert!(h.get_by_label("save and sync").accesskit_node().is_disabled());
+    assert!(
+        h.get_by_label("save and sync")
+            .accesskit_node()
+            .is_disabled()
+    );
     h.get_by_label("publish relay list").click();
     h.run();
-    assert!(!h.get_by_label("save and sync").accesskit_node().is_disabled());
+    assert!(
+        !h.get_by_label("save and sync")
+            .accesskit_node()
+            .is_disabled()
+    );
     let cfg = h.state_mut().1.add_form().unwrap().config().unwrap();
-    assert!(matches!(cfg.credential, mailbench::accounts::Credential::NostrBunker { publish_inbox: true, .. }));
+    assert!(matches!(
+        cfg.credential,
+        mailbench::accounts::Credential::NostrBunker {
+            publish_inbox: true,
+            ..
+        }
+    ));
 }

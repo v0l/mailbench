@@ -11,7 +11,12 @@ fn generate() -> String {
 }
 
 pub fn existing(store: &Store) -> Option<String> {
-    store.get(KIND, TOKEN_ID).ok().flatten().and_then(|raw| String::from_utf8(raw.to_vec()).ok()).filter(|t| !t.is_empty())
+    store
+        .get(KIND, TOKEN_ID)
+        .ok()
+        .flatten()
+        .and_then(|raw| String::from_utf8(raw.to_vec()).ok())
+        .filter(|t| !t.is_empty())
 }
 
 pub fn load_or_create(store: &Store) -> Result<(String, bool), String> {
@@ -23,6 +28,8 @@ pub fn load_or_create(store: &Store) -> Result<(String, bool), String> {
 
 pub fn rotate(store: &Store) -> Result<String, String> {
     let token = generate();
-    store.put(KIND, TOKEN_ID, token.as_bytes()).map_err(|e| e.to_string())?;
+    store
+        .put(KIND, TOKEN_ID, token.as_bytes())
+        .map_err(|e| e.to_string())?;
     Ok(token)
 }

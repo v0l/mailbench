@@ -17,7 +17,9 @@ pub fn data_dir() -> Option<PathBuf> {
 }
 
 pub fn keychain() -> Result<FileKeychain<KeystoreSealer>> {
-    let dir = DATA_DIR.get().ok_or_else(|| StoreError::Keychain("data dir not set".into()))?;
+    let dir = DATA_DIR
+        .get()
+        .ok_or_else(|| StoreError::Keychain("data dir not set".into()))?;
     Ok(FileKeychain::new(dir.join("keychain"), KeystoreSealer))
 }
 
@@ -52,9 +54,19 @@ fn secret_key<'a>(env: &mut JNIEnv<'a>) -> jni::errors::Result<JObject<'a>> {
             &[JValue::Object(&provider)],
         )?
         .l()?;
-    env.call_method(&store, "load", "(Ljava/security/KeyStore$LoadStoreParameter;)V", &[JValue::Object(&JObject::null())])?;
+    env.call_method(
+        &store,
+        "load",
+        "(Ljava/security/KeyStore$LoadStoreParameter;)V",
+        &[JValue::Object(&JObject::null())],
+    )?;
     let present = env
-        .call_method(&store, "containsAlias", "(Ljava/lang/String;)Z", &[JValue::Object(&alias)])?
+        .call_method(
+            &store,
+            "containsAlias",
+            "(Ljava/lang/String;)Z",
+            &[JValue::Object(&alias)],
+        )?
         .z()?;
     if !present {
         let aes = env.new_string("AES")?;
@@ -74,11 +86,38 @@ fn secret_key<'a>(env: &mut JNIEnv<'a>) -> jni::errors::Result<JObject<'a>> {
         let blocks = string_array(env, "GCM")?;
         let paddings = string_array(env, "NoPadding")?;
         let builder_sig = "Landroid/security/keystore/KeyGenParameterSpec$Builder;";
-        env.call_method(&builder, "setBlockModes", format!("([Ljava/lang/String;){builder_sig}"), &[JValue::Object(&blocks)])?;
-        env.call_method(&builder, "setEncryptionPaddings", format!("([Ljava/lang/String;){builder_sig}"), &[JValue::Object(&paddings)])?;
-        env.call_method(&builder, "setKeySize", format!("(I){builder_sig}"), &[JValue::Int(256)])?;
-        let spec = env.call_method(&builder, "build", "()Landroid/security/keystore/KeyGenParameterSpec;", &[])?.l()?;
-        env.call_method(&generator, "init", "(Ljava/security/spec/AlgorithmParameterSpec;)V", &[JValue::Object(&spec)])?;
+        env.call_method(
+            &builder,
+            "setBlockModes",
+            format!("([Ljava/lang/String;){builder_sig}"),
+            &[JValue::Object(&blocks)],
+        )?;
+        env.call_method(
+            &builder,
+            "setEncryptionPaddings",
+            format!("([Ljava/lang/String;){builder_sig}"),
+            &[JValue::Object(&paddings)],
+        )?;
+        env.call_method(
+            &builder,
+            "setKeySize",
+            format!("(I){builder_sig}"),
+            &[JValue::Int(256)],
+        )?;
+        let spec = env
+            .call_method(
+                &builder,
+                "build",
+                "()Landroid/security/keystore/KeyGenParameterSpec;",
+                &[],
+            )?
+            .l()?;
+        env.call_method(
+            &generator,
+            "init",
+            "(Ljava/security/spec/AlgorithmParameterSpec;)V",
+            &[JValue::Object(&spec)],
+        )?;
         env.call_method(&generator, "generateKey", "()Ljavax/crypto/SecretKey;", &[])?;
     }
     env.call_method(
@@ -101,16 +140,27 @@ fn cipher<'a>(env: &mut JNIEnv<'a>) -> jni::errors::Result<JObject<'a>> {
     .l()
 }
 
-fn do_final<'a>(env: &mut JNIEnv<'a>, cipher: &JObject<'a>, input: &[u8]) -> jni::errors::Result<Vec<u8>> {
+fn do_final<'a>(
+    env: &mut JNIEnv<'a>,
+    cipher: &JObject<'a>,
+    input: &[u8],
+) -> jni::errors::Result<Vec<u8>> {
     let input = env.byte_array_from_slice(input)?;
-    let out = env.call_method(cipher, "doFinal", "([B)[B", &[JValue::Object(&input)])?.l()?;
+    let out = env
+        .call_method(cipher, "doFinal", "([B)[B", &[JValue::Object(&input)])?
+        .l()?;
     env.convert_byte_array(JByteArray::from(out))
 }
 
 fn seal(env: &mut JNIEnv, plain: &[u8]) -> jni::errors::Result<Vec<u8>> {
     let key = secret_key(env)?;
     let cipher = cipher(env)?;
-    env.call_method(&cipher, "init", "(ILjava/security/Key;)V", &[JValue::Int(ENCRYPT), JValue::Object(&key)])?;
+    env.call_method(
+        &cipher,
+        "init",
+        "(ILjava/security/Key;)V",
+        &[JValue::Int(ENCRYPT), JValue::Object(&key)],
+    )?;
     let iv = env.call_method(&cipher, "getIV", "()[B", &[])?.l()?;
     let iv = env.convert_byte_array(JByteArray::from(iv))?;
     let body = do_final(env, &cipher, plain)?;
@@ -124,12 +174,20 @@ fn open(env: &mut JNIEnv, sealed: &[u8]) -> jni::errors::Result<Vec<u8>> {
     let key = secret_key(env)?;
     let cipher = cipher(env)?;
     let iv = env.byte_array_from_slice(iv)?;
-    let spec = env.new_object("javax/crypto/spec/GCMParameterSpec", "(I[B)V", &[JValue::Int(128), JValue::Object(&iv)])?;
+    let spec = env.new_object(
+        "javax/crypto/spec/GCMParameterSpec",
+        "(I[B)V",
+        &[JValue::Int(128), JValue::Object(&iv)],
+    )?;
     env.call_method(
         &cipher,
         "init",
         "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V",
-        &[JValue::Int(DECRYPT), JValue::Object(&key), JValue::Object(&spec)],
+        &[
+            JValue::Int(DECRYPT),
+            JValue::Object(&key),
+            JValue::Object(&spec),
+        ],
     )?;
     do_final(env, &cipher, body)
 }

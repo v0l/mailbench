@@ -80,20 +80,31 @@ fn boot(size: egui::Vec2) -> Rig {
         accounts::save(&store, &account("a-work", "work")).unwrap();
         accounts::save(&store, &account("a-home", "home")).unwrap();
     }
-    let env = Env { net: Arc::new(NoNet), opener: Arc::new(|_| {}) };
-    let shell = Shell::new(dir.path().to_path_buf(), kc.clone(), env, Some(KdfParams::fast()));
-    let mut h = Harness::builder().with_size(size).with_pixels_per_point(1.0).build_ui_state(
-        |ui, (ready, shell): &mut State| {
-            if !*ready {
-                mailbench::kit::setup(ui.ctx());
-                *ready = true;
-                ui.ctx().request_repaint();
-                return;
-            }
-            shell.show(ui);
-        },
-        (false, shell),
+    let env = Env {
+        net: Arc::new(NoNet),
+        opener: Arc::new(|_| {}),
+    };
+    let shell = Shell::new(
+        dir.path().to_path_buf(),
+        kc.clone(),
+        env,
+        Some(KdfParams::fast()),
     );
+    let mut h = Harness::builder()
+        .with_size(size)
+        .with_pixels_per_point(1.0)
+        .build_ui_state(
+            |ui, (ready, shell): &mut State| {
+                if !*ready {
+                    mailbench::kit::setup(ui.ctx());
+                    *ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                shell.show(ui);
+            },
+            (false, shell),
+        );
     h.run_steps(3);
     assert_eq!(h.state().1.screen_name(), "mail");
     h.state_mut().1.open_settings();
@@ -104,7 +115,11 @@ fn boot(size: egui::Vec2) -> Rig {
 
 impl Rig {
     fn store(&self) -> Store {
-        Store::open(&self.dir.path().join("mail.db"), &[Unlock::Keychain(&*self.kc)]).unwrap()
+        Store::open(
+            &self.dir.path().join("mail.db"),
+            &[Unlock::Keychain(&*self.kc)],
+        )
+        .unwrap()
     }
 
     fn settle(&mut self) {
@@ -112,7 +127,13 @@ impl Rig {
     }
 
     fn agents(&mut self) {
-        self.h.state_mut().1.settings_form().unwrap().page.open_section(Section::Agents);
+        self.h
+            .state_mut()
+            .1
+            .settings_form()
+            .unwrap()
+            .page
+            .open_section(Section::Agents);
         self.settle();
     }
 
@@ -125,7 +146,9 @@ impl Rig {
 }
 
 fn out_dir() -> std::path::PathBuf {
-    let d = std::env::var_os("SCREENS_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("agents-shots"));
+    let d = std::env::var_os("SCREENS_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("agents-shots"));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
@@ -135,7 +158,11 @@ fn walk(size: egui::Vec2, prefix: &str) {
     rig.agents();
     rig.h.get_by_label("run the agent server inside the app");
     assert_eq!(prefs::load(&rig.store()), prefs::AgentPrefs::default());
-    rig.h.render().expect("render").save(out_dir().join(format!("{prefix}agents-off.png"))).unwrap();
+    rig.h
+        .render()
+        .expect("render")
+        .save(out_dir().join(format!("{prefix}agents-off.png")))
+        .unwrap();
 
     rig.click("agents may use work");
     rig.click("let agents send mail without asking from work");
@@ -146,12 +173,36 @@ fn walk(size: egui::Vec2, prefix: &str) {
     rig.click("create token");
     let made = token::existing(&rig.store()).unwrap();
     assert_eq!(made.len(), 64);
-    assert_eq!(rig.h.state_mut().1.settings_form().unwrap().agents.token.as_deref(), Some(made.as_str()));
+    assert_eq!(
+        rig.h
+            .state_mut()
+            .1
+            .settings_form()
+            .unwrap()
+            .agents
+            .token
+            .as_deref(),
+        Some(made.as_str())
+    );
     rig.h.get_by_label("copy token");
-    rig.h.render().expect("render").save(out_dir().join(format!("{prefix}agents-on.png"))).unwrap();
+    rig.h
+        .render()
+        .expect("render")
+        .save(out_dir().join(format!("{prefix}agents-on.png")))
+        .unwrap();
     rig.click("rotate token");
     assert_ne!(token::existing(&rig.store()).unwrap(), made);
-    assert_ne!(rig.h.state_mut().1.settings_form().unwrap().agents.token.as_deref(), Some(made.as_str()));
+    assert_ne!(
+        rig.h
+            .state_mut()
+            .1
+            .settings_form()
+            .unwrap()
+            .agents
+            .token
+            .as_deref(),
+        Some(made.as_str())
+    );
 }
 
 #[test]
@@ -169,12 +220,19 @@ fn the_agents_page_fits_a_phone() {
         assert!(r.left() >= 0.0 && r.right() <= width, "{label} {r:?}");
     }
     rig.click("agents may use work");
-    let r = rig.h.get_by_label("let agents send mail without asking from work").rect();
+    let r = rig
+        .h
+        .get_by_label("let agents send mail without asking from work")
+        .rect();
     assert!(r.right() <= width + 1.0, "{r:?}");
     rig.click("create token");
     let r = rig.h.get_by_label("copy token").rect();
     assert!(r.left() >= 0.0 && r.right() <= width, "{r:?}");
-    rig.h.render().expect("render").save(out_dir().join("phone-agents-on.png")).unwrap();
+    rig.h
+        .render()
+        .expect("render")
+        .save(out_dir().join("phone-agents-on.png"))
+        .unwrap();
     walk(egui::vec2(392.0, 844.0), "phone-");
 }
 
@@ -192,14 +250,26 @@ fn the_switch_starts_the_server_inside_the_app_and_a_second_server_is_refused() 
         p.port = port;
         prefs::save(&store, &p).unwrap();
     }
-    rig.h.state_mut().1.settings_form().unwrap().agents.prefs.port = port;
+    rig.h
+        .state_mut()
+        .1
+        .settings_form()
+        .unwrap()
+        .agents
+        .prefs
+        .port = port;
     rig.settle();
     rig.click("run the agent server inside the app");
     assert!(prefs::load(&rig.store()).enabled);
     assert!(runner::lock_held(rig.dir.path()), "the app holds mcp.lock");
     let refused = runner::take_lock(rig.dir.path()).unwrap_err();
-    assert!(refused.contains("another mailbench agent server"), "{refused}");
-    let again = runner::start(&rig.store(), rig.dir.path(), Some(0), false).err().unwrap();
+    assert!(
+        refused.contains("another mailbench agent server"),
+        "{refused}"
+    );
+    let again = runner::start(&rig.store(), rig.dir.path(), Some(0), false)
+        .err()
+        .unwrap();
     assert!(again.contains("already uses this mail store"), "{again}");
     let tok = token::load_or_create(&rig.store()).unwrap().0;
     let reply = ureq::post(&format!("http://127.0.0.1:{port}/mcp"))
@@ -209,7 +279,10 @@ fn the_switch_starts_the_server_inside_the_app_and_a_second_server_is_refused() 
     assert_eq!(reply.status(), 200);
     rig.click("run the agent server inside the app");
     assert!(!prefs::load(&rig.store()).enabled);
-    assert!(!runner::lock_held(rig.dir.path()), "switching off releases the lock");
+    assert!(
+        !runner::lock_held(rig.dir.path()),
+        "switching off releases the lock"
+    );
 }
 
 #[test]
@@ -218,6 +291,7 @@ fn a_headless_server_holding_the_lock_makes_the_app_switch_say_so() {
     let _held = runner::take_lock(rig.dir.path()).unwrap();
     rig.agents();
     rig.click("run the agent server inside the app");
-    rig.h.get_by_label_contains("another mailbench agent server");
+    rig.h
+        .get_by_label_contains("another mailbench agent server");
     assert!(prefs::load(&rig.store()).enabled);
 }

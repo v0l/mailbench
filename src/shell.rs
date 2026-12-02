@@ -35,7 +35,16 @@ impl Env {
 }
 
 pub fn strength(password: &str) -> (f32, &'static str) {
-    const COMMON: [&str; 8] = ["password", "12345678", "qwertyui", "letmein1", "iloveyou", "admin123", "welcome1", "password1"];
+    const COMMON: [&str; 8] = [
+        "password",
+        "12345678",
+        "qwertyui",
+        "letmein1",
+        "iloveyou",
+        "admin123",
+        "welcome1",
+        "password1",
+    ];
     if COMMON.contains(&password.to_lowercase().as_str()) {
         return (10.0, "weak");
     }
@@ -55,8 +64,13 @@ pub fn strength(password: &str) -> (f32, &'static str) {
     let mut distinct: Vec<char> = password.chars().collect();
     distinct.sort_unstable();
     distinct.dedup();
-    let effective = distinct.len().min(password.chars().count()) as f32 * 0.5 + password.chars().count() as f32 * 0.5;
-    let bits = if pool == 0.0 { 0.0 } else { effective * pool.log2() };
+    let effective = distinct.len().min(password.chars().count()) as f32 * 0.5
+        + password.chars().count() as f32 * 0.5;
+    let bits = if pool == 0.0 {
+        0.0
+    } else {
+        effective * pool.log2()
+    };
     let label = if bits < 30.0 {
         "weak"
     } else if bits < 45.0 {
@@ -78,22 +92,26 @@ pub(crate) fn strength_tint(label: &str) -> egui::Color32 {
 }
 
 fn page(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
-    egui::Panel::top("shell-head").frame(header_frame()).show(ui, |ui| title(ui));
+    egui::Panel::top("shell-head")
+        .frame(header_frame())
+        .show(ui, |ui| title(ui));
     egui::CentralPanel::no_frame().show(ui, |ui| {
         pane_fill(ui, CHASSIS);
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let w = ui.available_width();
-            let col = COLUMN.min(w - 24.0);
-            ui.add_space(28.0);
-            ui.horizontal_top(|ui| {
-                ui.add_space(((w - col) / 2.0).max(12.0));
-                ui.vertical(|ui| {
-                    ui.set_width(col);
-                    body(ui);
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let w = ui.available_width();
+                let col = COLUMN.min(w - 24.0);
+                ui.add_space(28.0);
+                ui.horizontal_top(|ui| {
+                    ui.add_space(((w - col) / 2.0).max(12.0));
+                    ui.vertical(|ui| {
+                        ui.set_width(col);
+                        body(ui);
+                    });
                 });
+                ui.add_space(28.0);
             });
-            ui.add_space(28.0);
-        });
     });
 }
 
@@ -118,8 +136,18 @@ pub struct FirstForm {
 
 impl FirstForm {
     fn new(keychain_available: bool) -> Self {
-        let mode = if keychain_available { Protect::Keychain } else { Protect::Password };
-        FirstForm { mode, password: String::new(), confirm: String::new(), error: None, keychain_available }
+        let mode = if keychain_available {
+            Protect::Keychain
+        } else {
+            Protect::Password
+        };
+        FirstForm {
+            mode,
+            password: String::new(),
+            confirm: String::new(),
+            error: None,
+            keychain_available,
+        }
     }
 
     fn wants_password(&self) -> bool {
@@ -151,21 +179,37 @@ impl FirstForm {
                 ui.add_space(6.0);
                 let keychain_available = self.keychain_available;
                 ui.add_enabled_ui(keychain_available, |ui| {
-                    ui.radio_value(&mut self.mode, Protect::Keychain, "Use the system keychain (recommended)");
+                    ui.radio_value(
+                        &mut self.mode,
+                        Protect::Keychain,
+                        "Use the system keychain (recommended)",
+                    );
                 });
                 if keychain_available {
-                    hint(ui, "Unlocks silently from then on. There is no password to remember.");
+                    hint(
+                        ui,
+                        "Unlocks silently from then on. There is no password to remember.",
+                    );
                 } else {
-                    hint(ui, "No system keychain found. Start a Secret Service provider such as gnome-keyring or KeePassXC to use it.");
+                    hint(
+                        ui,
+                        "No system keychain found. Start a Secret Service provider such as gnome-keyring or KeePassXC to use it.",
+                    );
                 }
                 ui.add_space(4.0);
                 ui.radio_value(&mut self.mode, Protect::Password, "Use a password");
-                hint(ui, "You type it each time you start mailbench. Stretched with Argon2id.");
+                hint(
+                    ui,
+                    "You type it each time you start mailbench. Stretched with Argon2id.",
+                );
                 ui.add_space(4.0);
                 ui.add_enabled_ui(keychain_available, |ui| {
                     ui.radio_value(&mut self.mode, Protect::Both, "Use both");
                 });
-                hint(ui, "The keychain unlocks silently. The password is the fallback when the keychain is not there.");
+                hint(
+                    ui,
+                    "The keychain unlocks silently. The password is the fallback when the keychain is not there.",
+                );
                 if self.wants_password() {
                     ui.add_space(8.0);
                     row(ui, "password", |ui| {
@@ -179,7 +223,13 @@ impl FirstForm {
                     });
                     if !self.password.is_empty() {
                         let (_, label) = strength(&self.password);
-                        Line::new().legend("strength").gap(10.0).value(label).tint(strength_tint(label)).size(11.0).show(ui);
+                        Line::new()
+                            .legend("strength")
+                            .gap(10.0)
+                            .value(label)
+                            .tint(strength_tint(label))
+                            .size(11.0)
+                            .show(ui);
                     }
                     ui.add_space(4.0);
                     note(
@@ -200,7 +250,15 @@ impl FirstForm {
                     }
                 }
                 form_footer(ui, |ui| {
-                    if ui.add(Key::new("continue").solid(READOUT).min_width(120.0).enabled(self.problem().is_none())).clicked() {
+                    if ui
+                        .add(
+                            Key::new("continue")
+                                .solid(READOUT)
+                                .min_width(120.0)
+                                .enabled(self.problem().is_none()),
+                        )
+                        .clicked()
+                    {
                         go = true;
                     }
                 });
@@ -225,7 +283,14 @@ pub struct UnlockForm {
 
 impl UnlockForm {
     fn new(error: Option<String>, note: Option<String>, has_password: bool) -> Self {
-        UnlockForm { password: String::new(), error, note, has_password, focused: !has_password, working: None }
+        UnlockForm {
+            password: String::new(),
+            error,
+            note,
+            has_password,
+            focused: !has_password,
+            working: None,
+        }
     }
 
     pub fn busy(&self) -> bool {
@@ -243,7 +308,9 @@ impl UnlockForm {
                 }
                 if self.has_password {
                     row(ui, "password", |ui| {
-                        let r = ui.add_enabled_ui(!busy, |ui| secret(ui, &mut self.password)).inner;
+                        let r = ui
+                            .add_enabled_ui(!busy, |ui| secret(ui, &mut self.password))
+                            .inner;
                         if !self.focused {
                             r.request_focus();
                             self.focused = true;
@@ -259,10 +326,22 @@ impl UnlockForm {
                 if self.has_password {
                     form_footer(ui, |ui| {
                         if self.working.is_some() {
-                            let (rect, _) = ui.allocate_exact_size(egui::vec2(220.0, KEY_H), egui::Sense::hover());
+                            let (rect, _) = ui.allocate_exact_size(
+                                egui::vec2(220.0, KEY_H),
+                                egui::Sense::hover(),
+                            );
                             let r = egui_bench::prelude::busy(ui, rect, None, "unlocking", READOUT);
-                            ui.ctx().accesskit_node_builder(r.id, |node| node.set_label("unlocking"));
-                        } else if ui.add(Key::new("unlock").solid(READOUT).min_width(120.0).enabled(!self.password.is_empty())).clicked() {
+                            ui.ctx()
+                                .accesskit_node_builder(r.id, |node| node.set_label("unlocking"));
+                        } else if ui
+                            .add(
+                                Key::new("unlock")
+                                    .solid(READOUT)
+                                    .min_width(120.0)
+                                    .enabled(!self.password.is_empty()),
+                            )
+                            .clicked()
+                        {
                             go = true;
                         }
                     });
@@ -301,10 +380,21 @@ impl TestRun {
                 let _ = tx.send((step, result));
                 ctx.request_repaint();
             });
-            if ok && matches!(cfg.credential, Credential::Nostr { .. } | Credential::NostrBunker { .. }) && accounts::nostr_lacks_inbox_list(&cfg) {
+            if ok
+                && matches!(
+                    cfg.credential,
+                    Credential::Nostr { .. } | Credential::NostrBunker { .. }
+                )
+                && accounts::nostr_lacks_inbox_list(&cfg)
+            {
                 missing.store(true, std::sync::atomic::Ordering::SeqCst);
             }
-            if ok && matches!(cfg.credential, Credential::Nostr { .. } | Credential::NostrBunker { .. }) {
+            if ok
+                && matches!(
+                    cfg.credential,
+                    Credential::Nostr { .. } | Credential::NostrBunker { .. }
+                )
+            {
                 *profile.lock().unwrap() = accounts::nostr_profile(&cfg);
             }
             ctx.request_repaint();
@@ -333,7 +423,9 @@ impl TestRun {
     }
 
     pub fn all_ok(&self) -> bool {
-        Step::ALL.iter().all(|s| self.results.iter().any(|(r, res)| r == s && res.is_ok()))
+        Step::ALL
+            .iter()
+            .all(|s| self.results.iter().any(|(r, res)| r == s && res.is_ok()))
     }
 
     fn show(&self, ui: &mut Ui, cfg: Option<&AccountConfig>, oauth_offered: bool) {
@@ -342,7 +434,11 @@ impl TestRun {
         }
         for step in Step::ALL {
             match self.results.iter().find(|(s, _)| *s == step) {
-                Some((_, Ok(()))) => status(ui, true, &format!("{}: {}", step.label_for(cfg), step.ok_text_for(cfg))),
+                Some((_, Ok(()))) => status(
+                    ui,
+                    true,
+                    &format!("{}: {}", step.label_for(cfg), step.ok_text_for(cfg)),
+                ),
                 Some((_, Err(e))) => {
                     status(ui, false, &format!("{}: {e}", step.label_for(cfg)));
                     if let Some(cfg) = cfg {
@@ -350,10 +446,16 @@ impl TestRun {
                     }
                 }
                 None if self.running() => {
-                    Line::new().measured(format!("{}: checking", step.label_for(cfg))).size(11.0).show(ui);
+                    Line::new()
+                        .measured(format!("{}: checking", step.label_for(cfg)))
+                        .size(11.0)
+                        .show(ui);
                 }
                 None => {
-                    Line::new().note(format!("{}: not tested", step.label_for(cfg))).size(11.0).show(ui);
+                    Line::new()
+                        .note(format!("{}: not tested", step.label_for(cfg)))
+                        .size(11.0)
+                        .show(ui);
                 }
             }
         }
@@ -466,7 +568,9 @@ impl AddForm {
         self.bunker_error = None;
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let result = crate::runtime::block_on(crate::backend::bunker_user(&url, &app_key)).map(|k| k.to_hex()).map_err(|e| e.to_string());
+            let result = crate::runtime::block_on(crate::backend::bunker_user(&url, &app_key))
+                .map(|k| k.to_hex())
+                .map_err(|e| e.to_string());
             let _ = tx.send((url, result));
             ctx.request_repaint();
         });
@@ -494,14 +598,21 @@ impl AddForm {
             if self.password.trim().is_empty() {
                 return Err("Enter your nsec or a bunker:// url".into());
             }
-            let relays = self.relays.split([',', ' ', '\n']).map(str::trim).filter(|r| !r.is_empty()).map(String::from).collect();
+            let relays = self
+                .relays
+                .split([',', ' ', '\n'])
+                .map(str::trim)
+                .filter(|r| !r.is_empty())
+                .map(String::from)
+                .collect();
             if self.is_bunker() {
                 let url = self.password.trim().to_string();
                 let user = match &self.bunker_user {
                     Some((for_url, user)) if *for_url == url => user.clone(),
                     _ => return Err("Connect to the bunker first".into()),
                 };
-                let mut cfg = accounts::nostr_bunker_account(&url, &self.app_key, &user, relays).map_err(|e| e.to_string())?;
+                let mut cfg = accounts::nostr_bunker_account(&url, &self.app_key, &user, relays)
+                    .map_err(|e| e.to_string())?;
                 if let Credential::NostrBunker { publish_inbox, .. } = &mut cfg.credential {
                     *publish_inbox = self.publish_inbox == Some(true);
                 }
@@ -509,7 +620,8 @@ impl AddForm {
                 self.apply_identity(&mut cfg);
                 return Ok(cfg);
             }
-            let mut cfg = accounts::nostr_config(&self.password, relays).map_err(|_| "That is not a valid nsec".to_string())?;
+            let mut cfg = accounts::nostr_config(&self.password, relays)
+                .map_err(|_| "That is not a valid nsec".to_string())?;
             if let Credential::Nostr { publish_inbox, .. } = &mut cfg.credential {
                 *publish_inbox = self.publish_inbox == Some(true);
             }
@@ -528,23 +640,35 @@ impl AddForm {
             if self.password.is_empty() {
                 return Err("Enter the password".into());
             }
-            let mut cfg = accounts::jmap_config(&self.jmap_url, &email, &self.username, &self.password);
+            let mut cfg =
+                accounts::jmap_config(&self.jmap_url, &email, &self.username, &self.password);
             cfg.id = self.id.clone();
             return Ok(cfg);
         }
         if autodetect::split_address(&email).is_none() {
             return Err("Enter your email address".into());
         }
-        let port = |text: &str, what: &str| text.trim().parse::<u16>().map_err(|_| format!("The {what} port must be a number"));
+        let port = |text: &str, what: &str| {
+            text.trim()
+                .parse::<u16>()
+                .map_err(|_| format!("The {what} port must be a number"))
+        };
         if self.imap_host.trim().is_empty() || self.smtp_host.trim().is_empty() {
             return Err("Enter the server hosts under edit server settings".into());
         }
         let credential = match &self.oauth {
-            Some((provider, tokens)) => Credential::OAuth { provider: *provider, tokens: tokens.clone() },
+            Some((provider, tokens)) => Credential::OAuth {
+                provider: *provider,
+                tokens: tokens.clone(),
+            },
             None if self.password.is_empty() => return Err("Enter the password".into()),
             None => Credential::Password(self.password.clone()),
         };
-        let username = if self.username.trim().is_empty() { email.clone() } else { self.username.trim().to_string() };
+        let username = if self.username.trim().is_empty() {
+            email.clone()
+        } else {
+            self.username.trim().to_string()
+        };
         let name = email.split('@').next().unwrap_or(&email).to_string();
         Ok(AccountConfig {
             id: self.id.clone(),
@@ -553,8 +677,16 @@ impl AddForm {
             signature: String::new(),
             address: email,
             username,
-            imap: ServerSettings::new(self.imap_host.trim(), port(&self.imap_port, "incoming")?, self.imap_security.clone()),
-            smtp: ServerSettings::new(self.smtp_host.trim(), port(&self.smtp_port, "outgoing")?, self.smtp_security.clone()),
+            imap: ServerSettings::new(
+                self.imap_host.trim(),
+                port(&self.imap_port, "incoming")?,
+                self.imap_security.clone(),
+            ),
+            smtp: ServerSettings::new(
+                self.smtp_host.trim(),
+                port(&self.smtp_port, "outgoing")?,
+                self.smtp_security.clone(),
+            ),
             credential,
             backfill: Default::default(),
             notify: Default::default(),
@@ -607,7 +739,12 @@ impl AddForm {
                     self.detect = Detect::Found(found.source.describe());
                 }
                 Ok(None) | Err(TryRecvError::Disconnected) => {
-                    let domain = self.email().rsplit('@').next().unwrap_or_default().to_string();
+                    let domain = self
+                        .email()
+                        .rsplit('@')
+                        .next()
+                        .unwrap_or_default()
+                        .to_string();
                     if self.imap_host.is_empty() {
                         self.imap_host = format!("imap.{domain}");
                         self.smtp_host = format!("smtp.{domain}");
@@ -657,14 +794,22 @@ impl AddForm {
     }
 
     fn start_oauth(&mut self, provider: Provider, env: &Env, ctx: &egui::Context) {
-        let Some(client) = oauth::client_for(provider) else { return };
+        let Some(client) = oauth::client_for(provider) else {
+            return;
+        };
         let (tx, rx) = channel();
         let opener = env.opener.clone();
         let email = self.email();
         let ctx = ctx.clone();
         self.oauth_error = None;
         std::thread::spawn(move || {
-            let result = oauth::sign_in(&oauth::endpoints(provider), &client, &email, &*opener, Duration::from_secs(300));
+            let result = oauth::sign_in(
+                &oauth::endpoints(provider),
+                &client,
+                &email,
+                &*opener,
+                Duration::from_secs(300),
+            );
             let _ = tx.send(result);
             ctx.request_repaint();
         });
@@ -672,7 +817,9 @@ impl AddForm {
     }
 
     fn server_rows(&mut self, ui: &mut Ui) {
-        let options = || [Security::Tls, Security::StartTls, Security::Plain].map(|s| (s.clone(), sec_label(&s)));
+        let options = || {
+            [Security::Tls, Security::StartTls, Security::Plain].map(|s| (s.clone(), sec_label(&s)))
+        };
         row(ui, "user name", |ui| {
             field(ui, &mut self.username, "usually your email address");
         });
@@ -704,96 +851,286 @@ impl AddForm {
         let mut run_test = false;
         let mut sign_in = None;
         page(ui, |ui| {
-            section(ui, "add account", "your address first, the rest is looked up", |ui| {
-                if !self.jmap {
-                    ui.checkbox(&mut self.nostr, "nostr account (NIP-17 private messages)");
-                }
-                if !self.nostr {
-                    ui.checkbox(&mut self.jmap, "JMAP account (Fastmail, Stalwart)");
-                }
-                if self.nostr {
-                    row(ui, "nsec or bunker", |ui| {
-                        secret(ui, &mut self.password);
-                    });
-                    if self.is_bunker() {
-                        let connected = matches!(&self.bunker_user, Some((u, _)) if *u == self.password.trim());
-                        if let (true, Some((_, user))) = (connected, &self.bunker_user) {
-                            let npub = nostr_sdk::PublicKey::from_hex(user).ok().and_then(|k| nostr_sdk::ToBech32::to_bech32(&k).ok()).unwrap_or_else(|| user.clone());
-                            status(ui, true, &format!("Connected to the bunker as {npub}. No nsec is stored."));
-                        } else if self.bunker_rx.is_some() {
-                            hint(ui, "Waiting for the bunker to approve. Check your signer app.");
-                        } else {
-                            if ui.add(Key::new("connect bunker").outline(VALUE).min_width(130.0)).clicked() {
-                                self.start_bunker(ui.ctx());
-                            }
-                            if let Some(e) = &self.bunker_error {
-                                status(ui, false, e);
+            section(
+                ui,
+                "add account",
+                "your address first, the rest is looked up",
+                |ui| {
+                    if !self.jmap {
+                        ui.checkbox(&mut self.nostr, "nostr account (NIP-17 private messages)");
+                    }
+                    if !self.nostr {
+                        ui.checkbox(&mut self.jmap, "JMAP account (Fastmail, Stalwart)");
+                    }
+                    if self.nostr {
+                        row(ui, "nsec or bunker", |ui| {
+                            secret(ui, &mut self.password);
+                        });
+                        if self.is_bunker() {
+                            let connected = matches!(&self.bunker_user, Some((u, _)) if *u == self.password.trim());
+                            if let (true, Some((_, user))) = (connected, &self.bunker_user) {
+                                let npub = nostr_sdk::PublicKey::from_hex(user)
+                                    .ok()
+                                    .and_then(|k| nostr_sdk::ToBech32::to_bech32(&k).ok())
+                                    .unwrap_or_else(|| user.clone());
+                                status(
+                                    ui,
+                                    true,
+                                    &format!(
+                                        "Connected to the bunker as {npub}. No nsec is stored."
+                                    ),
+                                );
+                            } else if self.bunker_rx.is_some() {
+                                hint(
+                                    ui,
+                                    "Waiting for the bunker to approve. Check your signer app.",
+                                );
+                            } else {
+                                if ui
+                                    .add(Key::new("connect bunker").outline(VALUE).min_width(130.0))
+                                    .clicked()
+                                {
+                                    self.start_bunker(ui.ctx());
+                                }
+                                if let Some(e) = &self.bunker_error {
+                                    status(ui, false, e);
+                                }
                             }
                         }
-                    }
-                    row(ui, "name", |ui| {
-                        field(ui, &mut self.name, "profile name, or a short npub");
-                    });
-                    row(ui, "relays", |ui| {
-                        field(ui, &mut self.relays, "wss://relay.example");
-                    });
-                    hint(ui, "Leave relays empty to use your kind 10050 list, then your NIP-65 relays, then the defaults.");
-                    let parsed = self.config();
-                    self.test.show(ui, parsed.as_ref().ok(), false);
-                    if let Some(e) = &self.saved_error {
-                        status(ui, false, e);
-                    }
-                    let asked = self.test.inbox_missing.load(std::sync::atomic::Ordering::SeqCst) && !self.test.running();
-                    if asked && self.publish_inbox.is_none() {
-                        status(ui, false, "Publish your DM relay list?");
-                        hint(ui, "You have no kind 10050 list, so other people cannot tell where to send you messages.");
-                        ui.horizontal(|ui| {
-                            if ui.add(Key::new("publish relay list").solid(READOUT)).clicked() {
-                                self.publish_inbox = Some(true);
+                        row(ui, "name", |ui| {
+                            field(ui, &mut self.name, "profile name, or a short npub");
+                        });
+                        row(ui, "relays", |ui| {
+                            field(ui, &mut self.relays, "wss://relay.example");
+                        });
+                        hint(
+                            ui,
+                            "Leave relays empty to use your kind 10050 list, then your NIP-65 relays, then the defaults.",
+                        );
+                        let parsed = self.config();
+                        self.test.show(ui, parsed.as_ref().ok(), false);
+                        if let Some(e) = &self.saved_error {
+                            status(ui, false, e);
+                        }
+                        let asked = self
+                            .test
+                            .inbox_missing
+                            .load(std::sync::atomic::Ordering::SeqCst)
+                            && !self.test.running();
+                        if asked && self.publish_inbox.is_none() {
+                            status(ui, false, "Publish your DM relay list?");
+                            hint(
+                                ui,
+                                "You have no kind 10050 list, so other people cannot tell where to send you messages.",
+                            );
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .add(Key::new("publish relay list").solid(READOUT))
+                                    .clicked()
+                                {
+                                    self.publish_inbox = Some(true);
+                                }
+                                if ui.add(Key::new("not now").outline(VALUE)).clicked() {
+                                    self.publish_inbox = Some(false);
+                                }
+                            });
+                        }
+                        let answered = !asked || self.publish_inbox.is_some();
+                        let tested =
+                            self.test.all_ok() && self.test.for_key == self.key() && answered;
+                        form_footer(ui, |ui| {
+                            let ok = parsed.is_ok();
+                            if ui
+                                .add(
+                                    Key::new("save and sync")
+                                        .solid(READOUT)
+                                        .min_width(130.0)
+                                        .enabled(tested && ok),
+                                )
+                                .clicked()
+                            {
+                                if let Ok(cfg) = &parsed {
+                                    event = AddEvent::Save(cfg.clone());
+                                }
                             }
-                            if ui.add(Key::new("not now").outline(VALUE)).clicked() {
-                                self.publish_inbox = Some(false);
+                            if ui
+                                .add(
+                                    Key::new("test connection")
+                                        .outline(VALUE)
+                                        .min_width(130.0)
+                                        .enabled(ok && !self.test.running()),
+                                )
+                                .clicked()
+                            {
+                                run_test = true;
+                            }
+                            if !self.first
+                                && ui
+                                    .add(Key::new("cancel").outline(VALUE).min_width(90.0))
+                                    .clicked()
+                            {
+                                event = AddEvent::Cancel;
                             }
                         });
+                        return;
                     }
-                    let answered = !asked || self.publish_inbox.is_some();
-                    let tested = self.test.all_ok() && self.test.for_key == self.key() && answered;
-                    form_footer(ui, |ui| {
-                        let ok = parsed.is_ok();
-                        if ui.add(Key::new("save and sync").solid(READOUT).min_width(130.0).enabled(tested && ok)).clicked() {
-                            if let Ok(cfg) = &parsed {
-                                event = AddEvent::Save(cfg.clone());
+                    row(ui, "email", |ui| {
+                        let r = field_then(ui, &mut self.email, "you@example.com", 110.0, |ui| {
+                            detect = ui
+                                .add(Key::new("detect").outline(VALUE).min_width(90.0))
+                                .clicked();
+                        });
+                        if submitted(ui, &r)
+                            || (r.lost_focus() && self.email() != self.detected_for)
+                        {
+                            detect = true;
+                        }
+                    });
+                    if self.jmap {
+                        row(ui, "session url", |ui| {
+                            field(
+                                ui,
+                                &mut self.jmap_url,
+                                "https://api.fastmail.com or a session url",
+                            );
+                        });
+                        row(ui, "user name", |ui| {
+                            field(ui, &mut self.username, "usually your email address");
+                        });
+                        row(ui, "password", |ui| {
+                            secret(ui, &mut self.password);
+                        });
+                        let parsed = self.config();
+                        self.test.show(ui, parsed.as_ref().ok(), false);
+                        if let Err(e) = &parsed {
+                            if !self.email.is_empty() && self.test.results.is_empty() {
+                                hint(ui, e);
                             }
                         }
-                        if ui.add(Key::new("test connection").outline(VALUE).min_width(130.0).enabled(ok && !self.test.running())).clicked() {
-                            run_test = true;
+                        if let Some(e) = &self.saved_error {
+                            status(ui, false, e);
                         }
-                        if !self.first && ui.add(Key::new("cancel").outline(VALUE).min_width(90.0)).clicked() {
-                            event = AddEvent::Cancel;
-                        }
-                    });
-                    return;
-                }
-                row(ui, "email", |ui| {
-                    let r = field_then(ui, &mut self.email, "you@example.com", 110.0, |ui| {
-                        detect = ui.add(Key::new("detect").outline(VALUE).min_width(90.0)).clicked();
-                    });
-                    if submitted(ui, &r) || (r.lost_focus() && self.email() != self.detected_for) {
-                        detect = true;
+                        let tested = self.test.all_ok() && self.test.for_key == self.key();
+                        form_footer(ui, |ui| {
+                            let ok = parsed.is_ok();
+                            if ui
+                                .add(
+                                    Key::new("save and sync")
+                                        .solid(READOUT)
+                                        .min_width(130.0)
+                                        .enabled(tested && ok),
+                                )
+                                .clicked()
+                            {
+                                if let Ok(cfg) = &parsed {
+                                    event = AddEvent::Save(cfg.clone());
+                                }
+                            }
+                            if ui
+                                .add(
+                                    Key::new("test connection")
+                                        .outline(VALUE)
+                                        .min_width(130.0)
+                                        .enabled(ok && !self.test.running()),
+                                )
+                                .clicked()
+                            {
+                                run_test = true;
+                            }
+                            if !self.first
+                                && ui
+                                    .add(Key::new("cancel").outline(VALUE).min_width(90.0))
+                                    .clicked()
+                            {
+                                event = AddEvent::Cancel;
+                            }
+                        });
+                        return;
                     }
-                });
-                if self.jmap {
-                    row(ui, "session url", |ui| {
-                        field(ui, &mut self.jmap_url, "https://api.fastmail.com or a session url");
-                    });
-                    row(ui, "user name", |ui| {
-                        field(ui, &mut self.username, "usually your email address");
-                    });
-                    row(ui, "password", |ui| {
-                        secret(ui, &mut self.password);
-                    });
+                    match &self.detect {
+                        Detect::Idle => {}
+                        Detect::Running(_) => {
+                            Line::new()
+                                .measured("looking up server settings")
+                                .size(11.0)
+                                .show(ui);
+                        }
+                        Detect::Found(source) => {
+                            status(ui, true, &format!("Found settings from the {source}"))
+                        }
+                        Detect::Missing => {
+                            note(
+                                ui,
+                                "No settings found for this domain. Fill them in under edit server settings.",
+                                WARN,
+                            );
+                        }
+                    }
+                    if !self.imap_host.is_empty() {
+                        let imap = ServerSettings::new(
+                            &self.imap_host,
+                            self.imap_port.parse().unwrap_or(0),
+                            self.imap_security.clone(),
+                        );
+                        let smtp = ServerSettings::new(
+                            &self.smtp_host,
+                            self.smtp_port.parse().unwrap_or(0),
+                            self.smtp_security.clone(),
+                        );
+                        reading(ui, "incoming", sec_summary(&imap));
+                        reading(ui, "outgoing", sec_summary(&smtp));
+                    }
+                    ui.add_space(2.0);
+                    ui.checkbox(&mut self.edit, "edit server settings");
+                    if self.edit {
+                        self.server_rows(ui);
+                    }
+                    ui.add_space(6.0);
+                    if let Some((provider, _)) = &self.oauth {
+                        status(ui, true, &format!("Signed in with {}", provider.name()));
+                        if ui
+                            .add(Key::new("use a password instead").outline(VALUE))
+                            .clicked()
+                        {
+                            self.oauth = None;
+                        }
+                    } else {
+                        row(ui, "password", |ui| {
+                            secret(ui, &mut self.password);
+                        });
+                        if let Some(provider) = self.provider {
+                            if oauth::client_for(provider).is_some() {
+                                if self.oauth_rx.is_some() {
+                                    Line::new()
+                                        .measured(format!(
+                                            "waiting for {} in your browser",
+                                            provider.name()
+                                        ))
+                                        .size(11.0)
+                                        .show(ui);
+                                } else if ui
+                                    .add(
+                                        Key::new(format!("sign in with {}", provider.name()))
+                                            .solid(READOUT),
+                                    )
+                                    .clicked()
+                                {
+                                    sign_in = Some(provider);
+                                }
+                            } else {
+                                note(ui, oauth::missing_client_note(provider), WARN);
+                            }
+                        }
+                        if let Some(e) = &self.oauth_error {
+                            status(ui, false, e);
+                        }
+                    }
+                    ui.add_space(6.0);
                     let parsed = self.config();
-                    self.test.show(ui, parsed.as_ref().ok(), false);
+                    let offered = self
+                        .provider
+                        .is_some_and(|p| oauth::client_for(p).is_some());
+                    self.test.show(ui, parsed.as_ref().ok(), offered);
                     if let Err(e) = &parsed {
                         if !self.email.is_empty() && self.test.results.is_empty() {
                             hint(ui, e);
@@ -804,99 +1141,47 @@ impl AddForm {
                     }
                     let tested = self.test.all_ok() && self.test.for_key == self.key();
                     form_footer(ui, |ui| {
-                        let ok = parsed.is_ok();
-                        if ui.add(Key::new("save and sync").solid(READOUT).min_width(130.0).enabled(tested && ok)).clicked() {
-                            if let Ok(cfg) = &parsed {
+                        if let Ok(cfg) = &parsed {
+                            if ui
+                                .add(
+                                    Key::new("save and sync")
+                                        .solid(READOUT)
+                                        .min_width(130.0)
+                                        .enabled(tested),
+                                )
+                                .clicked()
+                            {
                                 event = AddEvent::Save(cfg.clone());
                             }
+                        } else {
+                            ui.add(
+                                Key::new("save and sync")
+                                    .solid(READOUT)
+                                    .min_width(130.0)
+                                    .enabled(false),
+                            );
                         }
-                        if ui.add(Key::new("test connection").outline(VALUE).min_width(130.0).enabled(ok && !self.test.running())).clicked() {
+                        if ui
+                            .add(
+                                Key::new("test connection")
+                                    .outline(VALUE)
+                                    .min_width(130.0)
+                                    .enabled(parsed.is_ok() && !self.test.running()),
+                            )
+                            .clicked()
+                        {
                             run_test = true;
                         }
-                        if !self.first && ui.add(Key::new("cancel").outline(VALUE).min_width(90.0)).clicked() {
+                        if !self.first
+                            && ui
+                                .add(Key::new("cancel").outline(VALUE).min_width(90.0))
+                                .clicked()
+                        {
                             event = AddEvent::Cancel;
                         }
                     });
-                    return;
-                }
-                match &self.detect {
-                    Detect::Idle => {}
-                    Detect::Running(_) => {
-                        Line::new().measured("looking up server settings").size(11.0).show(ui);
-                    }
-                    Detect::Found(source) => status(ui, true, &format!("Found settings from the {source}")),
-                    Detect::Missing => {
-                        note(ui, "No settings found for this domain. Fill them in under edit server settings.", WARN);
-                    }
-                }
-                if !self.imap_host.is_empty() {
-                    let imap = ServerSettings::new(&self.imap_host, self.imap_port.parse().unwrap_or(0), self.imap_security.clone());
-                    let smtp = ServerSettings::new(&self.smtp_host, self.smtp_port.parse().unwrap_or(0), self.smtp_security.clone());
-                    reading(ui, "incoming", sec_summary(&imap));
-                    reading(ui, "outgoing", sec_summary(&smtp));
-                }
-                ui.add_space(2.0);
-                ui.checkbox(&mut self.edit, "edit server settings");
-                if self.edit {
-                    self.server_rows(ui);
-                }
-                ui.add_space(6.0);
-                if let Some((provider, _)) = &self.oauth {
-                    status(ui, true, &format!("Signed in with {}", provider.name()));
-                    if ui.add(Key::new("use a password instead").outline(VALUE)).clicked() {
-                        self.oauth = None;
-                    }
-                } else {
-                    row(ui, "password", |ui| {
-                        secret(ui, &mut self.password);
-                    });
-                    if let Some(provider) = self.provider {
-                        if oauth::client_for(provider).is_some() {
-                            if self.oauth_rx.is_some() {
-                                Line::new().measured(format!("waiting for {} in your browser", provider.name())).size(11.0).show(ui);
-                            } else if ui.add(Key::new(format!("sign in with {}", provider.name())).solid(READOUT)).clicked() {
-                                sign_in = Some(provider);
-                            }
-                        } else {
-                            note(ui, oauth::missing_client_note(provider), WARN);
-                        }
-                    }
-                    if let Some(e) = &self.oauth_error {
-                        status(ui, false, e);
-                    }
-                }
-                ui.add_space(6.0);
-                let parsed = self.config();
-                let offered = self.provider.is_some_and(|p| oauth::client_for(p).is_some());
-                self.test.show(ui, parsed.as_ref().ok(), offered);
-                if let Err(e) = &parsed {
-                    if !self.email.is_empty() && self.test.results.is_empty() {
-                        hint(ui, e);
-                    }
-                }
-                if let Some(e) = &self.saved_error {
-                    status(ui, false, e);
-                }
-                let tested = self.test.all_ok() && self.test.for_key == self.key();
-                form_footer(ui, |ui| {
-                    if let Ok(cfg) = &parsed {
-                        if ui.add(Key::new("save and sync").solid(READOUT).min_width(130.0).enabled(tested)).clicked() {
-                            event = AddEvent::Save(cfg.clone());
-                        }
-                    } else {
-                        ui.add(Key::new("save and sync").solid(READOUT).min_width(130.0).enabled(false));
-                    }
-                    if ui
-                        .add(Key::new("test connection").outline(VALUE).min_width(130.0).enabled(parsed.is_ok() && !self.test.running()))
-                        .clicked()
-                    {
-                        run_test = true;
-                    }
-                    if !self.first && ui.add(Key::new("cancel").outline(VALUE).min_width(90.0)).clicked() {
-                        event = AddEvent::Cancel;
-                    }
-                });
-            });
+                },
+            );
         });
         if detect {
             self.start_detect(env, &ctx);
@@ -951,7 +1236,12 @@ pub const ALLOW_OPEN_KEY: &str = "attachments.allow_open";
 pub const IMAGE_TRUST_KIND: &str = "image-trust";
 
 pub fn allow_open_setting(store: &Store) -> bool {
-    store.get(SETTINGS_KIND, ALLOW_OPEN_KEY).ok().flatten().map(|v| v.as_slice() != b"0").unwrap_or(true)
+    store
+        .get(SETTINGS_KIND, ALLOW_OPEN_KEY)
+        .ok()
+        .flatten()
+        .map(|v| v.as_slice() != b"0")
+        .unwrap_or(true)
 }
 
 pub fn default_data_dir() -> PathBuf {
@@ -962,11 +1252,18 @@ pub fn default_data_dir() -> PathBuf {
     if let Some(dir) = crate::store::android::data_dir() {
         return dir;
     }
-    dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("mailbench")
+    dirs::data_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("mailbench")
 }
 
 impl Shell {
-    pub fn new(dir: PathBuf, keychain: Rc<dyn Keychain>, env: Env, kdf: Option<KdfParams>) -> Shell {
+    pub fn new(
+        dir: PathBuf,
+        keychain: Rc<dyn Keychain>,
+        env: Env,
+        kdf: Option<KdfParams>,
+    ) -> Shell {
         let mut shell = Shell {
             dir,
             keychain,
@@ -987,7 +1284,13 @@ impl Shell {
         shell
     }
 
-    pub fn with_open_dir(dir: PathBuf, keychain: Rc<dyn Keychain>, env: Env, kdf: Option<KdfParams>, open_dir: PathBuf) -> Shell {
+    pub fn with_open_dir(
+        dir: PathBuf,
+        keychain: Rc<dyn Keychain>,
+        env: Env,
+        kdf: Option<KdfParams>,
+        open_dir: PathBuf,
+    ) -> Shell {
         crate::attach::wipe_open_dir(&open_dir);
         let mut shell = Shell::new(dir, keychain, env, kdf);
         shell.open_dir = open_dir;
@@ -1037,8 +1340,13 @@ impl Shell {
     fn apply_open_settings(&mut self) {
         let allow = self.store.as_ref().map(allow_open_setting).unwrap_or(true);
         let dir = self.open_dir.clone();
-        let trusted: std::collections::HashSet<String> =
-            self.store.as_ref().and_then(|s| s.list(IMAGE_TRUST_KIND).ok()).unwrap_or_default().into_iter().collect();
+        let trusted: std::collections::HashSet<String> = self
+            .store
+            .as_ref()
+            .and_then(|s| s.list(IMAGE_TRUST_KIND).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
         let saver = self.store.as_ref().and_then(|s| s.try_clone().ok());
         if let Screen::Main(m) = &mut self.screen {
             m.app.allow_open = allow;
@@ -1070,7 +1378,11 @@ impl Shell {
         let methods = match Store::methods(&db) {
             Ok(m) => m,
             Err(e) => {
-                self.screen = Screen::Unlock(UnlockForm::new(Some(format!("Could not read the data file: {e}")), None, false));
+                self.screen = Screen::Unlock(UnlockForm::new(
+                    Some(format!("Could not read the data file: {e}")),
+                    None,
+                    false,
+                ));
                 return;
             }
         };
@@ -1083,9 +1395,12 @@ impl Shell {
                 }
                 Err(e) => {
                     note = Some(if methods.password {
-                        "The system keychain is not available, so unlock with your password.".to_string()
+                        "The system keychain is not available, so unlock with your password."
+                            .to_string()
                     } else {
-                        format!("The system keychain did not unlock your data: {e}. It is the only way in, so unlock it and restart.")
+                        format!(
+                            "The system keychain did not unlock your data: {e}. It is the only way in, so unlock it and restart."
+                        )
                     });
                 }
             }
@@ -1110,7 +1425,10 @@ impl Shell {
             self.screen = Screen::Add(Box::new(AddForm::new(true)), None);
             return;
         }
-        let setups: Vec<_> = configs.iter().filter_map(|c| accounts::setup_for(c, store).ok()).collect();
+        let setups: Vec<_> = configs
+            .iter()
+            .filter_map(|c| accounts::setup_for(c, store).ok())
+            .collect();
         let Ok(clone) = store.try_clone() else { return };
         let real = RealStore::open(clone, setups);
         let prefs = crate::prefs::load(store);
@@ -1216,11 +1534,14 @@ impl Shell {
     }
 
     fn kdf(&self) -> KdfParams {
-        self.kdf.unwrap_or_else(|| KdfParams::calibrate(Duration::from_millis(500)))
+        self.kdf
+            .unwrap_or_else(|| KdfParams::calibrate(Duration::from_millis(500)))
     }
 
     fn submit_first(&mut self) {
-        let Screen::First(form) = &mut self.screen else { return };
+        let Screen::First(form) = &mut self.screen else {
+            return;
+        };
         if form.problem().is_some() {
             return;
         }
@@ -1229,7 +1550,8 @@ impl Shell {
         let kdf = self.kdf();
         let db = self.db_path();
         let _ = std::fs::create_dir_all(&self.dir);
-        let keychain: Option<&dyn Keychain> = (mode != Protect::Password).then_some(&*self.keychain);
+        let keychain: Option<&dyn Keychain> =
+            (mode != Protect::Password).then_some(&*self.keychain);
         let pw = (mode != Protect::Keychain).then(|| (password.as_str(), kdf));
         match Store::create(&db, keychain, pw) {
             Ok(store) => self.opened(store),
@@ -1248,7 +1570,9 @@ impl Shell {
 
     fn submit_unlock(&mut self) {
         let db = self.db_path();
-        let Screen::Unlock(form) = &mut self.screen else { return };
+        let Screen::Unlock(form) = &mut self.screen else {
+            return;
+        };
         if form.working.is_some() {
             return;
         }
@@ -1266,7 +1590,9 @@ impl Shell {
     }
 
     fn poll_unlock(&mut self) {
-        let Screen::Unlock(form) = &mut self.screen else { return };
+        let Screen::Unlock(form) = &mut self.screen else {
+            return;
+        };
         let Some(w) = &form.working else { return };
         let result = match w.rx.try_recv() {
             Ok(r) => r,
@@ -1286,14 +1612,16 @@ impl Shell {
     }
 
     fn reopen_settings(&mut self, select: Option<&str>) {
-        if !std::mem::take(&mut self.return_to_settings) || !matches!(self.screen, Screen::Main(_)) {
+        if !std::mem::take(&mut self.return_to_settings) || !matches!(self.screen, Screen::Main(_))
+        {
             return;
         }
         self.open_settings();
         if let (Some(form), Some(id)) = (&mut self.settings, select) {
             form.focus_account(id);
         } else if let Some(form) = &mut self.settings {
-            form.page.open_section(crate::settings_page::Section::Accounts);
+            form.page
+                .open_section(crate::settings_page::Section::Accounts);
         }
     }
 
@@ -1342,7 +1670,9 @@ impl Shell {
                 AddEvent::None => {}
                 AddEvent::Save(cfg) => self.save_account(cfg),
                 AddEvent::Cancel => {
-                    let Screen::Add(_, back) = std::mem::replace(&mut self.screen, Screen::First(FirstForm::new(true))) else {
+                    let Screen::Add(_, back) =
+                        std::mem::replace(&mut self.screen, Screen::First(FirstForm::new(true)))
+                    else {
                         return;
                     };
                     match back {
@@ -1362,8 +1692,12 @@ impl Shell {
     }
 
     fn settings_ui(&mut self, ui: &mut Ui) {
-        let (Some(form), Some(store)) = (&mut self.settings, &self.store) else { return };
-        let kdf = self.kdf.unwrap_or_else(|| KdfParams::calibrate(Duration::from_millis(500)));
+        let (Some(form), Some(store)) = (&mut self.settings, &self.store) else {
+            return;
+        };
+        let kdf = self
+            .kdf
+            .unwrap_or_else(|| KdfParams::calibrate(Duration::from_millis(500)));
         let infos = match &self.screen {
             Screen::Main(m) => m.app.store.accounts(),
             _ => Vec::new(),
@@ -1383,7 +1717,10 @@ impl Shell {
             SettingsEvent::AddAccount => {
                 self.settings = None;
                 self.return_to_settings = true;
-                let back = match std::mem::replace(&mut self.screen, Screen::First(FirstForm::new(true))) {
+                let back = match std::mem::replace(
+                    &mut self.screen,
+                    Screen::First(FirstForm::new(true)),
+                ) {
                     Screen::Main(m) => Some(m),
                     _ => None,
                 };
@@ -1404,14 +1741,24 @@ pub fn surface_screen_rect(width: i32, height: i32, pixels_per_point: f32) -> Op
     if width <= 0 || height <= 0 || pixels_per_point <= 0.0 {
         return None;
     }
-    Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width as f32 / pixels_per_point, height as f32 / pixels_per_point)))
+    Some(egui::Rect::from_min_size(
+        egui::Pos2::ZERO,
+        egui::vec2(
+            width as f32 / pixels_per_point,
+            height as f32 / pixels_per_point,
+        ),
+    ))
 }
 
 impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let focused = ui.input(|i| i.focused);
         if focused && !self.had_focus {
-            crate::attach::sweep_open_dir(&self.open_dir, std::time::SystemTime::now(), crate::attach::OPEN_COPY_LIFETIME);
+            crate::attach::sweep_open_dir(
+                &self.open_dir,
+                std::time::SystemTime::now(),
+                crate::attach::OPEN_COPY_LIFETIME,
+            );
         }
         self.had_focus = focused;
         egui::CentralPanel::no_frame().show(ui, |ui| self.show(ui));

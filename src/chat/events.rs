@@ -28,7 +28,11 @@ pub struct ChatState {
 
 impl ChatState {
     pub fn new(me: MemberId) -> ChatState {
-        ChatState { me, online: true, ..Default::default() }
+        ChatState {
+            me,
+            online: true,
+            ..Default::default()
+        }
     }
 
     pub fn room(&self, id: &RoomId) -> Option<&Room> {
@@ -41,12 +45,21 @@ impl ChatState {
 
     pub fn ordered_rooms(&self) -> Vec<&Room> {
         let mut out: Vec<&Room> = self.rooms.iter().collect();
-        out.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(b.activity().cmp(&a.activity())).then(a.id.cmp(&b.id)));
+        out.sort_by(|a, b| {
+            b.pinned
+                .cmp(&a.pinned)
+                .then(b.activity().cmp(&a.activity()))
+                .then(a.id.cmp(&b.id))
+        });
         out
     }
 
     pub fn total_unread(&self) -> u32 {
-        self.rooms.iter().filter(|r| !r.muted).map(|r| r.unread).sum()
+        self.rooms
+            .iter()
+            .filter(|r| !r.muted)
+            .map(|r| r.unread)
+            .sum()
     }
 
     pub fn thread(&self, room: &RoomId) -> &[ChatMessage] {
@@ -82,11 +95,18 @@ impl ChatState {
     }
 
     pub fn prepend_older(&mut self, older: Vec<ChatMessage>) -> usize {
-        older.into_iter().filter(|m| self.insert_message(m.clone())).count()
+        older
+            .into_iter()
+            .filter(|m| self.insert_message(m.clone()))
+            .count()
     }
 
     pub fn refresh_last(&mut self, room: &RoomId) {
-        let last = self.messages.get(room).and_then(|l| l.iter().rev().next()).cloned();
+        let last = self
+            .messages
+            .get(room)
+            .and_then(|l| l.iter().rev().next())
+            .cloned();
         if let Some(r) = self.room_mut(room) {
             r.last_message = last;
         }
@@ -96,11 +116,15 @@ impl ChatState {
         let me = self.me.clone();
         let marker = self.reads.get(room).cloned();
         let list = self.messages.get(room).cloned().unwrap_or_default();
-        let after: &[ChatMessage] = match marker.and_then(|id| list.iter().position(|m| m.id == id)) {
+        let after: &[ChatMessage] = match marker.and_then(|id| list.iter().position(|m| m.id == id))
+        {
             Some(i) => &list[i + 1..],
             None => &list,
         };
-        let count = after.iter().filter(|m| m.sender != me && !m.deleted).count() as u32;
+        let count = after
+            .iter()
+            .filter(|m| m.sender != me && !m.deleted)
+            .count() as u32;
         if let Some(r) = self.room_mut(room) {
             r.unread = count;
         }
@@ -111,7 +135,10 @@ impl ChatState {
         let me = self.me.clone();
         let list = self.messages.get(room).cloned().unwrap_or_default();
         let after: u32 = match list.iter().position(|m| &m.id == up_to) {
-            Some(i) => list[i + 1..].iter().filter(|m| m.sender != me && !m.deleted).count() as u32,
+            Some(i) => list[i + 1..]
+                .iter()
+                .filter(|m| m.sender != me && !m.deleted)
+                .count() as u32,
             None => 0,
         };
         if let Some(r) = self.room_mut(room) {
@@ -141,13 +168,20 @@ impl ChatState {
                     if !muted && open != Some(&room) {
                         out.notify = Some((room.clone(), preview.id.clone()));
                     }
-                    self.typing.entry(room.clone()).or_default().retain(|t| t != &preview.sender);
+                    self.typing
+                        .entry(room.clone())
+                        .or_default()
+                        .retain(|t| t != &preview.sender);
                 }
                 out.touched.push(Touched::Message(room.clone(), id));
                 out.touched.push(Touched::Room(room));
             }
             ChatEvent::Edited { room, id, body } => {
-                if let Some(m) = self.messages.get_mut(&room).and_then(|l| l.iter_mut().find(|m| m.id == id)) {
+                if let Some(m) = self
+                    .messages
+                    .get_mut(&room)
+                    .and_then(|l| l.iter_mut().find(|m| m.id == id))
+                {
                     m.body = body;
                     m.edited = true;
                     out.touched.push(Touched::Message(room.clone(), id));
@@ -156,7 +190,11 @@ impl ChatState {
                 }
             }
             ChatEvent::Deleted { room, id } => {
-                if let Some(m) = self.messages.get_mut(&room).and_then(|l| l.iter_mut().find(|m| m.id == id)) {
+                if let Some(m) = self
+                    .messages
+                    .get_mut(&room)
+                    .and_then(|l| l.iter_mut().find(|m| m.id == id))
+                {
                     m.deleted = true;
                     m.body.clear();
                     m.attachments.clear();
@@ -166,8 +204,18 @@ impl ChatState {
                     out.touched.push(Touched::Room(room));
                 }
             }
-            ChatEvent::Reaction { room, id, emoji, member, added } => {
-                if let Some(m) = self.messages.get_mut(&room).and_then(|l| l.iter_mut().find(|m| m.id == id)) {
+            ChatEvent::Reaction {
+                room,
+                id,
+                emoji,
+                member,
+                added,
+            } => {
+                if let Some(m) = self
+                    .messages
+                    .get_mut(&room)
+                    .and_then(|l| l.iter_mut().find(|m| m.id == id))
+                {
                     match m.reactions.iter().position(|r| r.emoji == emoji) {
                         Some(i) => {
                             let r = &mut m.reactions[i];
@@ -179,7 +227,10 @@ impl ChatState {
                                 m.reactions.remove(i);
                             }
                         }
-                        None if added => m.reactions.push(Reaction { emoji, members: vec![member] }),
+                        None if added => m.reactions.push(Reaction {
+                            emoji,
+                            members: vec![member],
+                        }),
                         None => {}
                     }
                     out.touched.push(Touched::Message(room, id));
@@ -222,7 +273,11 @@ impl ChatState {
                 self.typing.remove(&id);
                 out.touched.push(Touched::RoomRemoved(id));
             }
-            ChatEvent::MemberChanged { room, member, present } => {
+            ChatEvent::MemberChanged {
+                room,
+                member,
+                present,
+            } => {
                 if let Some(r) = self.room_mut(&room) {
                     r.members.retain(|m| m.id != member.id);
                     if present {
@@ -231,7 +286,11 @@ impl ChatState {
                     out.touched.push(Touched::Room(room));
                 }
             }
-            ChatEvent::Read { room, member, up_to } => {
+            ChatEvent::Read {
+                room,
+                member,
+                up_to,
+            } => {
                 if member == self.me {
                     self.mark_read(&room, &up_to);
                     out.touched.push(Touched::Room(room));
@@ -259,7 +318,11 @@ mod tests {
         s.rooms.push(Room {
             id: id.clone(),
             name: "Crew".into(),
-            members: vec![Member::new("me", "Me"), Member::new("ann", "Ann Byrne"), Member::new("bo", "Bo Lind")],
+            members: vec![
+                Member::new("me", "Me"),
+                Member::new("ann", "Ann Byrne"),
+                Member::new("bo", "Bo Lind"),
+            ],
             created_at: 1,
             ..Default::default()
         });
@@ -287,7 +350,10 @@ mod tests {
         let (mut s, r) = state();
         s.apply(ChatEvent::NewMessage(msg("m1", &r, "me", 10, "mine")), None);
         assert_eq!(s.room(&r).unwrap().unread, 0);
-        let out = s.apply(ChatEvent::NewMessage(msg("m2", &r, "ann", 11, "yo")), Some(&r));
+        let out = s.apply(
+            ChatEvent::NewMessage(msg("m2", &r, "ann", 11, "yo")),
+            Some(&r),
+        );
         assert_eq!(out.notify, None);
         assert_eq!(s.room(&r).unwrap().unread, 1);
     }
@@ -306,7 +372,10 @@ mod tests {
     fn mark_read_counts_what_is_after_the_marker() {
         let (mut s, r) = state();
         for (i, id) in ["a", "b", "c"].iter().enumerate() {
-            s.apply(ChatEvent::NewMessage(msg(id, &r, "ann", 10 + i as i64, "x")), None);
+            s.apply(
+                ChatEvent::NewMessage(msg(id, &r, "ann", 10 + i as i64, "x")),
+                None,
+            );
         }
         s.mark_read(&r, &MessageId::new("b"));
         assert_eq!(s.room(&r).unwrap().unread, 1);
@@ -317,17 +386,39 @@ mod tests {
     #[test]
     fn edit_delete_and_reaction_events_reflect() {
         let (mut s, r) = state();
-        s.apply(ChatEvent::NewMessage(msg("a", &r, "ann", 10, "first")), None);
+        s.apply(
+            ChatEvent::NewMessage(msg("a", &r, "ann", 10, "first")),
+            None,
+        );
         let a = MessageId::new("a");
-        s.apply(ChatEvent::Edited { room: r.clone(), id: a.clone(), body: "second".into() }, None);
+        s.apply(
+            ChatEvent::Edited {
+                room: r.clone(),
+                id: a.clone(),
+                body: "second".into(),
+            },
+            None,
+        );
         assert!(s.message(&r, &a).unwrap().edited);
         assert_eq!(s.message(&r, &a).unwrap().body, "second");
-        let react = |added| ChatEvent::Reaction { room: r.clone(), id: a.clone(), emoji: "+1".into(), member: MemberId::new("bo"), added };
+        let react = |added| ChatEvent::Reaction {
+            room: r.clone(),
+            id: a.clone(),
+            emoji: "+1".into(),
+            member: MemberId::new("bo"),
+            added,
+        };
         s.apply(react(true), None);
         assert_eq!(s.message(&r, &a).unwrap().reactions.len(), 1);
         s.apply(react(false), None);
         assert!(s.message(&r, &a).unwrap().reactions.is_empty());
-        s.apply(ChatEvent::Deleted { room: r.clone(), id: a.clone() }, None);
+        s.apply(
+            ChatEvent::Deleted {
+                room: r.clone(),
+                id: a.clone(),
+            },
+            None,
+        );
         let m = s.message(&r, &a).unwrap();
         assert!(m.deleted && m.body.is_empty());
         assert_eq!(s.room(&r).unwrap().unread, 0);
@@ -337,7 +428,13 @@ mod tests {
     fn rooms_order_pinned_first_then_newest() {
         let (mut s, r) = state();
         for (id, at, pinned) in [("old", 5, false), ("new", 50, false), ("pin", 1, true)] {
-            s.rooms.push(Room { id: RoomId::new(id), name: id.into(), created_at: at, pinned, ..Default::default() });
+            s.rooms.push(Room {
+                id: RoomId::new(id),
+                name: id.into(),
+                created_at: at,
+                pinned,
+                ..Default::default()
+            });
         }
         let order: Vec<&str> = s.ordered_rooms().iter().map(|r| r.id.as_str()).collect();
         assert_eq!(order, vec!["pin", "new", "old", r.as_str()]);
@@ -346,13 +443,34 @@ mod tests {
     #[test]
     fn typing_member_changes_and_leave() {
         let (mut s, r) = state();
-        s.apply(ChatEvent::Typing { room: r.clone(), member: MemberId::new("ann"), on: true }, None);
+        s.apply(
+            ChatEvent::Typing {
+                room: r.clone(),
+                member: MemberId::new("ann"),
+                on: true,
+            },
+            None,
+        );
         assert_eq!(s.typing_in(&r), vec![MemberId::new("ann")]);
         s.apply(ChatEvent::NewMessage(msg("a", &r, "ann", 10, "x")), None);
         assert!(s.typing_in(&r).is_empty());
-        s.apply(ChatEvent::MemberChanged { room: r.clone(), member: Member::new("cy", "Cy"), present: true }, None);
+        s.apply(
+            ChatEvent::MemberChanged {
+                room: r.clone(),
+                member: Member::new("cy", "Cy"),
+                present: true,
+            },
+            None,
+        );
         assert_eq!(s.room(&r).unwrap().members.len(), 4);
-        s.apply(ChatEvent::MemberChanged { room: r.clone(), member: Member::new("cy", "Cy"), present: false }, None);
+        s.apply(
+            ChatEvent::MemberChanged {
+                room: r.clone(),
+                member: Member::new("cy", "Cy"),
+                present: false,
+            },
+            None,
+        );
         assert_eq!(s.room(&r).unwrap().members.len(), 3);
         let out = s.apply(ChatEvent::RoomLeft(r.clone()), None);
         assert!(s.room(&r).is_none());
@@ -361,7 +479,10 @@ mod tests {
 
     #[test]
     fn unnamed_group_title_lists_three_names_and_a_count() {
-        let mut room = Room { members: vec![Member::new("me", "Me")], ..Default::default() };
+        let mut room = Room {
+            members: vec![Member::new("me", "Me")],
+            ..Default::default()
+        };
         for (i, n) in ["Ann", "Bo", "Cy", "Di", "Ed"].iter().enumerate() {
             room.members.push(Member::new(&format!("u{i}"), n));
         }

@@ -22,12 +22,20 @@ fn headless_sway() -> Option<Sway> {
     if Command::new("sway").arg("--version").output().is_err() {
         return None;
     }
-    let root = tempfile::Builder::new().prefix("mbsway").tempdir().unwrap().keep();
+    let root = tempfile::Builder::new()
+        .prefix("mbsway")
+        .tempdir()
+        .unwrap()
+        .keep();
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
-    std::fs::write(root.join("config"), "xwayland disable\noutput HEADLESS-1 resolution 1280x720\ndefault_border none\n").unwrap();
+    std::fs::write(
+        root.join("config"),
+        "xwayland disable\noutput HEADLESS-1 resolution 1280x720\ndefault_border none\n",
+    )
+    .unwrap();
     let child = Command::new("sway")
         .args(["-c", root.join("config").to_str().unwrap()])
         .env_clear()
@@ -69,7 +77,10 @@ fn start(sway: &Sway, scratch: &Path, hook: &str) -> Run {
         .env("XDG_RUNTIME_DIR", &sway.root)
         .env("WAYLAND_DISPLAY", "wayland-1")
         .env("VK_ICD_FILENAMES", "/usr/share/vulkan/icd.d/lvp_icd.json")
-        .env("__EGL_VENDOR_LIBRARY_FILENAMES", "/usr/share/glvnd/egl_vendor.d/50_mesa.json")
+        .env(
+            "__EGL_VENDOR_LIBRARY_FILENAMES",
+            "/usr/share/glvnd/egl_vendor.d/50_mesa.json",
+        )
         .env("TMPDIR", &tmp)
         .env("MAILBENCH_DATA", &data)
         .env("MAILBENCH_PASSWORD", "pw")
@@ -85,7 +96,11 @@ fn start(sway: &Sway, scratch: &Path, hook: &str) -> Run {
             let _ = tx.send(line);
         }
     });
-    Run { child, lines: rx, open_dir: tmp.join(mailbench::attach::OPEN_DIR_NAME) }
+    Run {
+        child,
+        lines: rx,
+        open_dir: tmp.join(mailbench::attach::OPEN_DIR_NAME),
+    }
 }
 
 impl Run {
@@ -113,7 +128,11 @@ impl Run {
     }
 
     fn signal(&self, name: &str) {
-        let status = Command::new("kill").arg(format!("-{name}")).arg(self.child.id().to_string()).status().unwrap();
+        let status = Command::new("kill")
+            .arg(format!("-{name}"))
+            .arg(self.child.id().to_string())
+            .status()
+            .unwrap();
         assert!(status.success());
     }
 }
@@ -186,11 +205,19 @@ fn start_wipes_a_folder_left_by_a_killed_run() {
     first.wait_exit();
     let leftover = first.open_dir.clone();
     assert_eq!(copies(&leftover), 1, "SIGKILL should leave the copy behind");
-    let stale = std::fs::read_dir(&leftover).unwrap().next().unwrap().unwrap().path();
+    let stale = std::fs::read_dir(&leftover)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
     let mut second = start(&sway, dir.path(), "write");
     second.wait_for_copy();
     assert_eq!(copies(&second.open_dir), 1);
-    assert!(!stale.exists(), "leftover copy from the killed run survived the start");
+    assert!(
+        !stale.exists(),
+        "leftover copy from the killed run survived the start"
+    );
     second.signal("TERM");
     second.wait_exit();
     assert!(!second.open_dir.exists());

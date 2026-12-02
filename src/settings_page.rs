@@ -43,7 +43,13 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 5] = [Tab::Overview, Tab::Servers, Tab::Sync, Tab::Notifications, Tab::Danger];
+    pub const ALL: [Tab; 5] = [
+        Tab::Overview,
+        Tab::Servers,
+        Tab::Sync,
+        Tab::Notifications,
+        Tab::Danger,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -89,7 +95,14 @@ pub struct PageState {
 
 impl PageState {
     pub fn new() -> Self {
-        PageState { section: Section::General, level: Level::Sections, account: 0, tab: Tab::Overview, narrow: false, accounts: 0 }
+        PageState {
+            section: Section::General,
+            level: Level::Sections,
+            account: 0,
+            tab: Tab::Overview,
+            narrow: false,
+            accounts: 0,
+        }
     }
 
     pub fn showing_sections(&self) -> bool {
@@ -101,7 +114,9 @@ impl PageState {
     }
 
     pub fn showing_account(&self) -> bool {
-        self.section == Section::Accounts && self.accounts > 0 && (!self.narrow || self.level == Level::Account)
+        self.section == Section::Accounts
+            && self.accounts > 0
+            && (!self.narrow || self.level == Level::Account)
     }
 
     pub fn open_section(&mut self, section: Section) {
@@ -150,20 +165,29 @@ impl PageState {
     fn enter(&mut self) {
         match self.level {
             Level::Sections => self.level = Level::Page,
-            Level::Page if self.section == Section::Accounts && self.accounts > 0 => self.select_account(self.account),
+            Level::Page if self.section == Section::Accounts && self.accounts > 0 => {
+                self.select_account(self.account)
+            }
             _ => {}
         }
     }
 
     fn step(&mut self, delta: i32) {
-        let bump = |i: usize, len: usize| (i as i32 + delta).clamp(0, len.max(1) as i32 - 1) as usize;
-        let walking_sections = self.level == Level::Sections || (!self.narrow && self.level == Level::Page && self.section != Section::Accounts);
+        let bump =
+            |i: usize, len: usize| (i as i32 + delta).clamp(0, len.max(1) as i32 - 1) as usize;
+        let walking_sections = self.level == Level::Sections
+            || (!self.narrow && self.level == Level::Page && self.section != Section::Accounts);
         match self.level {
             _ if walking_sections => {
-                let at = Section::ALL.iter().position(|s| *s == self.section).unwrap_or(0);
+                let at = Section::ALL
+                    .iter()
+                    .position(|s| *s == self.section)
+                    .unwrap_or(0);
                 self.section = Section::ALL[bump(at, Section::ALL.len())];
             }
-            Level::Page if self.section == Section::Accounts => self.account = bump(self.account, self.accounts),
+            Level::Page if self.section == Section::Accounts => {
+                self.account = bump(self.account, self.accounts)
+            }
             _ => {}
         }
     }
@@ -189,11 +213,18 @@ mod tests {
     use super::*;
 
     fn wide() -> PageState {
-        PageState { accounts: 3, ..PageState::new() }
+        PageState {
+            accounts: 3,
+            ..PageState::new()
+        }
     }
 
     fn phone() -> PageState {
-        PageState { narrow: true, accounts: 3, ..PageState::new() }
+        PageState {
+            narrow: true,
+            accounts: 3,
+            ..PageState::new()
+        }
     }
 
     #[test]
@@ -201,7 +232,15 @@ mod tests {
         let mut s = wide();
         s.press(Nav::Up);
         assert_eq!(s.section, Section::General);
-        for want in [Section::Accounts, Section::Security, Section::MailHandling, Section::Agents, Section::Updates, Section::About, Section::About] {
+        for want in [
+            Section::Accounts,
+            Section::Security,
+            Section::MailHandling,
+            Section::Agents,
+            Section::Updates,
+            Section::About,
+            Section::About,
+        ] {
             s.press(Nav::Down);
             assert_eq!(s.section, want);
         }

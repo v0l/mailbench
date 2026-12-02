@@ -9,7 +9,11 @@ impl SpoofWarning {
     pub fn text(&self) -> String {
         match self {
             SpoofWarning::NameHasOtherAddress(a) => format!("name shows {a}, sender is different"),
-            SpoofWarning::Lookalike { domain, resembles } => format!("{} looks like {}", unicode_domain(domain), unicode_domain(resembles)),
+            SpoofWarning::Lookalike { domain, resembles } => format!(
+                "{} looks like {}",
+                unicode_domain(domain),
+                unicode_domain(resembles)
+            ),
             SpoofWarning::FirstTimeSender => "first time sender".to_string(),
         }
     }
@@ -20,17 +24,27 @@ impl SpoofWarning {
 }
 
 fn domain_of(address: &str) -> Option<String> {
-    address.trim().rsplit_once('@').map(|(_, d)| d.trim().trim_end_matches('.').to_lowercase()).filter(|d| !d.is_empty())
+    address
+        .trim()
+        .rsplit_once('@')
+        .map(|(_, d)| d.trim().trim_end_matches('.').to_lowercase())
+        .filter(|d| !d.is_empty())
 }
 
 fn embedded_address(name: &str) -> Option<String> {
-    name.split(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '(' | ')' | '"' | '\'' | ',' | ';' | '[' | ']'))
-        .find_map(|t| {
-            let (local, domain) = t.split_once('@')?;
-            let domain = domain.trim_end_matches('.');
-            let ok = !local.is_empty() && domain.contains('.') && !domain.starts_with('.');
-            ok.then(|| t.trim_end_matches('.').to_lowercase())
-        })
+    name.split(|c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '<' | '>' | '(' | ')' | '"' | '\'' | ',' | ';' | '[' | ']'
+            )
+    })
+    .find_map(|t| {
+        let (local, domain) = t.split_once('@')?;
+        let domain = domain.trim_end_matches('.');
+        let ok = !local.is_empty() && domain.contains('.') && !domain.starts_with('.');
+        ok.then(|| t.trim_end_matches('.').to_lowercase())
+    })
 }
 
 fn decode_punycode(input: &str) -> Option<String> {
@@ -57,7 +71,13 @@ fn decode_punycode(input: &str) -> Option<String> {
                 _ => return None,
             };
             i = i.checked_add(d.checked_mul(w)?)?;
-            let t = if k <= bias { TMIN } else if k >= bias + TMAX { TMAX } else { k - bias };
+            let t = if k <= bias {
+                TMIN
+            } else if k >= bias + TMAX {
+                TMAX
+            } else {
+                k - bias
+            };
             if d < t {
                 break;
             }
@@ -65,7 +85,11 @@ fn decode_punycode(input: &str) -> Option<String> {
             k += BASE;
         }
         let len = out.len() as u32 + 1;
-        let mut delta = if old == 0 { (i - old) / 700 } else { (i - old) / 2 };
+        let mut delta = if old == 0 {
+            (i - old) / 700
+        } else {
+            (i - old) / 2
+        };
         delta += delta / len;
         let mut k2 = 0;
         while delta > ((BASE - TMIN) * TMAX) / 2 {
@@ -121,7 +145,10 @@ fn confusable(c: char) -> char {
 }
 
 fn skeleton(domain: &str) -> String {
-    let lowered: String = unicode_domain(domain).chars().flat_map(|c| c.to_lowercase()).collect();
+    let lowered: String = unicode_domain(domain)
+        .chars()
+        .flat_map(|c| c.to_lowercase())
+        .collect();
     let mapped: String = lowered.chars().map(confusable).collect();
     mapped.replace("rn", "m").replace("vv", "w")
 }
@@ -131,8 +158,16 @@ fn edit_distance_one(a: &str, b: &str) -> bool {
     if a == b || a.len().abs_diff(b.len()) > 1 {
         return false;
     }
-    let (short, long) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
-    let prefix = short.iter().zip(long.iter()).take_while(|(x, y)| x == y).count();
+    let (short, long) = if a.len() <= b.len() {
+        (&a, &b)
+    } else {
+        (&b, &a)
+    };
+    let prefix = short
+        .iter()
+        .zip(long.iter())
+        .take_while(|(x, y)| x == y)
+        .count();
     if short.len() == long.len() {
         short[prefix + 1..] == long[prefix + 1..]
     } else {
@@ -158,8 +193,15 @@ fn resembles(domain: &str, known: &str) -> bool {
     }
     let (name, tld) = labels(&unicode_domain(domain));
     let (kname, ktld) = labels(&unicode_domain(known));
-    let digitless = |s: &str| s.chars().filter(|c| !c.is_ascii_digit()).collect::<String>();
-    name.chars().count() >= 6 && tld == ktld && digitless(&name) != digitless(&kname) && edit_distance_one(&name, &kname)
+    let digitless = |s: &str| {
+        s.chars()
+            .filter(|c| !c.is_ascii_digit())
+            .collect::<String>()
+    };
+    name.chars().count() >= 6
+        && tld == ktld
+        && digitless(&name) != digitless(&kname)
+        && edit_distance_one(&name, &kname)
 }
 
 pub const OPENED_MESSAGES_TO_KNOW: u32 = 2;
@@ -238,7 +280,13 @@ pub fn assess(from_name: &str, from_address: &str, known: &[String]) -> Vec<Spoo
     assess_with(from_name, from_address, known, None, 0)
 }
 
-pub fn assess_with(from_name: &str, from_address: &str, known: &[String], familiar: Option<&Familiarity>, received: i64) -> Vec<SpoofWarning> {
+pub fn assess_with(
+    from_name: &str,
+    from_address: &str,
+    known: &[String],
+    familiar: Option<&Familiarity>,
+    received: i64,
+) -> Vec<SpoofWarning> {
     let from = from_address.trim().to_lowercase();
     let mut out = Vec::new();
     if let Some(shown) = embedded_address(from_name).filter(|a| domain_of(a) != domain_of(&from)) {
@@ -255,11 +303,17 @@ pub fn assess_with(from_name: &str, from_address: &str, known: &[String], famili
             continue;
         }
         seen.push(kd.clone());
-        if known_lower.iter().any(|x| domain_of(x).as_deref() == Some(domain.as_str())) {
+        if known_lower
+            .iter()
+            .any(|x| domain_of(x).as_deref() == Some(domain.as_str()))
+        {
             break;
         }
         if resembles(&domain, &kd) {
-            out.push(SpoofWarning::Lookalike { domain: domain.clone(), resembles: kd });
+            out.push(SpoofWarning::Lookalike {
+                domain: domain.clone(),
+                resembles: kd,
+            });
             break;
         }
     }
@@ -280,7 +334,9 @@ mod tests {
     #[test]
     fn name_with_a_different_address_is_flagged() {
         let w = assess("support@paypal.com", "x@evil.test", &[]);
-        assert!(w.contains(&SpoofWarning::NameHasOtherAddress("support@paypal.com".into())));
+        assert!(w.contains(&SpoofWarning::NameHasOtherAddress(
+            "support@paypal.com".into()
+        )));
     }
 
     #[test]
@@ -316,30 +372,49 @@ mod tests {
     #[test]
     fn cyrillic_lookalike_domain_is_flagged() {
         let w = assess("Alice", "alice@раypal.com", &known());
-        assert!(w.iter().any(|x| matches!(x, SpoofWarning::Lookalike { resembles, .. } if resembles == "paypal.com")));
+        assert!(w.iter().any(
+            |x| matches!(x, SpoofWarning::Lookalike { resembles, .. } if resembles == "paypal.com")
+        ));
     }
 
     #[test]
     fn punycode_lookalike_domain_is_flagged() {
         assert_eq!(unicode_domain("xn--ypal-43d9g.com"), "раypal.com");
         let w = assess("Alice", "alice@xn--ypal-43d9g.com", &known());
-        assert!(w.iter().any(|x| matches!(x, SpoofWarning::Lookalike { .. })));
+        assert!(
+            w.iter()
+                .any(|x| matches!(x, SpoofWarning::Lookalike { .. }))
+        );
     }
 
     #[test]
     fn rn_for_m_and_digit_swaps_are_flagged() {
         let known = vec!["me@mircosoft.com".to_string()];
-        assert!(assess("x", "a@rnircosoft.com", &known).iter().any(|w| matches!(w, SpoofWarning::Lookalike { .. })));
+        assert!(
+            assess("x", "a@rnircosoft.com", &known)
+                .iter()
+                .any(|w| matches!(w, SpoofWarning::Lookalike { .. }))
+        );
         let known = vec!["me@google.com".to_string()];
-        assert!(assess("x", "a@g00gle.com", &known).iter().any(|w| matches!(w, SpoofWarning::Lookalike { .. })));
+        assert!(
+            assess("x", "a@g00gle.com", &known)
+                .iter()
+                .any(|w| matches!(w, SpoofWarning::Lookalike { .. }))
+        );
     }
 
     #[test]
     fn one_letter_typo_of_a_long_domain_is_flagged() {
         let w = assess("x", "a@exampel.org", &known());
-        assert!(!w.iter().any(|x| matches!(x, SpoofWarning::Lookalike { .. })));
+        assert!(
+            !w.iter()
+                .any(|x| matches!(x, SpoofWarning::Lookalike { .. }))
+        );
         let w = assess("x", "a@exmple.org", &known());
-        assert!(w.iter().any(|x| matches!(x, SpoofWarning::Lookalike { .. })));
+        assert!(
+            w.iter()
+                .any(|x| matches!(x, SpoofWarning::Lookalike { .. }))
+        );
     }
 
     #[test]
@@ -351,7 +426,10 @@ mod tests {
     #[test]
     fn another_mailbox_on_a_known_domain_is_not_flagged() {
         let known = vec!["service@paypal.com".to_string()];
-        assert_eq!(assess("PayPal", "info@paypal.com", &known), vec![SpoofWarning::FirstTimeSender]);
+        assert_eq!(
+            assess("PayPal", "info@paypal.com", &known),
+            vec![SpoofWarning::FirstTimeSender]
+        );
     }
 
     #[test]
@@ -364,7 +442,10 @@ mod tests {
     #[test]
     fn numbered_domains_are_not_lookalikes() {
         let known = vec!["a@example1.test".to_string()];
-        assert_eq!(assess("B", "b@example2.test", &known), vec![SpoofWarning::FirstTimeSender]);
+        assert_eq!(
+            assess("B", "b@example2.test", &known),
+            vec![SpoofWarning::FirstTimeSender]
+        );
     }
 
     #[test]
@@ -375,18 +456,39 @@ mod tests {
 
     #[test]
     fn list_sender_naming_a_list_address_on_its_own_domain_is_fine() {
-        let w = assess("dev@lists.example.org via Dev", "noreply@lists.example.org", &[]);
+        let w = assess(
+            "dev@lists.example.org via Dev",
+            "noreply@lists.example.org",
+            &[],
+        );
         assert_eq!(w, vec![SpoofWarning::FirstTimeSender]);
     }
 
     #[test]
     fn lookalike_text_shows_the_decoded_domain() {
-        let w = SpoofWarning::Lookalike { domain: "xn--ypal-43d9g.com".into(), resembles: "paypal.com".into() };
+        let w = SpoofWarning::Lookalike {
+            domain: "xn--ypal-43d9g.com".into(),
+            resembles: "paypal.com".into(),
+        };
         assert_eq!(w.text(), "раypal.com looks like paypal.com");
     }
 
-    fn item<'a>(from: &'a str, to: &[&'a str], written: bool, opened: bool, flagged: bool, date: i64) -> HistoryItem<'a> {
-        HistoryItem { from, to: to.to_vec(), written_by_user: written, opened, flagged, date }
+    fn item<'a>(
+        from: &'a str,
+        to: &[&'a str],
+        written: bool,
+        opened: bool,
+        flagged: bool,
+        date: i64,
+    ) -> HistoryItem<'a> {
+        HistoryItem {
+            from,
+            to: to.to_vec(),
+            written_by_user: written,
+            opened,
+            flagged,
+            date,
+        }
     }
 
     fn badge(f: &Familiarity, address: &str, date: i64) -> bool {
@@ -395,7 +497,17 @@ mod tests {
 
     #[test]
     fn anyone_the_user_wrote_to_in_any_folder_is_known() {
-        let f = Familiarity::build(&[item("me@home.test", &["zoe@zed.test"], true, true, false, 5)], &[]);
+        let f = Familiarity::build(
+            &[item(
+                "me@home.test",
+                &["zoe@zed.test"],
+                true,
+                true,
+                false,
+                5,
+            )],
+            &[],
+        );
         assert!(!badge(&f, "zoe@zed.test", 10));
         assert!(badge(&f, "yan@other.test", 10));
     }
@@ -417,7 +529,10 @@ mod tests {
         let once = Familiarity::build(&[item("ola@open.test", &[], false, true, false, 50)], &[]);
         assert!(badge(&once, "ola@open.test", 10));
         let twice = Familiarity::build(
-            &[item("ola@open.test", &[], false, true, false, 50), item("ola@open.test", &[], false, true, false, 60)],
+            &[
+                item("ola@open.test", &[], false, true, false, 50),
+                item("ola@open.test", &[], false, true, false, 60),
+            ],
             &[],
         );
         assert!(!badge(&twice, "ola@open.test", 10));
@@ -425,13 +540,29 @@ mod tests {
 
     #[test]
     fn domain_of_a_sent_recipient_is_known() {
-        let f = Familiarity::build(&[item("me@home.test", &["boss@corp.test"], true, true, false, 5)], &[]);
+        let f = Familiarity::build(
+            &[item(
+                "me@home.test",
+                &["boss@corp.test"],
+                true,
+                true,
+                false,
+                5,
+            )],
+            &[],
+        );
         assert!(!badge(&f, "hr@corp.test", 10));
     }
 
     #[test]
     fn sender_with_an_earlier_message_is_known_but_the_first_message_is_not() {
-        let f = Familiarity::build(&[item("new@fresh.test", &[], false, false, false, 100), item("new@fresh.test", &[], false, false, false, 200)], &[]);
+        let f = Familiarity::build(
+            &[
+                item("new@fresh.test", &[], false, false, false, 100),
+                item("new@fresh.test", &[], false, false, false, 200),
+            ],
+            &[],
+        );
         assert!(badge(&f, "new@fresh.test", 100));
         assert!(!badge(&f, "new@fresh.test", 200));
     }

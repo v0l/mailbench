@@ -72,7 +72,8 @@ pub struct OsKeychain;
 #[cfg(not(target_os = "android"))]
 impl OsKeychain {
     fn entry(account: &str) -> Result<keyring::Entry> {
-        keyring::Entry::new(KEYCHAIN_SERVICE, account).map_err(|e| StoreError::Keychain(e.to_string()))
+        keyring::Entry::new(KEYCHAIN_SERVICE, account)
+            .map_err(|e| StoreError::Keychain(e.to_string()))
     }
 }
 
@@ -113,7 +114,11 @@ pub struct KdfParams {
 
 impl KdfParams {
     pub fn calibrate(target: Duration) -> Self {
-        let mut p = KdfParams { memory_kib: 64 * 1024, iterations: 1, lanes: 4 };
+        let mut p = KdfParams {
+            memory_kib: 64 * 1024,
+            iterations: 1,
+            lanes: 4,
+        };
         let salt = [0u8; 16];
         let start = Instant::now();
         let _ = derive(b"calibrate", &salt, p);
@@ -123,7 +128,11 @@ impl KdfParams {
     }
 
     pub fn fast() -> Self {
-        KdfParams { memory_kib: 8, iterations: 1, lanes: 1 }
+        KdfParams {
+            memory_kib: 8,
+            iterations: 1,
+            lanes: 1,
+        }
     }
 
     fn encode(self) -> String {
@@ -132,7 +141,11 @@ impl KdfParams {
 
     fn decode(s: &str) -> Option<Self> {
         let mut it = s.split(',').map(|x| x.parse::<u32>().ok());
-        Some(KdfParams { memory_kib: it.next()??, iterations: it.next()??, lanes: it.next()?? })
+        Some(KdfParams {
+            memory_kib: it.next()??,
+            iterations: it.next()??,
+            lanes: it.next()??,
+        })
     }
 }
 
@@ -233,7 +246,11 @@ pub enum Unlock<'a> {
 }
 
 impl Store {
-    pub fn create(path: &Path, keychain: Option<&dyn Keychain>, password: Option<(&str, KdfParams)>) -> Result<Self> {
+    pub fn create(
+        path: &Path,
+        keychain: Option<&dyn Keychain>,
+        password: Option<(&str, KdfParams)>,
+    ) -> Result<Self> {
         if keychain.is_none() && password.is_none() {
             return Err(StoreError::Locked);
         }
@@ -241,9 +258,18 @@ impl Store {
         tune(&conn)?;
         init_schema(&conn)?;
         let store_id = hex(&random::<16>());
-        conn.execute("INSERT INTO meta (k, v) VALUES ('store_id', ?1)", params![store_id.as_bytes()])?;
+        conn.execute(
+            "INSERT INTO meta (k, v) VALUES ('store_id', ?1)",
+            params![store_id.as_bytes()],
+        )?;
         let key = DataKey(random::<32>());
-        let store = Store { conn, index_key: index_key_for(&key.0), key, store_id, path: path.to_path_buf() };
+        let store = Store {
+            conn,
+            index_key: index_key_for(&key.0),
+            key,
+            store_id,
+            path: path.to_path_buf(),
+        };
         if let Some(kc) = keychain {
             store.enroll_keychain(kc)?;
         }
@@ -270,7 +296,13 @@ impl Store {
             };
             match attempt {
                 Ok(key) => {
-                    return Ok(Store { conn, index_key: index_key_for(&key.0), key, store_id, path: path.to_path_buf() });
+                    return Ok(Store {
+                        conn,
+                        index_key: index_key_for(&key.0),
+                        key,
+                        store_id,
+                        path: path.to_path_buf(),
+                    });
                 }
                 Err(e) => last = e,
             }
@@ -282,21 +314,35 @@ impl Store {
         let conn = Connection::open(path)?;
         let count = |name: &str| -> Result<bool> {
             let n: i64 = conn
-                .query_row("SELECT COUNT(*) FROM wraps WHERE name = ?1", params![name], |r| r.get(0))
+                .query_row(
+                    "SELECT COUNT(*) FROM wraps WHERE name = ?1",
+                    params![name],
+                    |r| r.get(0),
+                )
                 .unwrap_or(0);
             Ok(n > 0)
         };
-        Ok(UnlockMethods { keychain: count(WRAP_KEYCHAIN)?, password: count(WRAP_PASSWORD)? })
+        Ok(UnlockMethods {
+            keychain: count(WRAP_KEYCHAIN)?,
+            password: count(WRAP_PASSWORD)?,
+        })
     }
 
-    pub fn transaction<T, E: From<StoreError>>(&self, f: impl FnOnce() -> std::result::Result<T, E>) -> std::result::Result<T, E> {
+    pub fn transaction<T, E: From<StoreError>>(
+        &self,
+        f: impl FnOnce() -> std::result::Result<T, E>,
+    ) -> std::result::Result<T, E> {
         if !self.conn.is_autocommit() {
             return f();
         }
-        self.conn.execute_batch("BEGIN IMMEDIATE").map_err(|e| E::from(StoreError::from(e)))?;
+        self.conn
+            .execute_batch("BEGIN IMMEDIATE")
+            .map_err(|e| E::from(StoreError::from(e)))?;
         match f() {
             Ok(v) => {
-                self.conn.execute_batch("COMMIT").map_err(|e| E::from(StoreError::from(e)))?;
+                self.conn
+                    .execute_batch("COMMIT")
+                    .map_err(|e| E::from(StoreError::from(e)))?;
                 Ok(v)
             }
             Err(e) => {
@@ -327,7 +373,8 @@ impl Store {
     pub fn remove_keychain(&self, kc: &dyn Keychain) -> Result<()> {
         self.require_other_wrap(WRAP_KEYCHAIN)?;
         kc.delete(&self.store_id)?;
-        self.conn.execute("DELETE FROM wraps WHERE name = ?1", params![WRAP_KEYCHAIN])?;
+        self.conn
+            .execute("DELETE FROM wraps WHERE name = ?1", params![WRAP_KEYCHAIN])?;
         Ok(())
     }
 
@@ -341,7 +388,8 @@ impl Store {
 
     pub fn remove_password(&self) -> Result<()> {
         self.require_other_wrap(WRAP_PASSWORD)?;
-        self.conn.execute("DELETE FROM wraps WHERE name = ?1", params![WRAP_PASSWORD])?;
+        self.conn
+            .execute("DELETE FROM wraps WHERE name = ?1", params![WRAP_PASSWORD])?;
         Ok(())
     }
 
@@ -358,17 +406,25 @@ impl Store {
     }
 
     fn has_wrap(&self, name: &str) -> Result<bool> {
-        let n: i64 = self
-            .conn
-            .query_row("SELECT COUNT(*) FROM wraps WHERE name = ?1", params![name], |r| r.get(0))?;
+        let n: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM wraps WHERE name = ?1",
+            params![name],
+            |r| r.get(0),
+        )?;
         Ok(n > 0)
     }
 
     fn require_other_wrap(&self, name: &str) -> Result<()> {
-        let n: i64 = self
-            .conn
-            .query_row("SELECT COUNT(*) FROM wraps WHERE name != ?1", params![name], |r| r.get(0))?;
-        if n == 0 { Err(StoreError::Locked) } else { Ok(()) }
+        let n: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM wraps WHERE name != ?1",
+            params![name],
+            |r| r.get(0),
+        )?;
+        if n == 0 {
+            Err(StoreError::Locked)
+        } else {
+            Ok(())
+        }
     }
 
     fn save_wrap(&self, name: &str, kek: &[u8; 32], params_text: &str) -> Result<()> {
@@ -387,7 +443,11 @@ impl Store {
 
     pub fn size_on_disk(&self) -> u64 {
         let wal = PathBuf::from(format!("{}-wal", self.path.display()));
-        [self.path.clone(), wal].iter().filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum()
+        [self.path.clone(), wal]
+            .iter()
+            .filter_map(|p| std::fs::metadata(p).ok())
+            .map(|m| m.len())
+            .sum()
     }
 
     pub fn count(&self, kind: &str) -> Result<u64> {
@@ -399,15 +459,21 @@ impl Store {
     }
 
     pub fn vacuum(&self) -> Result<()> {
-        self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;")?;
+        self.conn
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;")?;
         Ok(())
     }
 
     pub fn backup_to(&self, dest: &Path) -> Result<()> {
         if dest.exists() {
-            return Err(StoreError::Backup(format!("{} already exists", dest.display())));
+            return Err(StoreError::Backup(format!(
+                "{} already exists",
+                dest.display()
+            )));
         }
-        let text = dest.to_str().ok_or_else(|| StoreError::Backup("the path is not valid text".into()))?;
+        let text = dest
+            .to_str()
+            .ok_or_else(|| StoreError::Backup("the path is not valid text".into()))?;
         self.conn.execute("VACUUM INTO ?1", params![text])?;
         Ok(())
     }
@@ -446,7 +512,9 @@ impl Store {
         self.conn
             .prepare_cached("DELETE FROM records WHERE kind = ?1 AND id = ?2")?
             .execute(params![kind, id])?;
-        self.conn.prepare_cached("DELETE FROM idx WHERE id = ?1")?.execute(params![id])?;
+        self.conn
+            .prepare_cached("DELETE FROM idx WHERE id = ?1")?
+            .execute(params![id])?;
         Ok(())
     }
 
@@ -468,7 +536,9 @@ impl Store {
     }
 
     pub fn list(&self, kind: &str) -> Result<Vec<String>> {
-        let mut st = self.conn.prepare_cached("SELECT id FROM records WHERE kind = ?1 ORDER BY id")?;
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT id FROM records WHERE kind = ?1 ORDER BY id")?;
         let rows = st.query_map(params![kind], |r| r.get::<_, String>(0))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
@@ -476,20 +546,28 @@ impl Store {
     pub fn count_prefix(&self, kind: &str, prefix: &str) -> Result<u64> {
         let n: i64 = self
             .conn
-            .prepare_cached("SELECT COUNT(*) FROM records WHERE kind = ?1 AND id >= ?2 AND id < ?3")?
+            .prepare_cached(
+                "SELECT COUNT(*) FROM records WHERE kind = ?1 AND id >= ?2 AND id < ?3",
+            )?
             .query_row(params![kind, prefix, prefix_end(prefix)], |r| r.get(0))?;
         Ok(n.max(0) as u64)
     }
 
     pub fn list_prefix(&self, kind: &str, prefix: &str) -> Result<Vec<String>> {
-        let mut st = self
-            .conn
-            .prepare_cached("SELECT id FROM records WHERE kind = ?1 AND id >= ?2 AND id < ?3 ORDER BY id")?;
-        let rows = st.query_map(params![kind, prefix, prefix_end(prefix)], |r| r.get::<_, String>(0))?;
+        let mut st = self.conn.prepare_cached(
+            "SELECT id FROM records WHERE kind = ?1 AND id >= ?2 AND id < ?3 ORDER BY id",
+        )?;
+        let rows = st.query_map(params![kind, prefix, prefix_end(prefix)], |r| {
+            r.get::<_, String>(0)
+        })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
-    pub fn scan_prefix(&self, kind: &str, prefix: &str) -> Result<Vec<(String, Zeroizing<Vec<u8>>)>> {
+    pub fn scan_prefix(
+        &self,
+        kind: &str,
+        prefix: &str,
+    ) -> Result<Vec<(String, Zeroizing<Vec<u8>>)>> {
         self.scan_prefix_page(kind, prefix, None, usize::MAX)
     }
 
@@ -504,9 +582,10 @@ impl Store {
             "SELECT id, blob FROM records WHERE kind = ?1 AND id >= ?2 AND id > ?3 AND id < ?4 ORDER BY id LIMIT ?5",
         )?;
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let rows = st.query_map(params![kind, prefix, after.unwrap_or(""), prefix_end(prefix), limit], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
-        })?;
+        let rows = st.query_map(
+            params![kind, prefix, after.unwrap_or(""), prefix_end(prefix), limit],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)),
+        )?;
         let mut out = Vec::new();
         for row in rows {
             let (id, blob) = row?;
@@ -530,7 +609,9 @@ impl Store {
         )?;
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let upper = before.map_or(end.clone(), |b| b.to_string());
-        let rows = st.query_map(params![kind, prefix, upper, limit], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)))?;
+        let rows = st.query_map(params![kind, prefix, upper, limit], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
+        })?;
         let mut out = Vec::new();
         for row in rows {
             let (id, blob) = row?;
@@ -553,14 +634,19 @@ impl Store {
     }
 
     fn term_tag(&self, term: &str) -> Vec<u8> {
-        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&self.index_key.0).expect("any key length");
+        let mut mac =
+            <Hmac<Sha256> as Mac>::new_from_slice(&self.index_key.0).expect("any key length");
         mac.update(term.as_bytes());
         mac.finalize().into_bytes().to_vec()
     }
 
     pub fn index_text(&self, id: &str, text: &str) -> Result<()> {
-        self.conn.prepare_cached("DELETE FROM idx WHERE id = ?1")?.execute(params![id])?;
-        let mut insert = self.conn.prepare_cached("INSERT OR IGNORE INTO idx (tag, id) VALUES (?1, ?2)")?;
+        self.conn
+            .prepare_cached("DELETE FROM idx WHERE id = ?1")?
+            .execute(params![id])?;
+        let mut insert = self
+            .conn
+            .prepare_cached("INSERT OR IGNORE INTO idx (tag, id) VALUES (?1, ?2)")?;
         for term in tokenize(text) {
             insert.execute(params![self.term_tag(&term), id])?;
         }
@@ -571,7 +657,9 @@ impl Store {
         let terms = tokenize(query);
         let mut result: Option<Vec<String>> = None;
         for term in terms {
-            let mut st = self.conn.prepare_cached("SELECT id FROM idx WHERE tag = ?1 ORDER BY id")?;
+            let mut st = self
+                .conn
+                .prepare_cached("SELECT id FROM idx WHERE tag = ?1 ORDER BY id")?;
             let ids: Vec<String> = st
                 .query_map(params![self.term_tag(&term)], |r| r.get(0))?
                 .collect::<std::result::Result<_, _>>()?;
@@ -588,7 +676,9 @@ impl Store {
 }
 
 fn tune(conn: &Connection) -> Result<()> {
-    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;")?;
+    conn.execute_batch(
+        "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;",
+    )?;
     Ok(())
 }
 
@@ -604,23 +694,31 @@ fn init_schema(conn: &Connection) -> Result<()> {
 }
 
 fn load_wrap(conn: &Connection, name: &str) -> Result<(Vec<u8>, String)> {
-    conn.query_row("SELECT blob, params FROM wraps WHERE name = ?1", params![name], |r| {
-        Ok((r.get(0)?, r.get(1)?))
-    })
+    conn.query_row(
+        "SELECT blob, params FROM wraps WHERE name = ?1",
+        params![name],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
     .optional()?
     .ok_or(StoreError::NoSuchWrap)
 }
 
 fn unwrap_data_key(kek: &[u8; 32], name: &str, blob: &[u8]) -> Result<DataKey> {
     let plain = Zeroizing::new(open(kek, &wrap_aad(name), blob).ok_or(StoreError::WrongKey)?);
-    let key: [u8; 32] = plain.as_slice().try_into().map_err(|_| StoreError::WrongKey)?;
+    let key: [u8; 32] = plain
+        .as_slice()
+        .try_into()
+        .map_err(|_| StoreError::WrongKey)?;
     Ok(DataKey(key))
 }
 
 fn unwrap_with_keychain(conn: &Connection, kc: &dyn Keychain, store_id: &str) -> Result<DataKey> {
     let (blob, _) = load_wrap(conn, WRAP_KEYCHAIN)?;
     let kek = Zeroizing::new(kc.get(store_id)?.ok_or(StoreError::WrongKey)?);
-    let kek: [u8; 32] = kek.as_slice().try_into().map_err(|_| StoreError::WrongKey)?;
+    let kek: [u8; 32] = kek
+        .as_slice()
+        .try_into()
+        .map_err(|_| StoreError::WrongKey)?;
     unwrap_data_key(&kek, WRAP_KEYCHAIN, &blob)
 }
 

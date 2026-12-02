@@ -1,6 +1,6 @@
+use super::Backend;
 use super::error::{BackendError, Result};
 use super::types::*;
-use super::Backend;
 
 pub const HEADER_BATCH: usize = 1000;
 
@@ -81,12 +81,27 @@ pub async fn sync_folder_into<S: SyncSink + ?Sized>(
     let valid = stored.filter(|t| t.uid_validity == state.token.uid_validity);
     if valid.is_none() {
         sink.reset_folder(folder)?;
-        sink.put_token(folder, &SyncToken { uid_validity: state.token.uid_validity, uid_next: 0, highest_mod_seq: None })?;
+        sink.put_token(
+            folder,
+            &SyncToken {
+                uid_validity: state.token.uid_validity,
+                uid_next: 0,
+                highest_mod_seq: None,
+            },
+        )?;
         report.resets += 1;
     }
-    let known: std::collections::HashSet<u32> =
-        if valid.is_some() { sink.known_uids(folder)?.into_iter().collect() } else { Default::default() };
-    let mut missing: Vec<u32> = state.uids.iter().copied().filter(|u| !known.contains(u)).collect();
+    let known: std::collections::HashSet<u32> = if valid.is_some() {
+        sink.known_uids(folder)?.into_iter().collect()
+    } else {
+        Default::default()
+    };
+    let mut missing: Vec<u32> = state
+        .uids
+        .iter()
+        .copied()
+        .filter(|u| !known.contains(u))
+        .collect();
     if let (Some(query), false) = (filter.imap_since(), missing.is_empty()) {
         if let Ok(in_window) = backend.search(folder, &query).await {
             let in_window: std::collections::HashSet<u32> = in_window.into_iter().collect();
@@ -114,7 +129,10 @@ pub async fn sync_folder_into<S: SyncSink + ?Sized>(
         sink.progress(folder, done, total);
     }
     let flag_scan = match valid {
-        Some(t) if t.uid_next > 0 => known.iter().any(|u| *u < t.uid_next).then_some((t.uid_next, t.highest_mod_seq)),
+        Some(t) if t.uid_next > 0 => known
+            .iter()
+            .any(|u| *u < t.uid_next)
+            .then_some((t.uid_next, t.highest_mod_seq)),
         Some(_) => known.iter().max().map(|m| (m + 1, None)),
         None => None,
     };
@@ -127,7 +145,10 @@ pub async fn sync_folder_into<S: SyncSink + ?Sized>(
     Ok(())
 }
 
-pub async fn sync_account<S: SyncSink + ?Sized>(backend: &mut dyn Backend, sink: &mut S) -> Result<SyncReport> {
+pub async fn sync_account<S: SyncSink + ?Sized>(
+    backend: &mut dyn Backend,
+    sink: &mut S,
+) -> Result<SyncReport> {
     sync_account_with(backend, sink, &SyncFilter::default()).await
 }
 
@@ -138,7 +159,10 @@ pub async fn sync_account_with<S: SyncSink + ?Sized>(
 ) -> Result<SyncReport> {
     let folders = backend.list_folders().await?;
     sink.put_folders(&folders)?;
-    let mut report = SyncReport { folders: folders.len(), ..Default::default() };
+    let mut report = SyncReport {
+        folders: folders.len(),
+        ..Default::default()
+    };
     for folder in sync_order(&folders) {
         if sink.cancelled() {
             return Err(stopped());

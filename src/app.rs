@@ -109,7 +109,13 @@ fn rfd_picker() -> SavePicker {
 
 #[cfg(not(target_os = "android"))]
 fn pick_attachment_files() -> Vec<PickedFile> {
-    rfd::FileDialog::new().set_title("Attach files").pick_files().unwrap_or_default().into_iter().map(PickedFile::Path).collect()
+    rfd::FileDialog::new()
+        .set_title("Attach files")
+        .pick_files()
+        .unwrap_or_default()
+        .into_iter()
+        .map(PickedFile::Path)
+        .collect()
 }
 
 #[cfg(target_os = "android")]
@@ -171,15 +177,25 @@ pub struct Draft {
 }
 
 pub fn png_of(img: &egui::ColorImage) -> Result<Vec<u8>, String> {
-    let rgba: Vec<u8> = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
-    let buf = image::RgbaImage::from_raw(img.width() as u32, img.height() as u32, rgba).ok_or("Could not read the pasted image")?;
+    let rgba: Vec<u8> = img
+        .pixels
+        .iter()
+        .flat_map(|p| p.to_srgba_unmultiplied())
+        .collect();
+    let buf = image::RgbaImage::from_raw(img.width() as u32, img.height() as u32, rgba)
+        .ok_or("Could not read the pasted image")?;
     let mut out = Vec::new();
-    buf.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).map_err(|e| format!("Could not read the pasted image: {e}"))?;
+    buf.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .map_err(|e| format!("Could not read the pasted image: {e}"))?;
     Ok(out)
 }
 
 pub fn signature_block(signature: &str) -> String {
-    if signature.trim().is_empty() { String::new() } else { format!("\n\n-- \n{}", signature.trim_end()) }
+    if signature.trim().is_empty() {
+        String::new()
+    } else {
+        format!("\n\n-- \n{}", signature.trim_end())
+    }
 }
 
 pub fn guess_mime(name: &str) -> &'static str {
@@ -210,18 +226,34 @@ pub fn guess_mime(name: &str) -> &'static str {
 
 fn quote_lines(text: &str) -> String {
     text.lines()
-        .map(|l| if l.starts_with('>') { format!(">{l}") } else { format!("> {l}").trim_end().to_string() })
+        .map(|l| {
+            if l.starts_with('>') {
+                format!(">{l}")
+            } else {
+                format!("> {l}").trim_end().to_string()
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 fn sender_contact(m: &Message) -> Contact {
-    let name = if m.summary.from == m.from_address { String::new() } else { m.summary.from.clone() };
-    Contact { name, address: m.from_address.clone() }
+    let name = if m.summary.from == m.from_address {
+        String::new()
+    } else {
+        m.summary.from.clone()
+    };
+    Contact {
+        name,
+        address: m.from_address.clone(),
+    }
 }
 
 fn joined(list: &[Contact]) -> String {
-    list.iter().map(Contact::formatted).collect::<Vec<_>>().join(", ")
+    list.iter()
+        .map(Contact::formatted)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 impl Draft {
@@ -258,22 +290,41 @@ impl Draft {
         d
     }
 
-    pub fn reply(m: &Message, mode: Reply, signature: &str, own: &[String], attachments: Vec<OutAttachment>, selected: Option<&str>) -> Draft {
+    pub fn reply(
+        m: &Message,
+        mode: Reply,
+        signature: &str,
+        own: &[String],
+        attachments: Vec<OutAttachment>,
+        selected: Option<&str>,
+    ) -> Draft {
         let (prefix, title) = match mode {
             Reply::Forward => ("Fwd: ", "forward"),
             _ => ("Re: ", "reply to"),
         };
-        let subject = if m.summary.subject.to_lowercase().starts_with(&prefix.to_lowercase()) {
+        let subject = if m
+            .summary
+            .subject
+            .to_lowercase()
+            .starts_with(&prefix.to_lowercase())
+        {
             m.summary.subject.clone()
         } else {
             format!("{prefix}{}", m.summary.subject)
         };
         let sender = sender_contact(m);
         let is_own = |c: &Contact| own.iter().any(|o| o.eq_ignore_ascii_case(&c.address));
-        let to = if mode == Reply::Forward { String::new() } else { sender.formatted() };
+        let to = if mode == Reply::Forward {
+            String::new()
+        } else {
+            sender.formatted()
+        };
         let cc = if mode == Reply::All {
             let mut others: Vec<Contact> = if m.to_full.is_empty() && m.cc_full.is_empty() {
-                m.to.iter().filter(|t| t.as_str() != "me").map(|t| Contact::parse(t)).collect()
+                m.to.iter()
+                    .filter(|t| t.as_str() != "me")
+                    .map(|t| Contact::parse(t))
+                    .collect()
             } else {
                 m.to_full.iter().chain(&m.cc_full).cloned().collect()
             };
@@ -294,16 +345,34 @@ impl Draft {
                 format!("Subject: {}", m.summary.subject),
             ];
             if !m.to.is_empty() {
-                let to = if m.to_full.is_empty() { m.to.join(", ") } else { joined(&m.to_full) };
+                let to = if m.to_full.is_empty() {
+                    m.to.join(", ")
+                } else {
+                    joined(&m.to_full)
+                };
                 head.push(format!("To: {to}"));
             }
             if !m.cc.is_empty() {
-                let cc = if m.cc_full.is_empty() { m.cc.join(", ") } else { joined(&m.cc_full) };
+                let cc = if m.cc_full.is_empty() {
+                    m.cc.join(", ")
+                } else {
+                    joined(&m.cc_full)
+                };
                 head.push(format!("Cc: {cc}"));
             }
-            format!("{}\n\n{}\n\n{text}", signature_block(signature), head.join("\n"))
+            format!(
+                "{}\n\n{}\n\n{text}",
+                signature_block(signature),
+                head.join("\n")
+            )
         } else {
-            format!("{}\n\nOn {}, {} wrote:\n{}", signature_block(signature), m.sent, sender.formatted(), quote_lines(&text))
+            format!(
+                "{}\n\nOn {}, {} wrote:\n{}",
+                signature_block(signature),
+                m.sent,
+                sender.formatted(),
+                quote_lines(&text)
+            )
         };
         let (in_reply_to, references) = match (&m.message_id, mode) {
             (Some(id), Reply::One | Reply::All) => {
@@ -322,7 +391,11 @@ impl Draft {
             cc,
             body,
             subject,
-            attachments: if mode == Reply::Forward { attachments } else { Vec::new() },
+            attachments: if mode == Reply::Forward {
+                attachments
+            } else {
+                Vec::new()
+            },
             in_reply_to,
             references,
             signature: signature.to_string(),
@@ -373,7 +446,10 @@ impl Draft {
     }
 
     pub fn has_recipient(&self) -> bool {
-        !self.to.trim().is_empty() || !self.to_input.trim().is_empty() || !self.cc.trim().is_empty() || !self.cc_input.trim().is_empty()
+        !self.to.trim().is_empty()
+            || !self.to_input.trim().is_empty()
+            || !self.cc.trim().is_empty()
+            || !self.cc_input.trim().is_empty()
     }
 
     pub fn outgoing(&self) -> Outgoing {
@@ -394,19 +470,39 @@ impl Draft {
 
     pub fn attach_bytes(&mut self, name: &str, data: Vec<u8>) {
         let name = if name.is_empty() { "attachment" } else { name };
-        self.attachments.push(OutAttachment { name: name.to_string(), mime: guess_mime(name).to_string(), data, cid: None });
+        self.attachments.push(OutAttachment {
+            name: name.to_string(),
+            mime: guess_mime(name).to_string(),
+            data,
+            cid: None,
+        });
     }
 
-    pub fn insert_inline(&mut self, name: &str, data: Vec<u8>, at: Option<usize>) -> Result<Option<String>, String> {
+    pub fn insert_inline(
+        &mut self,
+        name: &str,
+        data: Vec<u8>,
+        at: Option<usize>,
+    ) -> Result<Option<String>, String> {
         let prepared = crate::inline::prepare(data)?;
         let name = crate::inline::clean_name(name);
         let cid = crate::inline::new_cid();
         let reference = crate::inline::reference(&name, &cid);
         let chars = self.body.chars().count();
         let at = at.unwrap_or(chars).min(chars);
-        let byte = self.body.char_indices().nth(at).map(|(i, _)| i).unwrap_or(self.body.len());
+        let byte = self
+            .body
+            .char_indices()
+            .nth(at)
+            .map(|(i, _)| i)
+            .unwrap_or(self.body.len());
         self.body.insert_str(byte, &reference);
-        self.attachments.push(OutAttachment { name, mime: prepared.mime.to_string(), data: prepared.data, cid: Some(cid) });
+        self.attachments.push(OutAttachment {
+            name,
+            mime: prepared.mime.to_string(),
+            data: prepared.data,
+            cid: Some(cid),
+        });
         Ok(prepared.note)
     }
 
@@ -419,16 +515,23 @@ impl Draft {
             return;
         }
         let wanted = crate::inline::cids_in(&self.body);
-        let (keep, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut self.attachments).into_iter().partition(|a| a.cid.as_ref().is_none_or(|c| wanted.contains(c)));
+        let (keep, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut self.attachments)
+            .into_iter()
+            .partition(|a| a.cid.as_ref().is_none_or(|c| wanted.contains(c)));
         self.attachments = keep;
         self.pruned.extend(gone);
-        let (back, still): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pruned).into_iter().partition(|a| a.cid.as_ref().is_some_and(|c| wanted.contains(c)));
+        let (back, still): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pruned)
+            .into_iter()
+            .partition(|a| a.cid.as_ref().is_some_and(|c| wanted.contains(c)));
         self.pruned = still;
         self.attachments.extend(back);
     }
 
     pub fn remove_inline(&mut self, cid: &str) {
-        if let Some(r) = crate::richtext::images(&self.body).into_iter().find(|r| r.cid == cid) {
+        if let Some(r) = crate::richtext::images(&self.body)
+            .into_iter()
+            .find(|r| r.cid == cid)
+        {
             self.body.replace_range(r.start..r.end, "");
         }
         self.sync_inline();
@@ -439,13 +542,18 @@ impl Draft {
     }
 
     pub fn encoded_size(&self) -> usize {
-        let raw: usize = self.body.len() + self.attachments.iter().map(|a| a.data.len()).sum::<usize>();
+        let raw: usize =
+            self.body.len() + self.attachments.iter().map(|a| a.data.len()).sum::<usize>();
         raw / 3 * 4
     }
 
     pub fn attach_path(&mut self, path: &std::path::Path) -> Result<(), String> {
-        let data = std::fs::read(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
-        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let data =
+            std::fs::read(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
         self.attach_bytes(&name, data);
         Ok(())
     }
@@ -479,7 +587,16 @@ impl Draft {
     fn content_hash(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (&self.to, &self.cc, &self.to_input, &self.cc_input, &self.subject, &self.body, self.account).hash(&mut h);
+        (
+            &self.to,
+            &self.cc,
+            &self.to_input,
+            &self.cc_input,
+            &self.subject,
+            &self.body,
+            self.account,
+        )
+            .hash(&mut h);
         for a in &self.attachments {
             (&a.name, a.data.len(), &a.cid).hash(&mut h);
         }
@@ -519,10 +636,22 @@ struct Mover {
 }
 
 enum FolderDialog {
-    Create { account: usize, prefix: String, name: String },
-    Rename { folder: Folder, prefix: String, name: String },
-    Delete { folder: Folder },
-    Purge { ids: Vec<MessageId> },
+    Create {
+        account: usize,
+        prefix: String,
+        name: String,
+    },
+    Rename {
+        folder: Folder,
+        prefix: String,
+        name: String,
+    },
+    Delete {
+        folder: Folder,
+    },
+    Purge {
+        ids: Vec<MessageId>,
+    },
 }
 
 fn fuzzy_score(query: &str, text: &str) -> Option<usize> {
@@ -568,7 +697,10 @@ fn unsubscribe(u: Unsubscribe) -> (String, Option<Receiver<String>>) {
     } else {
         let lower = u.target.to_lowercase();
         if !(lower.starts_with("https://") || lower.starts_with("mailto:")) {
-            return ("Not opened: only https and mailto links are used".into(), None);
+            return (
+                "Not opened: only https and mailto links are used".into(),
+                None,
+            );
         }
         let notice = match open::that(&u.target) {
             Ok(()) => "Unsubscribe page opened",
@@ -743,7 +875,12 @@ impl App {
     }
 
     pub fn query(&self) -> Query {
-        Query { folder: self.folder.clone(), filter: self.filter, text: self.search.clone(), account: self.account }
+        Query {
+            folder: self.folder.clone(),
+            filter: self.filter,
+            text: self.search.clone(),
+            account: self.account,
+        }
     }
 
     fn view(&mut self) -> View {
@@ -757,7 +894,12 @@ impl App {
         if total > 0 && self.selected >= total {
             self.selected = total - 1;
         }
-        let head = self.store.list(&query, self.selected, 1).items.into_iter().next();
+        let head = self
+            .store
+            .list(&query, self.selected, 1)
+            .items
+            .into_iter()
+            .next();
         let head_id = head.as_ref().map(|s| s.id);
         if head_id != self.last_head {
             self.thread_focus = None;
@@ -768,10 +910,20 @@ impl App {
         }
         let thread = head_id.map(|id| self.store.thread(id)).unwrap_or_default();
         let ids: Vec<u64> = thread.iter().map(|t| t.summary.id.0).collect();
-        if self.base_focus.is_none_or(|b| !thread.iter().any(|t| t.summary.id == b)) {
-            self.base_focus = thread.iter().rev().find(|t| t.summary.unread).or(thread.last()).map(|t| t.summary.id).or(head_id);
+        if self
+            .base_focus
+            .is_none_or(|b| !thread.iter().any(|t| t.summary.id == b))
+        {
+            self.base_focus = thread
+                .iter()
+                .rev()
+                .find(|t| t.summary.unread)
+                .or(thread.last())
+                .map(|t| t.summary.id)
+                .or(head_id);
         }
-        self.cards.reset(head_id.map(|h| h.0), &ids, self.base_focus.map(|b| b.0));
+        self.cards
+            .reset(head_id.map(|h| h.0), &ids, self.base_focus.map(|b| b.0));
         if let Some(p) = self.pending_focus.take() {
             if thread.iter().any(|t| t.summary.id == p) {
                 self.thread_focus = Some(p);
@@ -786,14 +938,24 @@ impl App {
         let current = shown.and_then(|id| self.store.get(id).ok());
         if head_id != self.last_prefetched {
             self.last_prefetched = head_id;
-            let around: Vec<MessageId> = [self.selected.checked_sub(1), Some(self.selected + 1).filter(|n| *n < total)]
-                .into_iter()
-                .flatten()
-                .filter_map(|n| self.store.list(&query, n, 1).items.first().map(|s| s.id))
-                .collect();
+            let around: Vec<MessageId> = [
+                self.selected.checked_sub(1),
+                Some(self.selected + 1).filter(|n| *n < total),
+            ]
+            .into_iter()
+            .flatten()
+            .filter_map(|n| self.store.list(&query, n, 1).items.first().map(|s| s.id))
+            .collect();
             self.store.prefetch(&around);
         }
-        View { query, counts, total, current, head, thread }
+        View {
+            query,
+            counts,
+            total,
+            current,
+            head,
+            thread,
+        }
     }
 
     fn pressed(ctx: &egui::Context, key: egui::Key) -> bool {
@@ -814,7 +976,11 @@ impl App {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, K::F)) {
             return vec![Action::Find];
         }
-        if ctx.egui_wants_keyboard_input() && !ctx.memory(|m| m.focused()).is_some_and(|f| f == egui::Id::new(PLAIN_BODY)) {
+        if ctx.egui_wants_keyboard_input()
+            && !ctx
+                .memory(|m| m.focused())
+                .is_some_and(|f| f == egui::Id::new(PLAIN_BODY))
+        {
             return Vec::new();
         }
         if Self::pressed(ctx, crate::prefs::SETTINGS_KEY) {
@@ -845,7 +1011,11 @@ impl App {
         let snooze_key = keys.key_for("snooze");
         let mut out = Vec::new();
         if self.star_pending {
-            if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))) {
+            if ctx.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))
+            }) {
                 self.star_pending = false;
                 if Self::pressed(ctx, K::A) {
                     return vec![Action::SelectAll];
@@ -857,7 +1027,12 @@ impl App {
         } else if ctx.input(|i| {
             i.events.iter().any(|e| match e {
                 egui::Event::Text(t) => t == "*",
-                egui::Event::Key { key: K::Num8, pressed: true, modifiers, .. } => modifiers.shift,
+                egui::Event::Key {
+                    key: K::Num8,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } => modifiers.shift,
                 _ => false,
             })
         }) {
@@ -870,7 +1045,9 @@ impl App {
         if !ctx.input(|i| i.modifiers.shift) && Self::pressed(ctx, K::Z) {
             return vec![Action::Undo];
         }
-        if ctx.input(|i| i.modifiers.shift && !i.modifiers.command && !i.modifiers.alt && i.key_pressed(K::I)) {
+        if ctx.input(|i| {
+            i.modifiers.shift && !i.modifiers.command && !i.modifiers.alt && i.key_pressed(K::I)
+        }) {
             return vec![Action::MarkAllRead(self.folder.clone())];
         }
         if !plain {
@@ -882,7 +1059,11 @@ impl App {
             }
         }
         if self.go_pending {
-            if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))) {
+            if ctx.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))
+            }) {
                 self.go_pending = false;
                 if Self::pressed(ctx, K::A) {
                     return vec![Action::GoTo(Folder::Archive)];
@@ -945,13 +1126,18 @@ impl App {
                 .map(|t| (t.summary.id, t.folder.clone()))
                 .collect();
         }
-        v.current.iter().map(|m| (m.summary.id, m.folder.clone())).collect()
+        v.current
+            .iter()
+            .map(|m| (m.summary.id, m.folder.clone()))
+            .collect()
     }
 
     fn marked_ids(&self, v: &View) -> Vec<MessageId> {
         let mut ids = Vec::new();
         for i in &self.marked {
-            let Some(row) = self.store.list(&v.query, *i, 1).items.into_iter().next() else { continue };
+            let Some(row) = self.store.list(&v.query, *i, 1).items.into_iter().next() else {
+                continue;
+            };
             let thread = self.store.thread(row.id);
             if thread.is_empty() {
                 ids.push(row.id);
@@ -969,7 +1155,10 @@ impl App {
         if !self.marked.is_empty() {
             return self.marked_ids(v);
         }
-        Self::targets(v, whole, same_folder).into_iter().map(|(id, _)| id).collect()
+        Self::targets(v, whole, same_folder)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
     }
 
     fn move_current(&mut self, v: &View, to: Folder, done: &str, whole: bool) {
@@ -985,7 +1174,11 @@ impl App {
         }
         match self.store.bulk_move(&moving, to) {
             Ok(()) => {
-                self.notice = Some(if moving.len() > 1 { format!("{done} ({})", moving.len()) } else { done.into() });
+                self.notice = Some(if moving.len() > 1 {
+                    format!("{done} ({})", moving.len())
+                } else {
+                    done.into()
+                });
                 self.undo = Some(before);
                 self.marked.clear();
             }
@@ -1023,21 +1216,37 @@ impl App {
         if self.mark_now {
             self.mark_now = false;
             if m.summary.unread && !self.dwell_skip.contains(&id) {
-                let _ = self.store.set_flags(id, FlagChange { unread: Some(false), flagged: None });
+                let _ = self.store.set_flags(
+                    id,
+                    FlagChange {
+                        unread: Some(false),
+                        flagged: None,
+                    },
+                );
             }
         }
         let mut wait: Option<Duration> = None;
         let visible: Vec<MessageId> = self.on_screen.iter().copied().collect();
         self.dwell.retain(|k, _| visible.contains(k));
         for id in visible {
-            let unread = v.thread.iter().find(|t| t.summary.id == id).is_some_and(|t| t.summary.unread);
+            let unread = v
+                .thread
+                .iter()
+                .find(|t| t.summary.id == id)
+                .is_some_and(|t| t.summary.unread);
             if !unread || self.dwell_skip.contains(&id) {
                 continue;
             }
             let since = self.dwell.entry(id).or_insert_with(Instant::now).elapsed();
             if since >= after {
                 self.dwell.remove(&id);
-                let _ = self.store.set_flags(id, FlagChange { unread: Some(false), flagged: None });
+                let _ = self.store.set_flags(
+                    id,
+                    FlagChange {
+                        unread: Some(false),
+                        flagged: None,
+                    },
+                );
             } else {
                 wait = Some(wait.map_or(after - since, |w| w.min(after - since)));
             }
@@ -1092,7 +1301,12 @@ impl App {
                 },
                 Action::EditSend(id) => match self.store.edit_send(id) {
                     Ok(out) => {
-                        let signature = self.store.accounts().get(out.account).map(|a| a.signature.clone()).unwrap_or_default();
+                        let signature = self
+                            .store
+                            .accounts()
+                            .get(out.account)
+                            .map(|a| a.signature.clone())
+                            .unwrap_or_default();
                         let mut d = Draft::from_outgoing(out, &signature);
                         d.title = "message".into();
                         self.draft = Some(d);
@@ -1120,7 +1334,11 @@ impl App {
                         .or(shown)
                         .and_then(|f| v.thread.iter().position(|t| t.summary.id == f))
                         .unwrap_or(v.thread.len() - 1);
-                    let to = if a == Action::Next { (at + 1).min(v.thread.len() - 1) } else { at.saturating_sub(1) };
+                    let to = if a == Action::Next {
+                        (at + 1).min(v.thread.len() - 1)
+                    } else {
+                        at.saturating_sub(1)
+                    };
                     self.thread_focus = Some(v.thread[to].summary.id);
                     self.scroll_card = self.thread_focus;
                 }
@@ -1134,13 +1352,20 @@ impl App {
                     self.selected = self.selected.saturating_sub(1);
                     self.scroll_to_selected = true;
                 }
-                Action::Open if v.current.as_ref().is_some_and(|m| m.folder == Folder::Drafts) => {
+                Action::Open
+                    if v.current
+                        .as_ref()
+                        .is_some_and(|m| m.folder == Folder::Drafts) =>
+                {
                     if let Some(m) = &v.current {
                         self.open_draft(m.summary.id);
                     }
                 }
                 Action::Open if self.reader_focus && v.thread.len() > 1 => {
-                    if let Some(id) = self.thread_focus.or(v.current.as_ref().map(|m| m.summary.id)) {
+                    if let Some(id) = self
+                        .thread_focus
+                        .or(v.current.as_ref().map(|m| m.summary.id))
+                    {
                         self.cards.toggle(id.0);
                         self.thread_focus = Some(id);
                     }
@@ -1172,7 +1397,11 @@ impl App {
                 Action::Archive => self.move_current(&v, Folder::Archive, "Archived", whole),
                 Action::Snooze => {
                     if v.current.is_some() || !self.marked.is_empty() {
-                        self.snoozer = Some(Snoozer { custom: String::new(), whole: whole && !self.reader_focus, error: false });
+                        self.snoozer = Some(Snoozer {
+                            custom: String::new(),
+                            whole: whole && !self.reader_focus,
+                            error: false,
+                        });
                         ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(t) if t.eq_ignore_ascii_case("s"))));
                     }
                 }
@@ -1187,11 +1416,14 @@ impl App {
                     if !moving.is_empty() {
                         match self.store.bulk_snooze(&moving, at) {
                             Ok(()) => {
-                                self.notice = Some(format!("Snoozed until {}", crate::snooze::describe(at)));
+                                self.notice =
+                                    Some(format!("Snoozed until {}", crate::snooze::describe(at)));
                                 self.undo = Some(before);
                                 self.marked.clear();
                             }
-                            Err(e) => self.notice = Some(format!("Could not snooze the message: {e:?}")),
+                            Err(e) => {
+                                self.notice = Some(format!("Could not snooze the message: {e:?}"))
+                            }
                         }
                     }
                 }
@@ -1204,45 +1436,113 @@ impl App {
                 }
                 Action::Trash => self.move_current(&v, Folder::Trash, "Moved to trash", whole),
                 Action::ToggleFlag => {
-                    let current = if whole { v.head.as_ref() } else { v.current.as_ref().map(|m| &m.summary) };
+                    let current = if whole {
+                        v.head.as_ref()
+                    } else {
+                        v.current.as_ref().map(|m| &m.summary)
+                    };
                     if let Some(s) = current {
                         let on = !s.flagged;
                         let ids = self.act_ids(&v, whole, false);
-                        self.change_flags(&ids, FlagChange { unread: None, flagged: Some(on) }, if on { "Flagged" } else { "Flag removed" });
+                        self.change_flags(
+                            &ids,
+                            FlagChange {
+                                unread: None,
+                                flagged: Some(on),
+                            },
+                            if on { "Flagged" } else { "Flag removed" },
+                        );
                     }
                 }
                 Action::ToggleUnread => {
                     if let Some(m) = &v.current {
                         self.dwell_skip.insert(m.summary.id);
                     }
-                    let current = if whole { v.head.as_ref() } else { v.current.as_ref().map(|m| &m.summary) };
+                    let current = if whole {
+                        v.head.as_ref()
+                    } else {
+                        v.current.as_ref().map(|m| &m.summary)
+                    };
                     if let Some(s) = current {
                         let ids = self.act_ids(&v, whole, false);
-                        let unread = if self.marked.is_empty() { !s.unread } else { !self.store.snapshot(&ids).iter().any(|r| r.unread) };
-                        self.change_flags(&ids, FlagChange { unread: Some(unread), flagged: None }, if unread { "Marked unread" } else { "Marked read" });
+                        let unread = if self.marked.is_empty() {
+                            !s.unread
+                        } else {
+                            !self.store.snapshot(&ids).iter().any(|r| r.unread)
+                        };
+                        self.change_flags(
+                            &ids,
+                            FlagChange {
+                                unread: Some(unread),
+                                flagged: None,
+                            },
+                            if unread {
+                                "Marked unread"
+                            } else {
+                                "Marked read"
+                            },
+                        );
                     }
                 }
                 Action::Reply(mode) => {
-                    let focused = self.thread_focus.filter(|f| v.thread.iter().any(|t| t.summary.id == *f)).and_then(|f| self.store.get(f).ok());
+                    let focused = self
+                        .thread_focus
+                        .filter(|f| v.thread.iter().any(|t| t.summary.id == *f))
+                        .and_then(|f| self.store.get(f).ok());
                     if let Some(m) = focused.as_ref().or(v.current.as_ref()) {
                         let accounts = self.store.accounts();
                         let own: Vec<String> = accounts.iter().map(|a| a.address.clone()).collect();
-                        let signature = accounts.get(m.summary.account).map(|a| a.signature.clone()).unwrap_or_default();
-                        let attachments = if mode == Reply::Forward { self.store.attachments(m.summary.id).unwrap_or_default().into_iter().map(|a| OutAttachment { name: a.name, mime: a.mime, data: a.data.to_vec(), cid: None }).collect() } else { Vec::new() };
-                        let picked = self.html_state.selected_text.as_ref().filter(|(id, _)| *id == m.summary.id.0).map(|(_, t)| t.clone());
-                        self.draft = Some(Draft::reply(m, mode, &signature, &own, attachments, picked.as_deref()));
+                        let signature = accounts
+                            .get(m.summary.account)
+                            .map(|a| a.signature.clone())
+                            .unwrap_or_default();
+                        let attachments = if mode == Reply::Forward {
+                            self.store
+                                .attachments(m.summary.id)
+                                .unwrap_or_default()
+                                .into_iter()
+                                .map(|a| OutAttachment {
+                                    name: a.name,
+                                    mime: a.mime,
+                                    data: a.data.to_vec(),
+                                    cid: None,
+                                })
+                                .collect()
+                        } else {
+                            Vec::new()
+                        };
+                        let picked = self
+                            .html_state
+                            .selected_text
+                            .as_ref()
+                            .filter(|(id, _)| *id == m.summary.id.0)
+                            .map(|(_, t)| t.clone());
+                        self.draft = Some(Draft::reply(
+                            m,
+                            mode,
+                            &signature,
+                            &own,
+                            attachments,
+                            picked.as_deref(),
+                        ));
                     }
                 }
                 Action::Compose => {
                     let account = v.current.as_ref().map(|m| m.summary.account).unwrap_or(0);
-                    let signature = self.store.accounts().get(account).map(|a| a.signature.clone()).unwrap_or_default();
+                    let signature = self
+                        .store
+                        .accounts()
+                        .get(account)
+                        .map(|a| a.signature.clone())
+                        .unwrap_or_default();
                     self.draft = Some(Draft::blank_for(account, &signature));
                 }
                 Action::Search => {
                     if let Some(id) = self.search_id {
                         ctx.memory_mut(|m| m.request_focus(id));
                         ctx.input_mut(|i| {
-                            i.events.retain(|e| !matches!(e, egui::Event::Text(t) if t == "/"))
+                            i.events
+                                .retain(|e| !matches!(e, egui::Event::Text(t) if t == "/"))
                         });
                     }
                 }
@@ -1277,7 +1577,9 @@ impl App {
                         find.focus = true;
                     }
                 }
-                Action::WarnLink(href, shown, real) => self.link_warning = Some((href, shown, real)),
+                Action::WarnLink(href, shown, real) => {
+                    self.link_warning = Some((href, shown, real))
+                }
                 Action::CloseLinkWarning => self.link_warning = None,
                 Action::ToggleReaderWidth => {
                     self.prefs.reading.reader_width = self.prefs.reading.reader_width.toggled();
@@ -1289,7 +1591,11 @@ impl App {
                     let _ = open::that(link);
                 }
                 Action::Unsubscribe => {
-                    if let Some(u) = v.current.as_ref().and_then(|m| m.headers.unsubscribe.clone()) {
+                    if let Some(u) = v
+                        .current
+                        .as_ref()
+                        .and_then(|m| m.headers.unsubscribe.clone())
+                    {
                         let (notice, rx) = unsubscribe(u);
                         self.notice = Some(notice);
                         if rx.is_some() {
@@ -1311,7 +1617,12 @@ impl App {
                 }
                 Action::AccountOnly(target) => {
                     let target = target.or_else(|| v.head.as_ref().map(|h| h.account));
-                    self.account = if self.account.is_some() && (target.is_none() || self.account == target) { None } else { target };
+                    self.account =
+                        if self.account.is_some() && (target.is_none() || self.account == target) {
+                            None
+                        } else {
+                            target
+                        };
                     self.selected = 0;
                 }
                 Action::ClearAccount => {
@@ -1319,7 +1630,11 @@ impl App {
                     self.selected = 0;
                 }
                 Action::Label(name) => {
-                    self.search = if name.contains(' ') { format!("label:\"{name}\"") } else { format!("label:{name}") };
+                    self.search = if name.contains(' ') {
+                        format!("label:\"{name}\"")
+                    } else {
+                        format!("label:{name}")
+                    };
                     self.selected = 0;
                     self.filter = Filter::All;
                 }
@@ -1330,7 +1645,11 @@ impl App {
                 Action::CloseViewer => self.viewing = None,
                 Action::OpenMove => {
                     if v.current.is_some() {
-                        self.mover = Some(Mover { query: String::new(), selected: 0, whole: whole && !self.reader_focus });
+                        self.mover = Some(Mover {
+                            query: String::new(),
+                            selected: 0,
+                            whole: whole && !self.reader_focus,
+                        });
                         ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(t) if t.eq_ignore_ascii_case("m"))));
                     }
                 }
@@ -1344,11 +1663,23 @@ impl App {
                     }
                 }
                 Action::NewFolder(account, prefix) => {
-                    self.dialog = Some(FolderDialog::Create { account, prefix, name: String::new() });
+                    self.dialog = Some(FolderDialog::Create {
+                        account,
+                        prefix,
+                        name: String::new(),
+                    });
                 }
                 Action::RenameFolder(folder, prefix) => {
-                    let name = folder.name().strip_prefix(prefix.as_str()).unwrap_or(folder.name()).to_string();
-                    self.dialog = Some(FolderDialog::Rename { folder, prefix, name });
+                    let name = folder
+                        .name()
+                        .strip_prefix(prefix.as_str())
+                        .unwrap_or(folder.name())
+                        .to_string();
+                    self.dialog = Some(FolderDialog::Rename {
+                        folder,
+                        prefix,
+                        name,
+                    });
                 }
                 Action::DeleteFolder(folder) => self.dialog = Some(FolderDialog::Delete { folder }),
             }
@@ -1381,71 +1712,117 @@ impl App {
     }
 
     fn save_attachment(&mut self, v: &View, index: usize) {
-        let Some(items) = self.attachment_data(v) else { return };
+        let Some(items) = self.attachment_data(v) else {
+            return;
+        };
         let Some(item) = items.get(index) else { return };
         let name = crate::attach::safe_name(&item.name, "attachment");
         #[cfg(target_os = "android")]
         {
-            self.save_result = Some(save_document_async(name.clone(), item.data.as_ref().clone(), "Saved the attachment"));
+            self.save_result = Some(save_document_async(
+                name.clone(),
+                item.data.as_ref().clone(),
+                "Saved the attachment",
+            ));
             return;
         }
         #[cfg(not(target_os = "android"))]
         {
-        let ext = name.rsplit_once('.').map(|(_, e)| e.to_string()).unwrap_or_default();
-        let Some(path) = (self.save_picker)(&name, &ext) else { return };
-        self.notice = Some(match std::fs::write(&path, item.data.as_slice()) {
-            Ok(()) => format!("Saved {}", path.display()),
-            Err(e) => format!("Could not save: {e}"),
-        });
+            let ext = name
+                .rsplit_once('.')
+                .map(|(_, e)| e.to_string())
+                .unwrap_or_default();
+            let Some(path) = (self.save_picker)(&name, &ext) else {
+                return;
+            };
+            self.notice = Some(match std::fs::write(&path, item.data.as_slice()) {
+                Ok(()) => format!("Saved {}", path.display()),
+                Err(e) => format!("Could not save: {e}"),
+            });
         }
     }
 
     fn save_all(&mut self, v: &View) {
-        let Some(items) = self.attachment_data(v) else { return };
+        let Some(items) = self.attachment_data(v) else {
+            return;
+        };
         #[cfg(target_os = "android")]
         {
             match crate::attach::zip_all(&items) {
-                Ok(bytes) => self.save_result = Some(save_document_async("attachments.zip".into(), bytes, "Saved the attachments")),
+                Ok(bytes) => {
+                    self.save_result = Some(save_document_async(
+                        "attachments.zip".into(),
+                        bytes,
+                        "Saved the attachments",
+                    ))
+                }
                 Err(e) => self.notice = Some(format!("Could not save: {e}")),
             }
         }
         #[cfg(not(target_os = "android"))]
         {
-            let Some(path) = (self.save_picker)("attachments.zip", "zip") else { return };
-            self.notice = Some(match crate::attach::zip_all(&items).and_then(|bytes| std::fs::write(&path, bytes)) {
-                Ok(()) => format!("Saved {} attachments to {}", items.len(), path.display()),
-                Err(e) => format!("Could not save: {e}"),
-            });
+            let Some(path) = (self.save_picker)("attachments.zip", "zip") else {
+                return;
+            };
+            self.notice = Some(
+                match crate::attach::zip_all(&items).and_then(|bytes| std::fs::write(&path, bytes))
+                {
+                    Ok(()) => format!("Saved {} attachments to {}", items.len(), path.display()),
+                    Err(e) => format!("Could not save: {e}"),
+                },
+            );
         }
     }
 
     fn open_attachment(&mut self, v: &View, index: usize) {
         if !self.allow_open {
             if self.attachment_target(v).is_some() {
-                self.notice = Some("Opening attachments is turned off in settings. Use save as instead.".into());
+                self.notice = Some(
+                    "Opening attachments is turned off in settings. Use save as instead.".into(),
+                );
             }
             return;
         }
-        let Some(items) = self.attachment_data(v) else { return };
+        let Some(items) = self.attachment_data(v) else {
+            return;
+        };
         let Some(item) = items.get(index) else { return };
-        self.notice = Some(match crate::attach::write_private(&self.open_dir, &item.name, &item.data) {
-            Ok(path) => {
-                if (self.opener)(&path) {
-                    format!("Opened a plain copy of {} at {}. It is deleted on close or on focus after 10 minutes.", item.name, path.display())
-                } else {
-                    format!("No program could open {}. A plain copy is at {} until mailbench closes or on focus after 10 minutes.", item.name, path.display())
+        self.notice = Some(
+            match crate::attach::write_private(&self.open_dir, &item.name, &item.data) {
+                Ok(path) => {
+                    if (self.opener)(&path) {
+                        format!(
+                            "Opened a plain copy of {} at {}. It is deleted on close or on focus after 10 minutes.",
+                            item.name,
+                            path.display()
+                        )
+                    } else {
+                        format!(
+                            "No program could open {}. A plain copy is at {} until mailbench closes or on focus after 10 minutes.",
+                            item.name,
+                            path.display()
+                        )
+                    }
                 }
-            }
-            Err(e) => format!("Could not write the copy: {e}"),
-        });
+                Err(e) => format!("Could not write the copy: {e}"),
+            },
+        );
     }
 
     fn sync_previews(&mut self, ctx: &egui::Context, m: &Message) {
-        if self.previews.as_ref().is_some_and(|(id, _)| *id == m.summary.id) {
+        if self
+            .previews
+            .as_ref()
+            .is_some_and(|(id, _)| *id == m.summary.id)
+        {
             return;
         }
         self.viewing = None;
-        if !m.attachments.iter().any(|a| crate::attach::is_previewable(&a.mime, &a.name)) {
+        if !m
+            .attachments
+            .iter()
+            .any(|a| crate::attach::is_previewable(&a.mime, &a.name))
+        {
             self.previews = Some((m.summary.id, Vec::new()));
             return;
         }
@@ -1455,7 +1832,11 @@ impl App {
             .enumerate()
             .map(|(i, d)| {
                 let image = crate::attach::preview_image(&d.mime, &d.name, &d.data)?;
-                Some(ctx.load_texture(format!("attachment-{}-{i}", m.summary.id.0), image, egui::TextureOptions::LINEAR))
+                Some(ctx.load_texture(
+                    format!("attachment-{}-{i}", m.summary.id.0),
+                    image,
+                    egui::TextureOptions::LINEAR,
+                ))
             })
             .collect();
         self.previews = Some((m.summary.id, textures));
@@ -1466,13 +1847,22 @@ impl App {
     }
 
     fn previews_ui(&self, ui: &mut Ui, actions: &mut Vec<Action>) {
-        let Some((_, textures)) = &self.previews else { return };
+        let Some((_, textures)) = &self.previews else {
+            return;
+        };
         for (i, t) in textures.iter().enumerate() {
             let Some(t) = t else { continue };
             let size = t.size_vec2();
             let scale = (360.0 / size.x).min(240.0 / size.y).min(1.0);
-            let resp = ui.add(egui::Image::new(t).fit_to_exact_size(size * scale).sense(egui::Sense::click()));
-            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            let resp = ui.add(
+                egui::Image::new(t)
+                    .fit_to_exact_size(size * scale)
+                    .sense(egui::Sense::click()),
+            );
+            if resp
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
+            {
                 actions.push(Action::ViewImage(i));
             }
         }
@@ -1480,13 +1870,18 @@ impl App {
 
     fn viewer(&self, ctx: &egui::Context, actions: &mut Vec<Action>) {
         let Some(i) = self.viewing else { return };
-        let Some(t) = self.preview_texture(i) else { return };
+        let Some(t) = self.preview_texture(i) else {
+            return;
+        };
         let r = egui::Modal::new(egui::Id::new("image-viewer"))
             .backdrop_color(egui::Color32::from_black_alpha(200))
             .show(ctx, |ui| {
-                egui::ScrollArea::both().max_height(ctx.content_rect().height() * 0.8).max_width(ctx.content_rect().width() * 0.8).show(ui, |ui| {
-                    ui.add(egui::Image::new(t).fit_to_original_size(1.0));
-                });
+                egui::ScrollArea::both()
+                    .max_height(ctx.content_rect().height() * 0.8)
+                    .max_width(ctx.content_rect().width() * 0.8)
+                    .show(ui, |ui| {
+                        ui.add(egui::Image::new(t).fit_to_original_size(1.0));
+                    });
                 if ui.add(Key::new("close").outline(VALUE)).clicked() {
                     actions.push(Action::CloseViewer);
                 }
@@ -1572,46 +1967,93 @@ impl App {
         }
     }
 
-    fn show_narrow(&mut self, ui: &mut Ui, v: &View, accounts: &[AccountInfo], actions: &mut Vec<Action>) {
+    fn show_narrow(
+        &mut self,
+        ui: &mut Ui,
+        v: &View,
+        accounts: &[AccountInfo],
+        actions: &mut Vec<Action>,
+    ) {
         egui::CentralPanel::no_frame().show(ui, |ui| {
             pane_fill(ui, CHASSIS);
             if self.folders_open {
-                egui::Frame::NONE.inner_margin(Margin::same(8)).show(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.side(ui, accounts, actions));
-                });
+                egui::Frame::NONE
+                    .inner_margin(Margin::same(8))
+                    .show(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| self.side(ui, accounts, actions));
+                    });
             } else if self.reader_focus && v.current.is_some() {
-                egui::Frame::NONE.inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 8 }).show(ui, |ui| {
-                    if ui.add(Key::new("back to list").outline(VALUE)).clicked() {
-                        self.reader_focus = false;
-                    }
-                    ui.add_space(6.0);
-                    self.reader(ui, v, accounts, actions);
-                });
+                egui::Frame::NONE
+                    .inner_margin(Margin {
+                        left: 12,
+                        right: 12,
+                        top: 8,
+                        bottom: 8,
+                    })
+                    .show(ui, |ui| {
+                        if ui.add(Key::new("back to list").outline(VALUE)).clicked() {
+                            self.reader_focus = false;
+                        }
+                        ui.add_space(6.0);
+                        self.reader(ui, v, accounts, actions);
+                    });
             } else {
                 self.list(ui, v, accounts, actions);
             }
         });
     }
 
-    fn show_wide(&mut self, ui: &mut Ui, v: &View, accounts: &[AccountInfo], actions: &mut Vec<Action>) {
-        let side = self.divider_panel("side", self.side_epoch, self.prefs.layout.side_w, prefs::SIDE_DEFAULT, prefs::SIDE_RANGE, true, ui, |this, ui| {
-            this.side(ui, accounts, actions)
-        });
+    fn show_wide(
+        &mut self,
+        ui: &mut Ui,
+        v: &View,
+        accounts: &[AccountInfo],
+        actions: &mut Vec<Action>,
+    ) {
+        let side = self.divider_panel(
+            "side",
+            self.side_epoch,
+            self.prefs.layout.side_w,
+            prefs::SIDE_DEFAULT,
+            prefs::SIDE_RANGE,
+            true,
+            ui,
+            |this, ui| this.side(ui, accounts, actions),
+        );
         self.side_epoch = side.epoch;
-        let list = self.divider_panel("list", self.list_epoch, self.prefs.layout.list_w, prefs::LIST_DEFAULT, prefs::LIST_RANGE, false, ui, |this, ui| {
-            this.list(ui, v, accounts, actions)
-        });
+        let list = self.divider_panel(
+            "list",
+            self.list_epoch,
+            self.prefs.layout.list_w,
+            prefs::LIST_DEFAULT,
+            prefs::LIST_RANGE,
+            false,
+            ui,
+            |this, ui| this.list(ui, v, accounts, actions),
+        );
         self.list_epoch = list.epoch;
-        let layout = prefs::LayoutPrefs { side_w: side.width, list_w: list.width };
+        let layout = prefs::LayoutPrefs {
+            side_w: side.width,
+            list_w: list.width,
+        };
         if layout != self.prefs.layout {
             self.prefs.layout = layout;
             (self.prefs_saver)(&self.prefs);
         }
         egui::CentralPanel::no_frame().show(ui, |ui| {
             pane_fill(ui, CHASSIS);
-            egui::Frame::NONE.inner_margin(Margin { left: 22, right: 22, top: 16, bottom: 10 }).show(ui, |ui| {
-                self.reader(ui, v, accounts, actions);
-            });
+            egui::Frame::NONE
+                .inner_margin(Margin {
+                    left: 22,
+                    right: 22,
+                    top: 16,
+                    bottom: 10,
+                })
+                .show(ui, |ui| {
+                    self.reader(ui, v, accounts, actions);
+                });
         });
     }
 
@@ -1628,7 +2070,9 @@ impl App {
         add: impl FnOnce(&mut Self, &mut Ui),
     ) -> DividerOutcome {
         let frame = if padded {
-            egui::Frame::NONE.fill(CHASSIS).inner_margin(Margin::same(8))
+            egui::Frame::NONE
+                .fill(CHASSIS)
+                .inner_margin(Margin::same(8))
         } else {
             egui::Frame::NONE.fill(CHASSIS)
         };
@@ -1640,61 +2084,100 @@ impl App {
             .show(ui, |ui| add(self, ui));
         let rect = shown.response.rect;
         let edge = Rect::from_x_y_ranges(rect.right() - 4.0..=rect.right() + 16.0, rect.y_range());
-        let reset = ui.interact(edge, ui.scope_id().with(("divider-reset", name)), egui::Sense::click()).double_clicked();
+        let reset = ui
+            .interact(
+                edge,
+                ui.scope_id().with(("divider-reset", name)),
+                egui::Sense::click(),
+            )
+            .double_clicked();
         if reset {
-            return DividerOutcome { width: default, epoch: epoch + 1 };
+            return DividerOutcome {
+                width: default,
+                epoch: epoch + 1,
+            };
         }
-        DividerOutcome { width: rect.width().round() as u32, epoch }
+        DividerOutcome {
+            width: rect.width().round() as u32,
+            epoch,
+        }
     }
 
-    fn header(&mut self, ui: &mut Ui, accounts: &[AccountInfo], failed: bool, actions: &mut Vec<Action>) {
+    fn header(
+        &mut self,
+        ui: &mut Ui,
+        accounts: &[AccountInfo],
+        failed: bool,
+        actions: &mut Vec<Action>,
+    ) {
         if self.narrow {
             self.narrow_header(ui, accounts, actions);
             return;
         }
-        egui::Panel::top("head").frame(header_frame()).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                title(ui);
-                ui.add_space(18.0);
-                ui.allocate_ui(egui::vec2(360.0, KEY_H), |ui| {
-                    let r = field(ui, &mut self.search, "search all accounts, press /");
-                    self.search_id = Some(r.id);
-                    if r.changed() {
-                        self.selected = 0;
-                    }
-                });
-                ui.add_space(8.0);
-                self.account_chip(ui, accounts, actions);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(Key::new("compose").solid(READOUT).min_width(100.0)).clicked() {
-                        actions.push(Action::Compose);
-                    }
+        egui::Panel::top("head")
+            .frame(header_frame())
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    title(ui);
+                    ui.add_space(18.0);
+                    ui.allocate_ui(egui::vec2(360.0, KEY_H), |ui| {
+                        let r = field(ui, &mut self.search, "search all accounts, press /");
+                        self.search_id = Some(r.id);
+                        if r.changed() {
+                            self.selected = 0;
+                        }
+                    });
                     ui.add_space(8.0);
-                    if ui.add(Key::new("settings").outline(VALUE).min_width(90.0)).clicked() {
-                        self.settings_requested = true;
-                    }
-                    ui.add_space(8.0);
-                    if failed {
-                        let n = accounts.iter().filter(|a| a.sync == SyncState::Failed).count().max(1);
-                        let text = if n == 1 { "1 account needs you".to_string() } else { format!("{n} accounts need you") };
-                        chip(ui, &text, FAULT, true);
-                    } else {
-                        let idle = accounts.iter().filter(|a| a.sync == SyncState::Idle).count();
-                        let syncing = accounts.iter().any(|a| a.sync == SyncState::Syncing);
-                        let text = if syncing && idle < accounts.len() {
-                            format!("syncing, idle on {} of {}", idle, accounts.len())
+                    self.account_chip(ui, accounts, actions);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add(Key::new("compose").solid(READOUT).min_width(100.0))
+                            .clicked()
+                        {
+                            actions.push(Action::Compose);
+                        }
+                        ui.add_space(8.0);
+                        if ui
+                            .add(Key::new("settings").outline(VALUE).min_width(90.0))
+                            .clicked()
+                        {
+                            self.settings_requested = true;
+                        }
+                        ui.add_space(8.0);
+                        if failed {
+                            let n = accounts
+                                .iter()
+                                .filter(|a| a.sync == SyncState::Failed)
+                                .count()
+                                .max(1);
+                            let text = if n == 1 {
+                                "1 account needs you".to_string()
+                            } else {
+                                format!("{n} accounts need you")
+                            };
+                            chip(ui, &text, FAULT, true);
                         } else {
-                            format!("idle on {} of {}", idle, accounts.len())
-                        };
-                        chip(ui, &text, TRACE, true);
-                    }
+                            let idle = accounts
+                                .iter()
+                                .filter(|a| a.sync == SyncState::Idle)
+                                .count();
+                            let syncing = accounts.iter().any(|a| a.sync == SyncState::Syncing);
+                            let text = if syncing && idle < accounts.len() {
+                                format!("syncing, idle on {} of {}", idle, accounts.len())
+                            } else {
+                                format!("idle on {} of {}", idle, accounts.len())
+                            };
+                            chip(ui, &text, TRACE, true);
+                        }
+                    });
                 });
             });
-        });
     }
 
     fn account_chip(&self, ui: &mut Ui, accounts: &[AccountInfo], actions: &mut Vec<Action>) {
-        let Some(info) = self.account.and_then(|a| accounts.get(a)) else { return };
+        let Some(info) = self.account.and_then(|a| accounts.get(a)) else {
+            return;
+        };
         let text = format!("showing {} only, click to clear", info.name);
         let h = if self.narrow { 44.0 } else { KEY_H };
         ui.scope(|ui| {
@@ -1706,69 +2189,101 @@ impl App {
     }
 
     fn narrow_header(&mut self, ui: &mut Ui, accounts: &[AccountInfo], actions: &mut Vec<Action>) {
-        egui::Panel::top("head").frame(header_frame()).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                if ui.add(Key::new("folders").outline(VALUE)).clicked() {
-                    self.folders_open = !self.folders_open;
-                }
-                if ui.add(Key::new("+").solid(READOUT)).clicked() {
-                    actions.push(Action::Compose);
-                }
-                if ui.add(Key::new("set").outline(VALUE)).clicked() {
-                    self.settings_requested = true;
+        egui::Panel::top("head")
+            .frame(header_frame())
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    if ui.add(Key::new("folders").outline(VALUE)).clicked() {
+                        self.folders_open = !self.folders_open;
+                    }
+                    if ui.add(Key::new("+").solid(READOUT)).clicked() {
+                        actions.push(Action::Compose);
+                    }
+                    if ui.add(Key::new("set").outline(VALUE)).clicked() {
+                        self.settings_requested = true;
+                    }
+                });
+                ui.add_space(4.0);
+                self.account_chip(ui, accounts, actions);
+                let r = field(ui, &mut self.search, "search, press /");
+                self.search_id = Some(r.id);
+                if r.changed() {
+                    self.selected = 0;
+                    self.reader_focus = false;
                 }
             });
-            ui.add_space(4.0);
-            self.account_chip(ui, accounts, actions);
-            let r = field(ui, &mut self.search, "search, press /");
-            self.search_id = Some(r.id);
-            if r.changed() {
-                self.selected = 0;
-                self.reader_focus = false;
-            }
-        });
     }
 
     fn hint_bar(&self, ui: &mut Ui) {
-        egui::Panel::bottom("foot").frame(footer_frame()).show(ui, |ui| {
-            let (text, tint) = match &self.notice {
-                Some(n) => (n.as_str(), READOUT),
-                None => ("synced 09:41", TRACE),
-            };
-            let count = self.marked.len().to_string();
-            let mut items: Vec<(String, String)> = Vec::new();
-            if self.draft.is_some() {
-                let send = if cfg!(target_os = "macos") { "Cmd Enter" } else { "Ctrl Enter" };
-                items.push((send.to_string(), "send".into()));
-                items.push(("Enter".to_string(), "new line".into()));
-                items.push(("Tab".to_string(), "next field".into()));
-                let items: Vec<(&str, &str)> = items.iter().map(|(k, a)| (k.as_str(), a.as_str())).collect();
-                keycap_bar(ui, &items, Some((text, tint)));
-                return;
-            }
-            if !self.marked.is_empty() {
-                items.push((count, "selected".into()));
-            }
-            items.extend(
-                [("J K", "extend"), ("*a", "all"), ("*n", "none"), ("I", "all read"), ("z", "undo")]
+        egui::Panel::bottom("foot")
+            .frame(footer_frame())
+            .show(ui, |ui| {
+                let (text, tint) = match &self.notice {
+                    Some(n) => (n.as_str(), READOUT),
+                    None => ("synced 09:41", TRACE),
+                };
+                let count = self.marked.len().to_string();
+                let mut items: Vec<(String, String)> = Vec::new();
+                if self.draft.is_some() {
+                    let send = if cfg!(target_os = "macos") {
+                        "Cmd Enter"
+                    } else {
+                        "Ctrl Enter"
+                    };
+                    items.push((send.to_string(), "send".into()));
+                    items.push(("Enter".to_string(), "new line".into()));
+                    items.push(("Tab".to_string(), "next field".into()));
+                    let items: Vec<(&str, &str)> = items
+                        .iter()
+                        .map(|(k, a)| (k.as_str(), a.as_str()))
+                        .collect();
+                    keycap_bar(ui, &items, Some((text, tint)));
+                    return;
+                }
+                if !self.marked.is_empty() {
+                    items.push((count, "selected".into()));
+                }
+                items.extend(
+                    [
+                        ("J K", "extend"),
+                        ("*a", "all"),
+                        ("*n", "none"),
+                        ("I", "all read"),
+                        ("z", "undo"),
+                    ]
                     .map(|(k, a)| (k.to_string(), a.to_string())),
-            );
-            items.extend(self.prefs.keys.hint_items());
-            let items: Vec<(&str, &str)> = items.iter().map(|(k, a)| (k.as_str(), a.as_str())).collect();
-            keycap_bar(ui, &items, Some((text, tint)));
-        });
+                );
+                items.extend(self.prefs.keys.hint_items());
+                let items: Vec<(&str, &str)> = items
+                    .iter()
+                    .map(|(k, a)| (k.as_str(), a.as_str()))
+                    .collect();
+                keycap_bar(ui, &items, Some((text, tint)));
+            });
     }
 
-    fn avatar_texture(&mut self, ctx: &egui::Context, url: &str, may_fetch: bool) -> Option<egui::TextureHandle> {
+    fn avatar_texture(
+        &mut self,
+        ctx: &egui::Context,
+        url: &str,
+        may_fetch: bool,
+    ) -> Option<egui::TextureHandle> {
         if !self.prefs.reading.avatars {
             return None;
         }
         if let Some(t) = self.avatar_textures.get(url) {
             return Some(t.clone());
         }
-        let png = self.store.avatar(url, may_fetch && self.prefs.reading.remote_images != RemoteImages::Never)?;
+        let png = self.store.avatar(
+            url,
+            may_fetch && self.prefs.reading.remote_images != RemoteImages::Never,
+        )?;
         let image = crate::inline::thumbnail(&png)?;
-        let tex = ctx.load_texture(format!("avatar-{}", crate::avatar::key_of(url)), image, egui::TextureOptions::LINEAR);
+        let tex = ctx.load_texture(
+            format!("avatar-{}", crate::avatar::key_of(url)),
+            image,
+            egui::TextureOptions::LINEAR,
+        );
         self.avatar_textures.insert(url.to_string(), tex.clone());
         Some(tex)
     }
@@ -1779,13 +2294,31 @@ impl App {
             heading(ui, "chats");
             ui.add_space(4.0);
             let unread = self.chats.as_ref().map_or(0, |c| c.unread());
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), if self.narrow { 44.0 } else { 26.0 }), egui::Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width(), if self.narrow { 44.0 } else { 26.0 }),
+                egui::Sense::click(),
+            );
             if resp.hovered() {
                 ui.painter().rect_filled(rect, 2.0, BAND);
             }
-            put(ui.painter(), rect.left() + 12.0, 160.0, rect.center().y, "open chats", body(13.0), LEGEND);
+            put(
+                ui.painter(),
+                rect.left() + 12.0,
+                160.0,
+                rect.center().y,
+                "open chats",
+                body(13.0),
+                LEGEND,
+            );
             if unread > 0 {
-                put_right(ui.painter(), rect.right() - 6.0, rect.center().y, &unread.to_string(), figure(11.0), READOUT);
+                put_right(
+                    ui.painter(),
+                    rect.right() - 6.0,
+                    rect.center().y,
+                    &unread.to_string(),
+                    figure(11.0),
+                    READOUT,
+                );
             }
             ui.ctx().accesskit_node_builder(resp.id, |n| {
                 n.set_label("open chats");
@@ -1800,22 +2333,38 @@ impl App {
         ui.add_space(4.0);
         {
             let on = self.account.is_none();
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), if self.narrow { 44.0 } else { 26.0 }), egui::Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width(), if self.narrow { 44.0 } else { 26.0 }),
+                egui::Sense::click(),
+            );
             let p = ui.painter();
             if on {
                 selection(p, rect);
             } else if resp.hovered() {
                 p.rect_filled(rect, 2.0, BAND);
             }
-            put(p, rect.left() + 12.0, 160.0, rect.center().y, "all accounts", body(13.0), if on { VALUE } else { LEGEND });
-            ui.ctx().accesskit_node_builder(resp.id, |n| n.set_label("all accounts"));
+            put(
+                p,
+                rect.left() + 12.0,
+                160.0,
+                rect.center().y,
+                "all accounts",
+                body(13.0),
+                if on { VALUE } else { LEGEND },
+            );
+            ui.ctx()
+                .accesskit_node_builder(resp.id, |n| n.set_label("all accounts"));
             if resp.clicked() {
                 actions.push(Action::ClearAccount);
             }
         }
         for (i, a) in accounts.iter().enumerate() {
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), if self.narrow { 44.0 } else { 38.0 }), egui::Sense::click());
-            ui.ctx().accesskit_node_builder(resp.id, |n| n.set_label(format!("account {}", a.name)));
+            let (rect, resp) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width(), if self.narrow { 44.0 } else { 38.0 }),
+                egui::Sense::click(),
+            );
+            ui.ctx()
+                .accesskit_node_builder(resp.id, |n| n.set_label(format!("account {}", a.name)));
             if resp.clicked() {
                 actions.push(Action::AccountOnly(Some(i)));
             }
@@ -1831,33 +2380,77 @@ impl App {
                 SyncState::Failed => FAULT,
             };
             let online = a.sync != SyncState::Failed;
-            let face = a.picture.as_deref().and_then(|u| self.avatar_texture(&ui.ctx().clone(), u, crate::avatar::may_fetch(true, false, !online)));
+            let face = a.picture.as_deref().and_then(|u| {
+                self.avatar_texture(
+                    &ui.ctx().clone(),
+                    u,
+                    crate::avatar::may_fetch(true, false, !online),
+                )
+            });
             let p = ui.painter();
             p.circle_filled(egui::pos2(rect.left() + 10.0, rect.top() + 13.0), 3.5, tint);
             let text_x = if let Some(t) = &face {
-                let at = Rect::from_min_size(egui::pos2(rect.left() + 20.0, rect.top() + 4.0), egui::Vec2::splat(AVATAR_SIDE));
+                let at = Rect::from_min_size(
+                    egui::pos2(rect.left() + 20.0, rect.top() + 4.0),
+                    egui::Vec2::splat(AVATAR_SIDE),
+                );
                 paint_avatar(p, at, t);
                 rect.left() + 20.0 + AVATAR_SIDE + 6.0
             } else {
                 rect.left() + 22.0
             };
-            put(p, text_x, 100.0, rect.top() + 13.0, &a.name, body_strong(13.0), VALUE);
+            put(
+                p,
+                text_x,
+                100.0,
+                rect.top() + 13.0,
+                &a.name,
+                body_strong(13.0),
+                VALUE,
+            );
             let status = match a.sync {
                 SyncState::Idle if a.send_failed > 0 => "send failed",
                 SyncState::Idle => "idle",
                 SyncState::Syncing => "sync",
-                SyncState::Failed if a.detail.as_deref().is_some_and(|d| !d.starts_with("authentication failed")) => "offline",
+                SyncState::Failed
+                    if a.detail
+                        .as_deref()
+                        .is_some_and(|d| !d.starts_with("authentication failed")) =>
+                {
+                    "offline"
+                }
                 SyncState::Failed => "sign in",
             };
-            let col = if a.sync == SyncState::Failed || a.send_failed > 0 { FAULT } else { LEGEND };
+            let col = if a.sync == SyncState::Failed || a.send_failed > 0 {
+                FAULT
+            } else {
+                LEGEND
+            };
             let status = match a.indexed {
-                Some((done, total)) if a.sync != SyncState::Failed && done < total => format!("{status}, indexing {done} of {total}"),
+                Some((done, total)) if a.sync != SyncState::Failed && done < total => {
+                    format!("{status}, indexing {done} of {total}")
+                }
                 Some(_) if a.sync == SyncState::Idle => format!("{status}, indexed"),
                 _ => status.to_string(),
             };
-            put(p, text_x, 150.0, rect.top() + 28.0, &status, legend_font(9.5), col);
+            put(
+                p,
+                text_x,
+                150.0,
+                rect.top() + 28.0,
+                &status,
+                legend_font(9.5),
+                col,
+            );
             if a.unread > 0 {
-                put_right(p, rect.right() - 6.0, rect.top() + 13.0, &a.unread.to_string(), figure(11.0), READOUT);
+                put_right(
+                    p,
+                    rect.right() - 6.0,
+                    rect.top() + 13.0,
+                    &a.unread.to_string(),
+                    figure(11.0),
+                    READOUT,
+                );
             }
         }
         ui.add_space(12.0);
@@ -1865,20 +2458,49 @@ impl App {
         ui.add_space(4.0);
         for f in self.store.folders() {
             let on = f.folder == self.folder && self.account.is_none();
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), self.row_h()), egui::Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width(), self.row_h()),
+                egui::Sense::click(),
+            );
             let p = ui.painter();
             if on {
                 selection(p, rect);
             } else if resp.hovered() {
                 p.rect_filled(rect, 2.0, BAND);
             }
-            put(p, rect.left() + 12.0, 120.0, rect.center().y, f.folder.name(), body(13.0), if on { VALUE } else { LEGEND });
+            put(
+                p,
+                rect.left() + 12.0,
+                120.0,
+                rect.center().y,
+                f.folder.name(),
+                body(13.0),
+                if on { VALUE } else { LEGEND },
+            );
             let n = f.unread;
-            let failed = if f.folder == Folder::Sent { self.store.failed_sends() } else { 0 };
+            let failed = if f.folder == Folder::Sent {
+                self.store.failed_sends()
+            } else {
+                0
+            };
             if failed > 0 {
-                put_right(p, rect.right() - 6.0, rect.center().y, &format!("{failed} failed"), figure(11.0), FAULT);
+                put_right(
+                    p,
+                    rect.right() - 6.0,
+                    rect.center().y,
+                    &format!("{failed} failed"),
+                    figure(11.0),
+                    FAULT,
+                );
             } else if n > 0 {
-                put_right(p, rect.right() - 6.0, rect.center().y, &n.to_string(), figure(11.0), if on { READOUT } else { LEGEND });
+                put_right(
+                    p,
+                    rect.right() - 6.0,
+                    rect.center().y,
+                    &n.to_string(),
+                    figure(11.0),
+                    if on { READOUT } else { LEGEND },
+                );
             }
             ui.ctx().accesskit_node_builder(resp.id, |node| {
                 node.set_label(format!("folder {}", f.folder.name()));
@@ -1904,16 +2526,35 @@ impl App {
             heading(ui, "labels");
             ui.add_space(4.0);
             for l in labels {
-                let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 22.0), egui::Sense::click());
+                let (rect, resp) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), 22.0),
+                    egui::Sense::click(),
+                );
                 let p = ui.painter();
                 if resp.hovered() {
                     p.rect_filled(rect, 2.0, BAND);
                 }
-                put(p, rect.left() + 12.0, 120.0, rect.center().y, &l.name, body(13.0), LEGEND);
+                put(
+                    p,
+                    rect.left() + 12.0,
+                    120.0,
+                    rect.center().y,
+                    &l.name,
+                    body(13.0),
+                    LEGEND,
+                );
                 if l.unread > 0 {
-                    put_right(p, rect.right() - 6.0, rect.center().y, &l.unread.to_string(), figure(11.0), LEGEND);
+                    put_right(
+                        p,
+                        rect.right() - 6.0,
+                        rect.center().y,
+                        &l.unread.to_string(),
+                        figure(11.0),
+                        LEGEND,
+                    );
                 }
-                ui.ctx().accesskit_node_builder(resp.id, |n| n.set_label(format!("label {}", l.name)));
+                ui.ctx()
+                    .accesskit_node_builder(resp.id, |n| n.set_label(format!("label {}", l.name)));
                 if resp.clicked() {
                     actions.push(Action::Label(l.name.clone()));
                 }
@@ -1933,13 +2574,29 @@ impl App {
             ui.add_space(4.0);
             let mut hidden_under: Option<usize> = None;
             let scoped = self.account == Some(account);
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), self.row_h()), egui::Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width(), self.row_h()),
+                egui::Sense::click(),
+            );
             let p = ui.painter();
             if resp.hovered() {
                 p.rect_filled(rect, 2.0, BAND);
             }
-            put(p, rect.left() + 12.0, 160.0, rect.center().y, if scoped { "this account only: on" } else { "this account only" }, body(12.0), if scoped { READOUT } else { LEGEND });
-            ui.ctx().accesskit_node_builder(resp.id, |n| n.set_label(format!("only {}", info.name)));
+            put(
+                p,
+                rect.left() + 12.0,
+                160.0,
+                rect.center().y,
+                if scoped {
+                    "this account only: on"
+                } else {
+                    "this account only"
+                },
+                body(12.0),
+                if scoped { READOUT } else { LEGEND },
+            );
+            ui.ctx()
+                .accesskit_node_builder(resp.id, |n| n.set_label(format!("only {}", info.name)));
             if resp.clicked() {
                 actions.push(Action::AccountOnly(Some(account)));
             }
@@ -1947,32 +2604,79 @@ impl App {
             let waiting = listed.is_empty() && !tree.iter().any(|n| n.account == account);
             if waiting {
                 for f in Folder::UNIFIED {
-                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), self.row_h()), egui::Sense::hover());
-                    put(ui.painter(), rect.left() + 12.0, 120.0, rect.center().y, f.name(), body(13.0), LEGEND.gamma_multiply(0.4));
+                    let (rect, resp) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), self.row_h()),
+                        egui::Sense::hover(),
+                    );
+                    put(
+                        ui.painter(),
+                        rect.left() + 12.0,
+                        120.0,
+                        rect.center().y,
+                        f.name(),
+                        body(13.0),
+                        LEGEND.gamma_multiply(0.4),
+                    );
                     ui.ctx().accesskit_node_builder(resp.id, |n| {
                         n.set_label(format!("{} {} waiting", info.name, f.name()));
                         n.set_disabled();
-                        n.set_bounds(egui::accesskit::Rect::new(rect.min.x as f64, rect.min.y as f64, rect.max.x as f64, rect.max.y as f64));
+                        n.set_bounds(egui::accesskit::Rect::new(
+                            rect.min.x as f64,
+                            rect.min.y as f64,
+                            rect.max.x as f64,
+                            rect.max.y as f64,
+                        ));
                     });
                 }
-                let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 22.0), egui::Sense::hover());
-                put(ui.painter(), rect.left() + 12.0, 160.0, rect.center().y, "syncing folders", body(12.0), LEGEND);
-                ui.ctx().accesskit_node_builder(resp.id, |n| n.set_label(format!("{} syncing folders", info.name)));
+                let (rect, resp) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), 22.0),
+                    egui::Sense::hover(),
+                );
+                put(
+                    ui.painter(),
+                    rect.left() + 12.0,
+                    160.0,
+                    rect.center().y,
+                    "syncing folders",
+                    body(12.0),
+                    LEGEND,
+                );
+                ui.ctx().accesskit_node_builder(resp.id, |n| {
+                    n.set_label(format!("{} syncing folders", info.name))
+                });
                 continue;
             }
             for f in listed {
                 let on = scoped && f.folder == self.folder;
-                let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), self.row_h()), egui::Sense::click());
+                let (rect, resp) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), self.row_h()),
+                    egui::Sense::click(),
+                );
                 let p = ui.painter();
                 if on {
                     selection(p, rect);
                 } else if resp.hovered() {
                     p.rect_filled(rect, 2.0, BAND);
                 }
-                put(p, rect.left() + 12.0, 120.0, rect.center().y, f.folder.name(), body(13.0), if on { VALUE } else { LEGEND });
+                put(
+                    p,
+                    rect.left() + 12.0,
+                    120.0,
+                    rect.center().y,
+                    f.folder.name(),
+                    body(13.0),
+                    if on { VALUE } else { LEGEND },
+                );
                 let n = f.unread;
                 if n > 0 {
-                    put_right(p, rect.right() - 6.0, rect.center().y, &n.to_string(), figure(11.0), if on { READOUT } else { LEGEND });
+                    put_right(
+                        p,
+                        rect.right() - 6.0,
+                        rect.center().y,
+                        &n.to_string(),
+                        figure(11.0),
+                        if on { READOUT } else { LEGEND },
+                    );
                 }
                 ui.ctx().accesskit_node_builder(resp.id, |node| {
                     node.set_label(format!("{} {}", info.name, f.folder.name()));
@@ -1998,13 +2702,24 @@ impl App {
             if !info.server_folders {
                 continue;
             }
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 22.0), egui::Sense::click());
+            let (rect, resp) = ui
+                .allocate_exact_size(egui::vec2(ui.available_width(), 22.0), egui::Sense::click());
             let p = ui.painter();
             if resp.hovered() {
                 p.rect_filled(rect, 2.0, BAND);
             }
-            put(p, rect.left() + 12.0, 120.0, rect.center().y, "+ new folder", body(12.0), LEGEND);
-            ui.ctx().accesskit_node_builder(resp.id, |node| node.set_label(format!("new folder in {}", info.name)));
+            put(
+                p,
+                rect.left() + 12.0,
+                120.0,
+                rect.center().y,
+                "+ new folder",
+                body(12.0),
+                LEGEND,
+            );
+            ui.ctx().accesskit_node_builder(resp.id, |node| {
+                node.set_label(format!("new folder in {}", info.name))
+            });
             if resp.clicked() {
                 actions.push(Action::NewFolder(account, String::new()));
             }
@@ -2015,9 +2730,19 @@ impl App {
         if self.narrow { 44.0 } else { 22.0 }
     }
 
-    fn tree_row(&self, ui: &mut Ui, node: &TreeFolder, folded: bool, editable: bool, actions: &mut Vec<Action>) {
+    fn tree_row(
+        &self,
+        ui: &mut Ui,
+        node: &TreeFolder,
+        folded: bool,
+        editable: bool,
+        actions: &mut Vec<Action>,
+    ) {
         let on = node.folder == self.folder && self.account.is_none();
-        let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), self.row_h()), egui::Sense::click());
+        let (rect, resp) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), self.row_h()),
+            egui::Sense::click(),
+        );
         let p = ui.painter();
         if on {
             selection(p, rect);
@@ -2028,22 +2753,58 @@ impl App {
         if node.children {
             let c = egui::pos2(indent - 1.0, rect.center().y);
             let points = if folded {
-                vec![c + egui::vec2(-2.0, -4.0), c + egui::vec2(-2.0, 4.0), c + egui::vec2(3.0, 0.0)]
+                vec![
+                    c + egui::vec2(-2.0, -4.0),
+                    c + egui::vec2(-2.0, 4.0),
+                    c + egui::vec2(3.0, 0.0),
+                ]
             } else {
-                vec![c + egui::vec2(-4.0, -2.0), c + egui::vec2(4.0, -2.0), c + egui::vec2(0.0, 3.0)]
+                vec![
+                    c + egui::vec2(-4.0, -2.0),
+                    c + egui::vec2(4.0, -2.0),
+                    c + egui::vec2(0.0, 3.0),
+                ]
             };
-            p.add(egui::Shape::convex_polygon(points, LEGEND, egui::Stroke::NONE));
+            p.add(egui::Shape::convex_polygon(
+                points,
+                LEGEND,
+                egui::Stroke::NONE,
+            ));
         }
         let text_x = indent + 8.0;
-        let col = if !node.selectable { TRACE } else if on { VALUE } else { LEGEND };
-        put(p, text_x, (rect.right() - text_x - 28.0).max(20.0), rect.center().y, &node.leaf, body(13.0), col);
+        let col = if !node.selectable {
+            TRACE
+        } else if on {
+            VALUE
+        } else {
+            LEGEND
+        };
+        put(
+            p,
+            text_x,
+            (rect.right() - text_x - 28.0).max(20.0),
+            rect.center().y,
+            &node.leaf,
+            body(13.0),
+            col,
+        );
         if node.unread > 0 {
-            put_right(p, rect.right() - 6.0, rect.center().y, &node.unread.to_string(), figure(11.0), if on { READOUT } else { LEGEND });
+            put_right(
+                p,
+                rect.right() - 6.0,
+                rect.center().y,
+                &node.unread.to_string(),
+                figure(11.0),
+                if on { READOUT } else { LEGEND },
+            );
         }
-        ui.ctx().accesskit_node_builder(resp.id, |n| n.set_label(node.path.clone()));
+        ui.ctx()
+            .accesskit_node_builder(resp.id, |n| n.set_label(node.path.clone()));
         if resp.clicked() {
             let on_arrow = node.children
-                && resp.interact_pointer_pos().is_some_and(|pos| pos.x < indent + 6.0);
+                && resp
+                    .interact_pointer_pos()
+                    .is_some_and(|pos| pos.x < indent + 6.0);
             if on_arrow || !node.selectable {
                 actions.push(Action::ToggleBranch(node.account, node.path.clone()));
             } else {
@@ -2057,7 +2818,10 @@ impl App {
         resp.context_menu(|ui| {
             let child_prefix = format!("{}{}", node.path, node.delimiter);
             let items = [
-                ("new subfolder", Action::NewFolder(node.account, child_prefix)),
+                (
+                    "new subfolder",
+                    Action::NewFolder(node.account, child_prefix),
+                ),
                 ("mark all as read", Action::MarkAllRead(node.folder.clone())),
                 ("rename", Action::RenameFolder(node.folder.clone(), parent)),
                 ("delete", Action::DeleteFolder(node.folder.clone())),
@@ -2080,7 +2844,10 @@ impl App {
             .store
             .folders()
             .into_iter()
-            .map(|f| Target { label: f.folder.name().to_string(), folder: f.folder })
+            .map(|f| Target {
+                label: f.folder.name().to_string(),
+                folder: f.folder,
+            })
             .filter(|t| t.folder != Folder::Drafts && t.folder != Folder::Sent)
             .collect();
         out.extend(
@@ -2088,7 +2855,10 @@ impl App {
                 .tree()
                 .into_iter()
                 .filter(|n| n.account == account && n.selectable)
-                .map(|n| Target { label: n.path, folder: n.folder }),
+                .map(|n| Target {
+                    label: n.path,
+                    folder: n.folder,
+                }),
         );
         out
     }
@@ -2108,14 +2878,19 @@ impl App {
     }
 
     fn follow_notification(&mut self) {
-        let Some(id) = self.store.take_focus() else { return };
+        let Some(id) = self.store.take_focus() else {
+            return;
+        };
         self.folder = Folder::Inbox;
         self.filter = Filter::All;
         self.search.clear();
         let query = self.query();
         let total = self.store.counts(&query).all;
         let page = self.store.list(&query, 0, total.max(1));
-        let at = page.items.iter().position(|s| s.id == id || self.store.thread(s.id).iter().any(|t| t.summary.id == id));
+        let at = page
+            .items
+            .iter()
+            .position(|s| s.id == id || self.store.thread(s.id).iter().any(|t| t.summary.id == id));
         self.selected = at.unwrap_or(0);
         self.pending_focus = Some(id);
         self.reader_focus = true;
@@ -2123,7 +2898,9 @@ impl App {
     }
 
     fn link_warning_dialog(&mut self, ctx: &egui::Context, actions: &mut Vec<Action>) {
-        let Some((href, shown, real)) = self.link_warning.clone() else { return };
+        let Some((href, shown, real)) = self.link_warning.clone() else {
+            return;
+        };
         let mut open = false;
         let mut close = false;
         let r = egui::Modal::new(egui::Id::new("link-warning"))
@@ -2131,15 +2908,26 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_width(420.0);
                 modal_title(ui, "this link goes somewhere else");
-                Line::new().note(format!("The link text says {shown}, but it opens {real}. Phishing mail does this.")).size(12.5).wrapped(ui);
+                Line::new()
+                    .note(format!(
+                        "The link text says {shown}, but it opens {real}. Phishing mail does this."
+                    ))
+                    .size(12.5)
+                    .wrapped(ui);
                 ui.add_space(4.0);
                 Line::new().measured(href.as_str()).size(11.0).show(ui);
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.add(Key::new("cancel").solid(READOUT).min_width(90.0)).clicked() {
+                    if ui
+                        .add(Key::new("cancel").solid(READOUT).min_width(90.0))
+                        .clicked()
+                    {
                         close = true;
                     }
-                    if ui.add(Key::new("open anyway").outline(WARN).min_width(110.0)).clicked() {
+                    if ui
+                        .add(Key::new("open anyway").outline(WARN).min_width(110.0))
+                        .clicked()
+                    {
                         open = true;
                     }
                 });
@@ -2156,7 +2944,9 @@ impl App {
     }
 
     fn snooze_picker(&mut self, ctx: &egui::Context, actions: &mut Vec<Action>) {
-        let Some(snoozer) = self.snoozer.as_mut() else { return };
+        let Some(snoozer) = self.snoozer.as_mut() else {
+            return;
+        };
         let now = chrono::Local::now();
         let presets = crate::snooze::presets(&now);
         let whole = snoozer.whole;
@@ -2167,20 +2957,44 @@ impl App {
                 ui.set_width(380.0);
                 modal_title(ui, "snooze until");
                 for p in &presets {
-                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), egui::Sense::click());
+                    let (rect, resp) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), 24.0),
+                        egui::Sense::click(),
+                    );
                     let painter = ui.painter();
                     if resp.hovered() {
                         painter.rect_filled(rect, 2.0, BAND);
                     }
-                    put(painter, rect.left() + 12.0, 150.0, rect.center().y, p.label, body(13.0), VALUE);
-                    put_right(painter, rect.right() - 8.0, rect.center().y, &crate::snooze::describe(p.at), figure(11.0), LEGEND);
-                    ui.ctx().accesskit_node_builder(resp.id, |n| n.set_label(format!("snooze {}", p.label)));
+                    put(
+                        painter,
+                        rect.left() + 12.0,
+                        150.0,
+                        rect.center().y,
+                        p.label,
+                        body(13.0),
+                        VALUE,
+                    );
+                    put_right(
+                        painter,
+                        rect.right() - 8.0,
+                        rect.center().y,
+                        &crate::snooze::describe(p.at),
+                        figure(11.0),
+                        LEGEND,
+                    );
+                    ui.ctx().accesskit_node_builder(resp.id, |n| {
+                        n.set_label(format!("snooze {}", p.label))
+                    });
                     if resp.clicked() {
                         picked = Some(p.at);
                     }
                 }
                 ui.add_space(6.0);
-                let r = field(ui, &mut snoozer.custom, "custom date, 2025-12-31 or 2025-12-31 17:30");
+                let r = field(
+                    ui,
+                    &mut snoozer.custom,
+                    "custom date, 2025-12-31 or 2025-12-31 17:30",
+                );
                 if r.changed() {
                     snoozer.error = false;
                 }
@@ -2188,7 +3002,10 @@ impl App {
                     r.request_focus();
                 }
                 if snoozer.error {
-                    Line::new().note("Use YYYY-MM-DD or YYYY-MM-DD HH:MM, in the future").size(11.5).show(ui);
+                    Line::new()
+                        .note("Use YYYY-MM-DD or YYYY-MM-DD HH:MM, in the future")
+                        .size(11.5)
+                        .show(ui);
                 }
                 if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     match crate::snooze::parse_custom(&snoozer.custom, &now) {
@@ -2217,8 +3034,15 @@ impl App {
         }
     }
 
-    fn move_picker(&mut self, ctx: &egui::Context, current: Option<&Message>, actions: &mut Vec<Action>) {
-        let Some(mover) = self.mover.as_mut() else { return };
+    fn move_picker(
+        &mut self,
+        ctx: &egui::Context,
+        current: Option<&Message>,
+        actions: &mut Vec<Action>,
+    ) {
+        let Some(mover) = self.mover.as_mut() else {
+            return;
+        };
         let Some(m) = current else {
             self.mover = None;
             return;
@@ -2234,7 +3058,9 @@ impl App {
             .filter_map(|t| fuzzy_score(&query, &t.label).map(|s| (s, t)))
             .collect();
         ranked.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.label.cmp(&b.1.label)));
-        let Some(mover) = self.mover.as_mut() else { return };
+        let Some(mover) = self.mover.as_mut() else {
+            return;
+        };
         let (mut picked, mut close) = (None, false);
         let r = egui::Modal::new(egui::Id::new("move-to"))
             .backdrop_color(egui::Color32::from_black_alpha(150))
@@ -2261,15 +3087,28 @@ impl App {
                     Line::new().note("No folder matches").size(11.5).show(ui);
                 }
                 for (i, (_, t)) in ranked.iter().take(10).enumerate() {
-                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 22.0), egui::Sense::click());
+                    let (rect, resp) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), 22.0),
+                        egui::Sense::click(),
+                    );
                     let p = ui.painter();
                     if i == mover.selected {
                         selection(p, rect);
                     } else if resp.hovered() {
                         p.rect_filled(rect, 2.0, BAND);
                     }
-                    put(p, rect.left() + 12.0, rect.width() - 20.0, rect.center().y, &t.label, body(13.0), VALUE);
-                    ui.ctx().accesskit_node_builder(resp.id, |n| n.set_label(format!("move to {}", t.label)));
+                    put(
+                        p,
+                        rect.left() + 12.0,
+                        rect.width() - 20.0,
+                        rect.center().y,
+                        &t.label,
+                        body(13.0),
+                        VALUE,
+                    );
+                    ui.ctx().accesskit_node_builder(resp.id, |n| {
+                        n.set_label(format!("move to {}", t.label))
+                    });
                     if resp.clicked() {
                         picked = Some(t.folder.clone());
                     }
@@ -2293,7 +3132,9 @@ impl App {
     }
 
     fn folder_dialog(&mut self, ctx: &egui::Context) {
-        let Some(dialog) = self.dialog.as_mut() else { return };
+        let Some(dialog) = self.dialog.as_mut() else {
+            return;
+        };
         let (mut submit, mut cancel) = (false, false);
         let r = egui::Modal::new(egui::Id::new("folder-dialog"))
             .backdrop_color(egui::Color32::from_black_alpha(150))
@@ -2303,7 +3144,10 @@ impl App {
                     FolderDialog::Create { prefix, name, .. } => {
                         modal_title(ui, "new folder");
                         if !prefix.is_empty() {
-                            Line::new().note(format!("inside {prefix}")).size(11.5).show(ui);
+                            Line::new()
+                                .note(format!("inside {prefix}"))
+                                .size(11.5)
+                                .show(ui);
                         }
                         let r = field(ui, name, "folder name");
                         if !r.has_focus() {
@@ -2320,14 +3164,24 @@ impl App {
                     FolderDialog::Delete { folder } => {
                         modal_title(ui, "delete folder");
                         Line::new()
-                            .note(format!("Delete {} and every message in it on the server?", folder.name()))
+                            .note(format!(
+                                "Delete {} and every message in it on the server?",
+                                folder.name()
+                            ))
                             .size(11.5)
                             .show(ui);
                     }
                     FolderDialog::Purge { ids } => {
                         modal_title(ui, "delete for good");
                         Line::new()
-                            .note(if ids.len() == 1 { "Delete this message for good? It cannot be undone.".to_string() } else { format!("Delete {} messages for good? They cannot be undone.", ids.len()) })
+                            .note(if ids.len() == 1 {
+                                "Delete this message for good? It cannot be undone.".to_string()
+                            } else {
+                                format!(
+                                    "Delete {} messages for good? They cannot be undone.",
+                                    ids.len()
+                                )
+                            })
                             .size(11.5)
                             .show(ui);
                     }
@@ -2340,8 +3194,12 @@ impl App {
                 };
                 form_footer(ui, |ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        submit = ui.add(Key::new(label).solid(tint).min_width(100.0)).clicked();
-                        cancel = ui.add(Key::new("cancel").outline(VALUE).min_width(90.0)).clicked();
+                        submit = ui
+                            .add(Key::new(label).solid(tint).min_width(100.0))
+                            .clicked();
+                        cancel = ui
+                            .add(Key::new("cancel").outline(VALUE).min_width(90.0))
+                            .clicked();
                     });
                 });
                 if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -2353,12 +3211,22 @@ impl App {
         }
         if submit {
             let result = match self.dialog.take() {
-                Some(FolderDialog::Create { account, prefix, name }) if !name.trim().is_empty() => {
-                    self.store.create_folder(account, &format!("{prefix}{}", name.trim())).map(|_| "Folder created")
-                }
-                Some(FolderDialog::Rename { folder, prefix, name }) if !name.trim().is_empty() => {
-                    self.store.rename_folder(&folder, &format!("{prefix}{}", name.trim())).map(|_| "Folder renamed")
-                }
+                Some(FolderDialog::Create {
+                    account,
+                    prefix,
+                    name,
+                }) if !name.trim().is_empty() => self
+                    .store
+                    .create_folder(account, &format!("{prefix}{}", name.trim()))
+                    .map(|_| "Folder created"),
+                Some(FolderDialog::Rename {
+                    folder,
+                    prefix,
+                    name,
+                }) if !name.trim().is_empty() => self
+                    .store
+                    .rename_folder(&folder, &format!("{prefix}{}", name.trim()))
+                    .map(|_| "Folder renamed"),
                 Some(FolderDialog::Purge { ids }) => {
                     self.marked.clear();
                     self.store.delete_forever(&ids).map(|_| "Deleted for good")
@@ -2386,45 +3254,61 @@ impl App {
             [ui.max_rect().right_top(), ui.max_rect().right_bottom()],
             egui::Stroke::new(1.0, ETCH),
         );
-        egui::Frame::NONE.inner_margin(Margin { left: 0, right: 0, top: 8, bottom: 0 }).show(ui, |ui| {
-            egui::Frame::NONE.inner_margin(Margin::symmetric(8, 0)).show(ui, |ui| {
-                let before = self.filter;
-                segments(
-                    ui,
-                    &mut self.filter,
-                    &[
-                        (Filter::All, "all", Some(v.counts.all)),
-                        (Filter::Unread, "unread", Some(v.counts.unread)),
-                        (Filter::Flagged, "flagged", Some(v.counts.flagged)),
-                    ],
-                );
-                if before != self.filter {
-                    self.selected = 0;
-                }
-            });
-            ui.add_space(6.0);
-            for (i, a) in accounts.iter().enumerate() {
-                if a.sync == SyncState::Failed || (self.force_failed && i == 0) {
-                    egui::Frame::NONE.inner_margin(Margin::symmetric(8, 0)).show(ui, |ui| {
-                        fault_card(ui, &a.name, &a.address);
+        egui::Frame::NONE
+            .inner_margin(Margin {
+                left: 0,
+                right: 0,
+                top: 8,
+                bottom: 0,
+            })
+            .show(ui, |ui| {
+                egui::Frame::NONE
+                    .inner_margin(Margin::symmetric(8, 0))
+                    .show(ui, |ui| {
+                        let before = self.filter;
+                        segments(
+                            ui,
+                            &mut self.filter,
+                            &[
+                                (Filter::All, "all", Some(v.counts.all)),
+                                (Filter::Unread, "unread", Some(v.counts.unread)),
+                                (Filter::Flagged, "flagged", Some(v.counts.flagged)),
+                            ],
+                        );
+                        if before != self.filter {
+                            self.selected = 0;
+                        }
                     });
-                    ui.add_space(8.0);
-                    break;
+                ui.add_space(6.0);
+                for (i, a) in accounts.iter().enumerate() {
+                    if a.sync == SyncState::Failed || (self.force_failed && i == 0) {
+                        egui::Frame::NONE
+                            .inner_margin(Margin::symmetric(8, 0))
+                            .show(ui, |ui| {
+                                fault_card(ui, &a.name, &a.address);
+                            });
+                        ui.add_space(8.0);
+                        break;
+                    }
                 }
-            }
-            if v.total == 0 {
-                self.rendered_rows = 0;
-                self.empty_list(ui);
-                return;
-            }
-            self.rows(ui, v, accounts, actions);
-        });
+                if v.total == 0 {
+                    self.rendered_rows = 0;
+                    self.empty_list(ui);
+                    return;
+                }
+                self.rows(ui, v, accounts, actions);
+            });
     }
 
     fn empty_list(&self, ui: &mut Ui) {
         let filtered = !self.search.is_empty() || self.filter != Filter::All;
         if filtered {
-            empty_state(ui, "No matches", "Nothing here fits the search and filter. Press Esc to clear the search.", &[("Esc", "clear"), ("/", "search")]);
+            empty_state(
+                ui,
+                "No matches",
+                "Nothing here fits the search and filter. Press Esc to clear the search.",
+                &[("Esc", "clear"), ("/", "search")],
+            );
         } else if self.folder == Folder::Inbox {
             empty_state(
                 ui,
@@ -2433,13 +3317,27 @@ impl App {
                 &[("g a", "go to archive"), ("c", "compose")],
             );
         } else {
-            empty_state(ui, &format!("Nothing in {}", self.folder.name()), "Messages you move here will show up in this folder.", &[("g i", "go to inbox"), ("c", "compose")]);
+            empty_state(
+                ui,
+                &format!("Nothing in {}", self.folder.name()),
+                "Messages you move here will show up in this folder.",
+                &[("g i", "go to inbox"), ("c", "compose")],
+            );
         }
     }
 
     fn rows(&mut self, ui: &mut Ui, v: &View, accounts: &[AccountInfo], actions: &mut Vec<Action>) {
-        let columns: [(&str, f32); 5] = [("", 20.0), ("from", 150.0), ("subject", 200.0), ("account", 110.0), ("time", 60.0)];
-        let (head, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), egui_bench::table::ROW_H), egui::Sense::hover());
+        let columns: [(&str, f32); 5] = [
+            ("", 20.0),
+            ("from", 150.0),
+            ("subject", 200.0),
+            ("account", 110.0),
+            ("time", 60.0),
+        ];
+        let (head, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), egui_bench::table::ROW_H),
+            egui::Sense::hover(),
+        );
         egui_bench::table::header(&ui.painter_at(head), head, &columns);
         let selected = self.selected;
         let scroll_to = std::mem::take(&mut self.scroll_to_selected);
@@ -2448,58 +3346,73 @@ impl App {
         let mut opened = None;
         let row_h = self.prefs.density.row_height();
         let narrow = self.narrow;
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show_viewport(ui, |ui, viewport| {
-            let total = v.total;
-            ui.set_height(total as f32 * row_h);
-            let first = (viewport.min.y / row_h).floor().max(0.0) as usize;
-            let last = ((viewport.max.y / row_h).ceil() as usize + 1).min(total);
-            let page = self.store.list(&v.query, first, last.saturating_sub(first));
-            let origin = ui.min_rect().min;
-            let width = ui.available_width();
-            let marks = crate::search::Parsed::parse(&v.query.text).highlights();
-            for (n, s) in page.items.iter().enumerate() {
-                let i = first + n;
-                let rect = egui::Rect::from_min_size(
-                    origin + egui::vec2(0.0, i as f32 * row_h),
-                    egui::vec2(width, row_h),
-                );
-                let resp = ui.interact(rect, ui.id().with(("row", i)), egui::Sense::click());
-                let name = accounts.get(s.account).map(|a| a.name.as_str());
-                paint_row(&ui.painter_at(rect), rect, s, i == selected, self.marked.contains(&i), resp.hovered(), name, &marks);
-                ui.ctx().accesskit_node_builder(resp.id, |node| {
-                    node.set_label(format!("{} {}", s.from, s.subject));
-                });
-                painted += 1;
-                if resp.clicked() {
-                    let m = ui.input(|inp| inp.modifiers);
-                    clicked = Some((i, m.shift, m.command));
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show_viewport(ui, |ui, viewport| {
+                let total = v.total;
+                ui.set_height(total as f32 * row_h);
+                let first = (viewport.min.y / row_h).floor().max(0.0) as usize;
+                let last = ((viewport.max.y / row_h).ceil() as usize + 1).min(total);
+                let page = self.store.list(&v.query, first, last.saturating_sub(first));
+                let origin = ui.min_rect().min;
+                let width = ui.available_width();
+                let marks = crate::search::Parsed::parse(&v.query.text).highlights();
+                for (n, s) in page.items.iter().enumerate() {
+                    let i = first + n;
+                    let rect = egui::Rect::from_min_size(
+                        origin + egui::vec2(0.0, i as f32 * row_h),
+                        egui::vec2(width, row_h),
+                    );
+                    let resp = ui.interact(rect, ui.id().with(("row", i)), egui::Sense::click());
+                    let name = accounts.get(s.account).map(|a| a.name.as_str());
+                    paint_row(
+                        &ui.painter_at(rect),
+                        rect,
+                        s,
+                        i == selected,
+                        self.marked.contains(&i),
+                        resp.hovered(),
+                        name,
+                        &marks,
+                    );
+                    ui.ctx().accesskit_node_builder(resp.id, |node| {
+                        node.set_label(format!("{} {}", s.from, s.subject));
+                    });
+                    painted += 1;
+                    if resp.clicked() {
+                        let m = ui.input(|inp| inp.modifiers);
+                        clicked = Some((i, m.shift, m.command));
+                    }
+                    if resp.secondary_clicked() && !self.marked.contains(&i) {
+                        self.marked.clear();
+                        self.selected = i;
+                    }
+                    resp.context_menu(|ui| {
+                        let state = menu::MessageMenu {
+                            unread: s.unread,
+                            flagged: s.flagged,
+                            server_flags: accounts.get(s.account).is_none_or(|a| a.server_flags),
+                            folder: v.query.folder.clone(),
+                            multi: self.marked.len() > 1,
+                        };
+                        menu::show_message_menu(ui, narrow, &state, None, actions);
+                    });
+                    if resp.double_clicked()
+                        || (resp.clicked()
+                            && self.narrow
+                            && !ui.input(|inp| inp.modifiers.shift || inp.modifiers.command))
+                    {
+                        opened = Some(i);
+                    }
                 }
-                if resp.secondary_clicked() && !self.marked.contains(&i) {
-                    self.marked.clear();
-                    self.selected = i;
+                if scroll_to {
+                    let rect = egui::Rect::from_min_size(
+                        origin + egui::vec2(0.0, selected as f32 * row_h),
+                        egui::vec2(width, row_h),
+                    );
+                    ui.scroll_to_rect(rect, None);
                 }
-                resp.context_menu(|ui| {
-                    let state = menu::MessageMenu {
-                        unread: s.unread,
-                        flagged: s.flagged,
-                        server_flags: accounts.get(s.account).is_none_or(|a| a.server_flags),
-                        folder: v.query.folder.clone(),
-                        multi: self.marked.len() > 1,
-                    };
-                    menu::show_message_menu(ui, narrow, &state, None, actions);
-                });
-                if resp.double_clicked() || (resp.clicked() && self.narrow && !ui.input(|inp| inp.modifiers.shift || inp.modifiers.command)) {
-                    opened = Some(i);
-                }
-            }
-            if scroll_to {
-                let rect = egui::Rect::from_min_size(
-                    origin + egui::vec2(0.0, selected as f32 * row_h),
-                    egui::vec2(width, row_h),
-                );
-                ui.scroll_to_rect(rect, None);
-            }
-        });
+            });
         self.rendered_rows = painted;
         if let Some((i, shift, command)) = clicked {
             if shift {
@@ -2529,10 +3442,17 @@ impl App {
     fn open_draft(&mut self, id: MessageId) {
         match self.store.open_draft(id) {
             Ok(out) => {
-                let signature = self.store.accounts().get(out.account).map(|a| a.signature.clone()).unwrap_or_default();
+                let signature = self
+                    .store
+                    .accounts()
+                    .get(out.account)
+                    .map(|a| a.signature.clone())
+                    .unwrap_or_default();
                 self.draft = Some(Draft::from_outgoing(out, &signature));
             }
-            Err(_) => self.notice = Some("The draft is still loading, try again in a moment".into()),
+            Err(_) => {
+                self.notice = Some("The draft is still loading, try again in a moment".into())
+            }
         }
     }
 
@@ -2552,10 +3472,16 @@ impl App {
     }
 
     fn send_draft(&mut self) {
-        let Some(mut d) = self.draft.take() else { return };
+        let Some(mut d) = self.draft.take() else {
+            return;
+        };
         d.commit_inputs();
         if d.encoded_size() > crate::inline::MAX_MESSAGE_BYTES {
-            self.notice = Some(format!("The message is about {} MB, over the {} MB limit. Remove an image or attachment", d.encoded_size() / 1_048_576, crate::inline::MAX_MESSAGE_BYTES / 1_048_576));
+            self.notice = Some(format!(
+                "The message is about {} MB, over the {} MB limit. Remove an image or attachment",
+                d.encoded_size() / 1_048_576,
+                crate::inline::MAX_MESSAGE_BYTES / 1_048_576
+            ));
             self.draft = Some(d);
             return;
         }
@@ -2567,7 +3493,11 @@ impl App {
                     self.store.discard_draft(d.account, mid);
                 }
                 self.notice = Some("Sent".into());
-                self.pending_send = Some(PendingSend { id, until: Instant::now() + self.store.send_hold(), to });
+                self.pending_send = Some(PendingSend {
+                    id,
+                    until: Instant::now() + self.store.send_hold(),
+                    to,
+                });
             }
             Err(e) => {
                 self.notice = Some(format!("Could not send: {e:?}"));
@@ -2585,10 +3515,17 @@ impl App {
     }
 
     pub fn undo_send(&mut self) {
-        let Some(p) = self.pending_send.take() else { return };
+        let Some(p) = self.pending_send.take() else {
+            return;
+        };
         match self.store.undo_send(p.id) {
             Ok(Some(out)) => {
-                let signature = self.store.accounts().get(out.account).map(|a| a.signature.clone()).unwrap_or_default();
+                let signature = self
+                    .store
+                    .accounts()
+                    .get(out.account)
+                    .map(|a| a.signature.clone())
+                    .unwrap_or_default();
                 let mut d = Draft::from_outgoing(out, &signature);
                 d.title = "message".into();
                 self.draft = Some(d);
@@ -2614,7 +3551,9 @@ impl App {
     }
 
     fn collect_attachments(&mut self, ctx: &egui::Context) {
-        let Some(draft) = self.draft.as_mut() else { return };
+        let Some(draft) = self.draft.as_mut() else {
+            return;
+        };
         let mut errors = Vec::new();
         let mut images: Vec<(String, Vec<u8>)> = Vec::new();
         let mut picked = Vec::new();
@@ -2640,7 +3579,11 @@ impl App {
             }
         }
         for f in ctx.input(|i| i.raw.dropped_files.clone()) {
-            let name = f.path().file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let name = f
+                .path()
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
             match f.bytes() {
                 Ok(bytes) if crate::inline::sniff(&bytes).is_some() => images.push((name, bytes)),
                 Ok(bytes) => draft.attach_bytes(&name, bytes),
@@ -2677,8 +3620,15 @@ impl App {
         }
     }
 
-    fn insert_image(&mut self, ctx: &egui::Context, name: &str, bytes: Vec<u8>) -> Result<Option<String>, String> {
-        let Some(draft) = self.draft.as_mut() else { return Ok(None) };
+    fn insert_image(
+        &mut self,
+        ctx: &egui::Context,
+        name: &str,
+        bytes: Vec<u8>,
+    ) -> Result<Option<String>, String> {
+        let Some(draft) = self.draft.as_mut() else {
+            return Ok(None);
+        };
         let id = egui::Id::new("compose-body");
         let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
         let at: Option<usize> = state.cursor.char_range().map(|r| r.primary.index.into());
@@ -2686,31 +3636,49 @@ impl App {
         let note = draft.insert_inline(name, bytes, at)?;
         let cid = draft.last_inline_cid().map(str::to_string);
         if let Some(cid) = cid {
-            if let Some(thumb) = draft.attachments.iter().find(|a| a.cid.as_deref() == Some(cid.as_str())).and_then(|a| crate::inline::thumbnail(&a.data)) {
-                let tex = ctx.load_texture(format!("inline-{cid}"), thumb, egui::TextureOptions::LINEAR);
+            if let Some(thumb) = draft
+                .attachments
+                .iter()
+                .find(|a| a.cid.as_deref() == Some(cid.as_str()))
+                .and_then(|a| crate::inline::thumbnail(&a.data))
+            {
+                let tex =
+                    ctx.load_texture(format!("inline-{cid}"), thumb, egui::TextureOptions::LINEAR);
                 self.thumbs.insert(cid, tex);
             }
         }
         let inserted = draft.body.chars().count() - before;
         let start = at.unwrap_or(before).min(before);
-        state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(start + inserted))));
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::one(
+                egui::text::CCursor::new(start + inserted),
+            )));
         state.store(ctx, id);
         if self.prefs.plain_text_only && !self.plain_inline_told {
             self.plain_inline_told = true;
-            return Ok(Some("Plain text only is on, so inline images are sent as attachments".into()));
+            return Ok(Some(
+                "Plain text only is on, so inline images are sent as attachments".into(),
+            ));
         }
         Ok(note)
     }
 
     fn ensure_thumbs(&mut self, ctx: &egui::Context) {
-        let Some(draft) = self.draft.as_ref() else { return };
+        let Some(draft) = self.draft.as_ref() else {
+            return;
+        };
         for cid in draft.inline_refs() {
             if self.thumbs.contains_key(&cid) {
                 continue;
             }
-            let found = draft.attachments.iter().find(|a| a.cid.as_deref() == Some(cid.as_str()));
+            let found = draft
+                .attachments
+                .iter()
+                .find(|a| a.cid.as_deref() == Some(cid.as_str()));
             if let Some(thumb) = found.and_then(|a| crate::inline::thumbnail(&a.data)) {
-                let tex = ctx.load_texture(format!("inline-{cid}"), thumb, egui::TextureOptions::LINEAR);
+                let tex =
+                    ctx.load_texture(format!("inline-{cid}"), thumb, egui::TextureOptions::LINEAR);
                 self.thumbs.insert(cid, tex);
             }
         }
@@ -2728,9 +3696,13 @@ impl App {
         let thumbs = &self.thumbs;
         let hovering = egui_bench::drop::hovering(ctx).is_some();
         let store: &dyn MailStore = self.store.as_ref();
-        let Some(draft) = self.draft.as_mut() else { return };
+        let Some(draft) = self.draft.as_mut() else {
+            return;
+        };
         let (mut send, mut save, mut discard, mut attach) = (false, false, false, false);
-        if draft.has_recipient() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {
+        if draft.has_recipient()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter))
+        {
             send = true;
         }
         let r = egui::Modal::new(egui::Id::new("compose"))
@@ -2739,13 +3711,30 @@ impl App {
                 ui.set_width(640.0_f32.min(ctx.content_rect().width() - 48.0));
                 modal_title(ui, &draft.title);
                 if draft.agent {
-                    Line::new().note(crate::mailstore::AGENT_BANNER).size(12.0).show(ui);
+                    Line::new()
+                        .note(crate::mailstore::AGENT_BANNER)
+                        .size(12.0)
+                        .show(ui);
                 }
                 row(ui, "to", |ui| {
-                    recipients(ui, "to", &mut draft.to, &mut draft.to_input, "name or address", store);
+                    recipients(
+                        ui,
+                        "to",
+                        &mut draft.to,
+                        &mut draft.to_input,
+                        "name or address",
+                        store,
+                    );
                 });
                 row(ui, "cc", |ui| {
-                    recipients(ui, "cc", &mut draft.cc, &mut draft.cc_input, "copy to", store);
+                    recipients(
+                        ui,
+                        "cc",
+                        &mut draft.cc,
+                        &mut draft.cc_input,
+                        "copy to",
+                        store,
+                    );
                 });
                 row(ui, "subject", |ui| {
                     field(ui, &mut draft.subject, "subject");
@@ -2754,9 +3743,20 @@ impl App {
                     row(ui, "from", |ui| {
                         ui.allocate_ui(egui::vec2(260.0, KEY_H), |ui| {
                             let mut picked = draft.account;
-                            let changed = choice(ui, "from", &mut picked, accounts.iter().enumerate().map(|(i, a)| (i, a.address.clone())));
+                            let changed = choice(
+                                ui,
+                                "from",
+                                &mut picked,
+                                accounts
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(i, a)| (i, a.address.clone())),
+                            );
                             if changed {
-                                let signature = accounts.get(picked).map(|a| a.signature.clone()).unwrap_or_default();
+                                let signature = accounts
+                                    .get(picked)
+                                    .map(|a| a.signature.clone())
+                                    .unwrap_or_default();
                                 draft.set_account(picked, &signature);
                             }
                         });
@@ -2775,14 +3775,32 @@ impl App {
                                 continue;
                             }
                             seen.push(cid.clone());
-                            let name = draft.attachments.iter().find(|a| a.cid.as_deref() == Some(cid.as_str())).map(|a| a.name.clone()).unwrap_or_default();
+                            let name = draft
+                                .attachments
+                                .iter()
+                                .find(|a| a.cid.as_deref() == Some(cid.as_str()))
+                                .map(|a| a.name.clone())
+                                .unwrap_or_default();
                             if let Some(tex) = thumbs.get(cid) {
                                 let size = tex.size_vec2();
                                 let scale = (72.0 / size.x.max(size.y)).min(1.0);
-                                let r = ui.add(egui::Button::image(egui::Image::new(tex).fit_to_exact_size(size * scale)).frame(true));
+                                let r = ui.add(
+                                    egui::Button::image(
+                                        egui::Image::new(tex).fit_to_exact_size(size * scale),
+                                    )
+                                    .frame(true),
+                                );
                                 let label = format!("remove image {name}");
-                                r.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone()));
-                                if r.on_hover_text(format!("{name}, click to remove")).clicked() {
+                                r.widget_info(move || {
+                                    egui::WidgetInfo::labeled(
+                                        egui::WidgetType::Button,
+                                        true,
+                                        label.clone(),
+                                    )
+                                });
+                                if r.on_hover_text(format!("{name}, click to remove"))
+                                    .clicked()
+                                {
                                     remove = Some(cid.clone());
                                 }
                             }
@@ -2796,10 +3814,21 @@ impl App {
                 if draft.attachments.iter().any(|a| a.cid.is_none()) {
                     ui.horizontal_wrapped(|ui| {
                         let mut remove = None;
-                        for (i, a) in draft.attachments.iter().enumerate().filter(|(_, a)| a.cid.is_none()) {
+                        for (i, a) in draft
+                            .attachments
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, a)| a.cid.is_none())
+                        {
                             let r = attachment(ui, &a.name, &human_size(a.data.len()));
                             let label = format!("remove {}", a.name);
-                            r.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone()));
+                            r.widget_info(move || {
+                                egui::WidgetInfo::labeled(
+                                    egui::WidgetType::Button,
+                                    true,
+                                    label.clone(),
+                                )
+                            });
                             if r.on_hover_text("click to remove").clicked() {
                                 remove = Some(i);
                             }
@@ -2811,22 +3840,45 @@ impl App {
                     ui.add_space(4.0);
                 }
                 ui.horizontal(|ui| {
-                    attach = ui.add(Key::new("attach").outline(VALUE).min_width(90.0)).clicked();
+                    attach = ui
+                        .add(Key::new("attach").outline(VALUE).min_width(90.0))
+                        .clicked();
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let note = if draft.saved && !draft.is_dirty() { "Saved to drafts, encrypted" } else { "Not saved yet" };
+                        let note = if draft.saved && !draft.is_dirty() {
+                            "Saved to drafts, encrypted"
+                        } else {
+                            "Not saved yet"
+                        };
                         Line::new().note(note).size(11.0).show(ui);
                     });
                 });
                 form_footer(ui, |ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        send |= ui.add(Key::new("send").solid(READOUT).min_width(100.0).enabled(draft.has_recipient())).clicked();
-                        save = ui.add(Key::new("save draft").outline(VALUE).min_width(100.0)).clicked();
-                        discard = ui.add(Key::new("discard").outline(FAULT).min_width(90.0)).clicked();
+                        send |= ui
+                            .add(
+                                Key::new("send")
+                                    .solid(READOUT)
+                                    .min_width(100.0)
+                                    .enabled(draft.has_recipient()),
+                            )
+                            .clicked();
+                        save = ui
+                            .add(Key::new("save draft").outline(VALUE).min_width(100.0))
+                            .clicked();
+                        discard = ui
+                            .add(Key::new("discard").outline(FAULT).min_width(90.0))
+                            .clicked();
                     });
                 });
             });
         if hovering {
-            egui_bench::drop::overlay(ctx, None, "drop to attach", "files are encrypted while queued", READOUT);
+            egui_bench::drop::overlay(
+                ctx,
+                None,
+                "drop to attach",
+                "files are encrypted while queued",
+                READOUT,
+            );
         }
         if r.should_close() {
             discard = true;
@@ -2851,7 +3903,9 @@ impl App {
     }
 
     fn undo_toast(&mut self, ctx: &egui::Context) {
-        let Some(p) = self.pending_send.clone() else { return };
+        let Some(p) = self.pending_send.clone() else {
+            return;
+        };
         if Instant::now() >= p.until {
             self.pending_send = None;
             return;
@@ -2868,8 +3922,12 @@ impl App {
                     .inner_margin(Margin::symmetric(14, 8))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            Line::new().note(format!("Sending to {} in {left}s", p.to)).show(ui);
-                            undo = ui.add(Key::new("undo").outline(VALUE).min_width(70.0)).clicked();
+                            Line::new()
+                                .note(format!("Sending to {} in {left}s", p.to))
+                                .show(ui);
+                            undo = ui
+                                .add(Key::new("undo").outline(VALUE).min_width(70.0))
+                                .clicked();
                         });
                     });
             });
@@ -2880,7 +3938,14 @@ impl App {
     }
 }
 
-fn recipients(ui: &mut Ui, id: &str, list: &mut String, input: &mut String, hint: &str, store: &dyn MailStore) {
+fn recipients(
+    ui: &mut Ui,
+    id: &str,
+    list: &mut String,
+    input: &mut String,
+    hint: &str,
+    store: &dyn MailStore,
+) {
     ui.vertical(|ui| {
         let chips = split_recipients(list);
         if !chips.is_empty() {
@@ -2888,8 +3953,15 @@ fn recipients(ui: &mut Ui, id: &str, list: &mut String, input: &mut String, hint
                 let mut keep = Vec::new();
                 for c in &chips {
                     let contact = Contact::parse(c);
-                    let shown = if contact.name.is_empty() { contact.address.clone() } else { contact.name.clone() };
-                    if !chip_button(ui, &shown, VALUE).on_hover_text(format!("{} (click to remove)", contact.address)).clicked() {
+                    let shown = if contact.name.is_empty() {
+                        contact.address.clone()
+                    } else {
+                        contact.name.clone()
+                    };
+                    if !chip_button(ui, &shown, VALUE)
+                        .on_hover_text(format!("{} (click to remove)", contact.address))
+                        .clicked()
+                    {
                         keep.push(c.clone());
                     }
                 }
@@ -2902,13 +3974,22 @@ fn recipients(ui: &mut Ui, id: &str, list: &mut String, input: &mut String, hint
             .fill(WELL)
             .stroke(egui::Stroke::new(1.0, ETCH))
             .corner_radius(2)
-            .inner_margin(Margin { left: 6, right: 6, top: 3, bottom: 3 })
+            .inner_margin(Margin {
+                left: 6,
+                right: 6,
+                top: 3,
+                bottom: 3,
+            })
             .show(ui, |ui| {
                 let edit = egui::TextEdit::singleline(input)
                     .frame(egui::Frame::NONE)
                     .font(egui_bench::theme::figure(12.5))
                     .text_color(VALUE)
-                    .hint_text(egui::RichText::new(hint).font(egui_bench::theme::figure(12.5)).color(LEGEND.gamma_multiply(0.6)))
+                    .hint_text(
+                        egui::RichText::new(hint)
+                            .font(egui_bench::theme::figure(12.5))
+                            .color(LEGEND.gamma_multiply(0.6)),
+                    )
                     .desired_width(ui.available_width() - 12.0);
                 egui::CompletionPopup::new(ui.make_persistent_id(("recipient", id)))
                     .word_boundary(|c| c == ',' || c == ';')
@@ -2926,7 +4007,8 @@ fn recipients(ui: &mut Ui, id: &str, list: &mut String, input: &mut String, hint
             })
             .inner;
         let edit_id = out.text_edit.response.id;
-        ui.ctx().accesskit_node_builder(edit_id, |node| node.set_label(hint));
+        ui.ctx()
+            .accesskit_node_builder(edit_id, |node| node.set_label(hint));
         let pending_split = split_recipients(input);
         let finished = input.ends_with([',', ';']) || out.text_edit.response.lost_focus();
         if finished && !pending_split.is_empty() {
@@ -2938,7 +4020,16 @@ fn recipients(ui: &mut Ui, id: &str, list: &mut String, input: &mut String, hint
     });
 }
 
-fn paint_row(p: &egui::Painter, rect: egui::Rect, m: &Summary, selected: bool, picked: bool, hovered: bool, account: Option<&str>, marks: &[String]) {
+fn paint_row(
+    p: &egui::Painter,
+    rect: egui::Rect,
+    m: &Summary,
+    selected: bool,
+    picked: bool,
+    hovered: bool,
+    account: Option<&str>,
+    marks: &[String],
+) {
     use egui::Pos2;
     if selected || picked {
         selection(p, rect);
@@ -2951,13 +4042,23 @@ fn paint_row(p: &egui::Painter, rect: egui::Rect, m: &Summary, selected: bool, p
     } else if m.unread {
         dot(p, Pos2::new(rect.left() + 13.0, cy), READOUT);
     }
-    let (name_font, name_col, subj_col) =
-        if m.unread { (body_strong(13.0), VALUE, VALUE) } else { (body(13.0), LEGEND, LEGEND) };
+    let (name_font, name_col, subj_col) = if m.unread {
+        (body_strong(13.0), VALUE, VALUE)
+    } else {
+        (body(13.0), LEGEND, LEGEND)
+    };
     let mut x = rect.left() + 26.0;
     marked(p, x, 140.0, cy, &m.from, name_font, name_col, marks);
     x += 150.0;
     let right = rect.right() - 10.0;
-    put_right(p, right, cy, &m.when, figure(11.0), if m.new { TRACE } else { LEGEND });
+    put_right(
+        p,
+        right,
+        cy,
+        &m.when,
+        figure(11.0),
+        if m.new { TRACE } else { LEGEND },
+    );
     let mut tail = right - 56.0;
     if m.thread > 1 {
         put_right(p, tail, cy, &m.thread.to_string(), figure(10.5), LEGEND);
@@ -2972,7 +4073,11 @@ fn paint_row(p: &egui::Painter, rect: egui::Rect, m: &Summary, selected: bool, p
         tail -= 18.0;
     }
     if let Some(name) = account {
-        let g = p.layout_no_wrap(name.to_uppercase(), legend_font(9.5), LEGEND.gamma_multiply(0.8));
+        let g = p.layout_no_wrap(
+            name.to_uppercase(),
+            legend_font(9.5),
+            LEGEND.gamma_multiply(0.8),
+        );
         let w = g.size().x;
         p.galley(Pos2::new(tail - w, cy - g.size().y / 2.0), g, LEGEND);
         tail -= w + 14.0;
@@ -2989,16 +4094,43 @@ fn paint_row(p: &egui::Painter, rect: egui::Rect, m: &Summary, selected: bool, p
         p.galley(Pos2::new(tail - w, cy - g.size().y / 2.0), g, TRACE);
         tail -= w + 14.0;
     }
-    marked(p, x, (tail - x).max(10.0), cy, if m.subject.trim().is_empty() { "(no subject)" } else { &m.subject }, body(13.0), if m.subject.trim().is_empty() { LEGEND.gamma_multiply(0.6) } else { subj_col }, marks);
+    marked(
+        p,
+        x,
+        (tail - x).max(10.0),
+        cy,
+        if m.subject.trim().is_empty() {
+            "(no subject)"
+        } else {
+            &m.subject
+        },
+        body(13.0),
+        if m.subject.trim().is_empty() {
+            LEGEND.gamma_multiply(0.6)
+        } else {
+            subj_col
+        },
+        marks,
+    );
 }
 
-fn marked(p: &egui::Painter, x: f32, w: f32, cy: f32, text: &str, font: egui::FontId, col: egui::Color32, marks: &[String]) {
+fn marked(
+    p: &egui::Painter,
+    x: f32,
+    w: f32,
+    cy: f32,
+    text: &str,
+    font: egui::FontId,
+    col: egui::Color32,
+    marks: &[String],
+) {
     let spans = crate::search::spans(text, marks);
     if spans.is_empty() {
         put(p, x, w, cy, text, font, col);
         return;
     }
-    let clip = egui::Rect::from_min_max(egui::pos2(x, cy - 20.0), egui::pos2(x + w, cy + 20.0)).intersect(p.clip_rect());
+    let clip = egui::Rect::from_min_max(egui::pos2(x, cy - 20.0), egui::pos2(x + w, cy + 20.0))
+        .intersect(p.clip_rect());
     let p = p.with_clip_rect(clip);
     let mut at = x;
     let mut last = 0;
@@ -3009,7 +4141,11 @@ fn marked(p: &egui::Painter, x: f32, w: f32, cy: f32, text: &str, font: egui::Fo
         let g = p.layout_no_wrap(s.to_string(), font.clone(), if hit { VALUE } else { col });
         let size = g.size();
         if hit {
-            p.rect_filled(egui::Rect::from_min_size(egui::pos2(at, cy - size.y / 2.0), size), 2.0, READOUT.gamma_multiply(0.35));
+            p.rect_filled(
+                egui::Rect::from_min_size(egui::pos2(at, cy - size.y / 2.0), size),
+                2.0,
+                READOUT.gamma_multiply(0.35),
+            );
         }
         p.galley(egui::pos2(at, cy - size.y / 2.0), g, col);
         at += size.x;
@@ -3030,6 +4166,10 @@ impl eframe::App for App {
 
 pub fn trust_keys(address: &str) -> [String; 2] {
     let address = address.trim().to_ascii_lowercase();
-    let domain = address.rsplit_once('@').map(|(_, d)| d).unwrap_or(&address).to_string();
+    let domain = address
+        .rsplit_once('@')
+        .map(|(_, d)| d)
+        .unwrap_or(&address)
+        .to_string();
     [format!("sender:{address}"), format!("domain:{domain}")]
 }

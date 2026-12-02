@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 pub const WINDOW: i64 = 30 * 24 * 3600;
 
-const PREFIXES: [&str; 9] = ["re:", "fwd:", "fw:", "aw:", "sv:", "wg:", "antw:", "vs:", "tr:"];
+const PREFIXES: [&str; 9] = [
+    "re:", "fwd:", "fw:", "aw:", "sv:", "wg:", "antw:", "vs:", "tr:",
+];
 
 pub struct Input<'a> {
     pub message_id: Option<&'a str>,
@@ -12,7 +14,11 @@ pub struct Input<'a> {
 }
 
 pub fn clean(id: &str) -> String {
-    id.trim().trim_start_matches('<').trim_end_matches('>').trim().to_lowercase()
+    id.trim()
+        .trim_start_matches('<')
+        .trim_end_matches('>')
+        .trim()
+        .to_lowercase()
 }
 
 pub fn normalise(subject: &str) -> (String, bool) {
@@ -20,7 +26,10 @@ pub fn normalise(subject: &str) -> (String, bool) {
     let mut prefixed = false;
     'strip: loop {
         for p in PREFIXES {
-            if rest.len() >= p.len() && rest.is_char_boundary(p.len()) && rest[..p.len()].eq_ignore_ascii_case(p) {
+            if rest.len() >= p.len()
+                && rest.is_char_boundary(p.len())
+                && rest[..p.len()].eq_ignore_ascii_case(p)
+            {
                 rest = rest[p.len()..].trim_start();
                 prefixed = true;
                 continue 'strip;
@@ -53,7 +62,9 @@ impl Sets {
 }
 
 pub fn assign(inputs: &[Input<'_>], ids: &[u64]) -> Vec<u64> {
-    let mut sets = Sets { parent: (0..inputs.len()).collect() };
+    let mut sets = Sets {
+        parent: (0..inputs.len()).collect(),
+    };
     let mut nodes: HashMap<String, usize> = HashMap::new();
     for (i, input) in inputs.iter().enumerate() {
         let own = input.message_id.iter().map(|id| clean(id));
@@ -80,7 +91,9 @@ pub fn assign(inputs: &[Input<'_>], ids: &[u64]) -> Vec<u64> {
             continue;
         }
         let alone = sizes.get(&sets.find(i)).copied().unwrap_or(1) == 1;
-        let near = latest.get(&norm).filter(|(date, _)| inputs[i].date - date <= WINDOW);
+        let near = latest
+            .get(&norm)
+            .filter(|(date, _)| inputs[i].date - date <= WINDOW);
         if let (true, Some((_, j))) = (prefixed && alone, near) {
             sets.union(i, *j);
         }
@@ -121,7 +134,11 @@ mod tests {
         let inputs: Vec<Input> = owned
             .iter()
             .map(|o| Input {
-                message_id: if o.id.is_empty() { None } else { Some(o.id.as_str()) },
+                message_id: if o.id.is_empty() {
+                    None
+                } else {
+                    Some(o.id.as_str())
+                },
                 refs: &o.refs,
                 subject: &o.subject,
                 date: o.date,

@@ -1,4 +1,6 @@
-use egui::{Align2, Color32, FontFamily, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2, epaint::PathShape};
+use egui::{
+    Align2, Color32, FontFamily, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2, epaint::PathShape,
+};
 use egui_bench::prelude::*;
 
 pub const BODY_SIZE: f32 = 14.5;
@@ -20,9 +22,21 @@ pub fn body_italic(size: f32) -> FontId {
 pub fn setup(ctx: &egui::Context) {
     egui_bench::install(ctx);
     for (name, family, bytes) in [
-        ("plex-sans", "body", &include_bytes!("../assets/IBMPlexSans-Regular.ttf")[..]),
-        ("plex-sans-semibold", "body-strong", &include_bytes!("../assets/IBMPlexSans-SemiBold.ttf")[..]),
-        ("plex-sans-italic", "body-italic", &include_bytes!("../assets/IBMPlexSans-Italic.ttf")[..]),
+        (
+            "plex-sans",
+            "body",
+            &include_bytes!("../assets/IBMPlexSans-Regular.ttf")[..],
+        ),
+        (
+            "plex-sans-semibold",
+            "body-strong",
+            &include_bytes!("../assets/IBMPlexSans-SemiBold.ttf")[..],
+        ),
+        (
+            "plex-sans-italic",
+            "body-italic",
+            &include_bytes!("../assets/IBMPlexSans-Italic.ttf")[..],
+        ),
     ] {
         ctx.add_font(egui::FontInsert::new(
             name,
@@ -63,28 +77,52 @@ fn add_fallbacks(ctx: &egui::Context) {
         .get(&FontFamily::Proportional)
         .into_iter()
         .flatten()
-        .filter_map(|n| defaults.font_data.get(n).map(|d| (format!("fallback-{n}"), d.clone())))
+        .filter_map(|n| {
+            defaults
+                .font_data
+                .get(n)
+                .map(|d| (format!("fallback-{n}"), d.clone()))
+        })
         .collect();
     if let Some(bytes) = CJK_FONTS.iter().find_map(|p| std::fs::read(p).ok()) {
-        stack.push(("fallback-cjk".into(), std::sync::Arc::new(egui::FontData::from_owned(bytes))));
+        stack.push((
+            "fallback-cjk".into(),
+            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+        ));
     }
     if let Some(bytes) = EMOJI_FONTS.iter().find_map(|p| std::fs::read(p).ok()) {
-        stack.push(("fallback-emoji".into(), std::sync::Arc::new(egui::FontData::from_owned(bytes))));
+        stack.push((
+            "fallback-emoji".into(),
+            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+        ));
     }
     for (name, data) in stack {
         let families = ["body", "body-strong", "body-italic"]
             .into_iter()
             .map(|f| FontFamily::Name(f.into()))
             .chain([FontFamily::Proportional, FontFamily::Monospace])
-            .map(|family| egui::epaint::text::InsertFontFamily { family, priority: egui::epaint::text::FontPriority::Lowest })
+            .map(|family| egui::epaint::text::InsertFontFamily {
+                family,
+                priority: egui::epaint::text::FontPriority::Lowest,
+            })
             .collect();
-        ctx.add_font(egui::FontInsert { name, data: (*data).clone(), families });
+        ctx.add_font(egui::FontInsert {
+            name,
+            data: (*data).clone(),
+            families,
+        });
     }
 }
 
 pub fn put(p: &egui::Painter, x: f32, w: f32, cy: f32, text: &str, font: FontId, col: Color32) {
     let clip = Rect::from_min_max(Pos2::new(x, cy - 20.0), Pos2::new(x + w, cy + 20.0));
-    p.with_clip_rect(clip.intersect(p.clip_rect())).text(Pos2::new(x, cy), Align2::LEFT_CENTER, text, font, col);
+    p.with_clip_rect(clip.intersect(p.clip_rect())).text(
+        Pos2::new(x, cy),
+        Align2::LEFT_CENTER,
+        text,
+        font,
+        col,
+    );
 }
 
 pub fn put_right(p: &egui::Painter, right: f32, cy: f32, text: &str, font: FontId, col: Color32) {
@@ -93,29 +131,50 @@ pub fn put_right(p: &egui::Painter, right: f32, cy: f32, text: &str, font: FontI
 
 pub fn title(ui: &mut Ui) {
     ui.label(
-        egui::RichText::new("MAILBENCH").font(legend_font(16.0)).color(VALUE).extra_letter_spacing(2.5),
+        egui::RichText::new("MAILBENCH")
+            .font(legend_font(16.0))
+            .color(VALUE)
+            .extra_letter_spacing(2.5),
     );
 }
 
 pub fn header_frame() -> egui::Frame {
-    egui::Frame::NONE.fill(CHASSIS).inner_margin(egui::Margin { left: 12, right: 12, top: 8, bottom: 6 })
+    egui::Frame::NONE.fill(CHASSIS).inner_margin(egui::Margin {
+        left: 12,
+        right: 12,
+        top: 8,
+        bottom: 6,
+    })
 }
 
 pub fn form_footer(ui: &mut Ui, buttons: impl FnOnce(&mut Ui)) {
     ui.add_space(10.0);
     let r = ui.available_rect_before_wrap();
-    ui.painter().line_segment([Pos2::new(r.left(), r.top()), Pos2::new(r.right(), r.top())], Stroke::new(1.0, ETCH));
+    ui.painter().line_segment(
+        [Pos2::new(r.left(), r.top()), Pos2::new(r.right(), r.top())],
+        Stroke::new(1.0, ETCH),
+    );
     ui.add_space(8.0);
     let size = Vec2::new(ui.available_width(), KEY_H);
-    ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), buttons);
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::right_to_left(egui::Align::Center),
+        buttons,
+    );
 }
 
 pub fn footer_frame() -> egui::Frame {
-    egui::Frame::NONE.fill(CHASSIS).inner_margin(egui::Margin { left: 12, right: 12, top: 5, bottom: 6 })
+    egui::Frame::NONE.fill(CHASSIS).inner_margin(egui::Margin {
+        left: 12,
+        right: 12,
+        top: 5,
+        bottom: 6,
+    })
 }
 
 pub fn rule(ui: &Ui, r: Rect) {
-    ui.painter().line_segment([r.left_top(), r.right_top()], Stroke::new(1.0, ETCH));
+    ui.painter()
+        .line_segment([r.left_top(), r.right_top()], Stroke::new(1.0, ETCH));
 }
 
 pub fn pane_fill(ui: &Ui, fill: Color32) -> Rect {
@@ -132,13 +191,19 @@ pub fn keycap_bar(ui: &mut Ui, items: &[(&str, &str)], status: Option<(&str, Col
             let kg = ui.fonts_mut(|f| f.layout_no_wrap(key.to_string(), figure(11.0), VALUE));
             let ag = ui.fonts_mut(|f| f.layout_no_wrap(action.to_string(), body(12.0), LEGEND));
             let kw = kg.size().x + 10.0;
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(kw + 6.0 + ag.size().x, 20.0), Sense::hover());
+            let (rect, _) =
+                ui.allocate_exact_size(Vec2::new(kw + 6.0 + ag.size().x, 20.0), Sense::hover());
             let p = ui.painter();
-            let kr = Rect::from_min_size(rect.left_top() + Vec2::new(0.0, 1.0), Vec2::new(kw, 18.0));
+            let kr =
+                Rect::from_min_size(rect.left_top() + Vec2::new(0.0, 1.0), Vec2::new(kw, 18.0));
             p.rect_filled(kr, 2.0, WELL);
             p.rect_stroke(kr, 2.0, Stroke::new(1.0, ETCH), egui::StrokeKind::Inside);
             p.galley(kr.center() - kg.size() / 2.0, kg, VALUE);
-            p.galley(Pos2::new(kr.right() + 6.0, rect.center().y - ag.size().y / 2.0), ag, LEGEND);
+            p.galley(
+                Pos2::new(kr.right() + 6.0, rect.center().y - ag.size().y / 2.0),
+                ag,
+                LEGEND,
+            );
         }
         if let Some((text, tint)) = status {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -153,9 +218,16 @@ pub fn dot(p: &egui::Painter, c: Pos2, tint: Color32) {
 }
 
 pub fn flag(p: &egui::Painter, at: Pos2, tint: Color32) {
-    let pts = vec![at + Vec2::new(0.0, -5.0), at + Vec2::new(8.0, -2.0), at + Vec2::new(0.0, 1.0)];
+    let pts = vec![
+        at + Vec2::new(0.0, -5.0),
+        at + Vec2::new(8.0, -2.0),
+        at + Vec2::new(0.0, 1.0),
+    ];
     p.add(PathShape::convex_polygon(pts, tint, Stroke::NONE));
-    p.line_segment([at + Vec2::new(0.0, -5.0), at + Vec2::new(0.0, 6.0)], Stroke::new(1.5, tint));
+    p.line_segment(
+        [at + Vec2::new(0.0, -5.0), at + Vec2::new(0.0, 6.0)],
+        Stroke::new(1.5, tint),
+    );
 }
 
 pub fn clip_glyph(p: &egui::Painter, c: Pos2, tint: Color32) {
@@ -168,8 +240,17 @@ pub fn clip_glyph(p: &egui::Painter, c: Pos2, tint: Color32) {
 
 pub fn selection(p: &egui::Painter, r: Rect) {
     p.rect_filled(r, 0.0, BAND);
-    p.rect_stroke(r.shrink(0.5), 0.0, Stroke::new(1.0, READOUT_DIM), egui::StrokeKind::Inside);
-    p.rect_filled(Rect::from_min_size(r.left_top(), Vec2::new(3.0, r.height())), 0.0, READOUT);
+    p.rect_stroke(
+        r.shrink(0.5),
+        0.0,
+        Stroke::new(1.0, READOUT_DIM),
+        egui::StrokeKind::Inside,
+    );
+    p.rect_filled(
+        Rect::from_min_size(r.left_top(), Vec2::new(3.0, r.height())),
+        0.0,
+        READOUT,
+    );
 }
 
 #[derive(Clone, Default)]
@@ -201,7 +282,11 @@ pub struct HtmlState {
 
 impl HtmlState {
     fn base_zoom(&self) -> u32 {
-        if self.default_zoom == 0 { 1000 } else { self.default_zoom }
+        if self.default_zoom == 0 {
+            1000
+        } else {
+            self.default_zoom
+        }
     }
 }
 
@@ -214,20 +299,36 @@ const ZOOM_STEPS: [u32; 11] = [500, 600, 700, 800, 900, 1000, 1100, 1250, 1500, 
 
 fn zoom_step(current: u32, up: bool) -> u32 {
     if up {
-        ZOOM_STEPS.iter().copied().find(|z| *z > current).unwrap_or(2000)
+        ZOOM_STEPS
+            .iter()
+            .copied()
+            .find(|z| *z > current)
+            .unwrap_or(2000)
     } else {
-        ZOOM_STEPS.iter().rev().copied().find(|z| *z < current).unwrap_or(500)
+        ZOOM_STEPS
+            .iter()
+            .rev()
+            .copied()
+            .find(|z| *z < current)
+            .unwrap_or(500)
     }
 }
 
 fn rect_of(origin: Pos2, r: [f32; 4], ratio: f32) -> Rect {
-    Rect::from_min_size(origin + Vec2::new(r[0], r[1]) * ratio, Vec2::new(r[2], r[3]) * ratio)
+    Rect::from_min_size(
+        origin + Vec2::new(r[0], r[1]) * ratio,
+        Vec2::new(r[2], r[3]) * ratio,
+    )
 }
 
 pub fn find_bar(ui: &mut Ui, find: &mut FindState, count: usize) -> bool {
     let mut close = false;
     ui.horizontal(|ui| {
-        let edit = ui.add(egui::TextEdit::singleline(&mut find.query).hint_text("find in message").desired_width(220.0));
+        let edit = ui.add(
+            egui::TextEdit::singleline(&mut find.query)
+                .hint_text("find in message")
+                .desired_width(220.0),
+        );
         if find.focus {
             edit.request_focus();
             find.focus = false;
@@ -266,7 +367,11 @@ fn step_find(find: &mut FindState, count: usize, forward: bool) {
     if count == 0 {
         return;
     }
-    find.index = if forward { (find.index + 1) % count } else { (find.index + count - 1) % count };
+    find.index = if forward {
+        (find.index + 1) % count
+    } else {
+        (find.index + count - 1) % count
+    };
     find.jump = true;
 }
 
@@ -285,7 +390,8 @@ pub fn html_body(
         let (reset, inn, out) = ui.input_mut(|i| {
             (
                 i.consume_key(egui::Modifiers::COMMAND, egui::Key::Num0),
-                i.consume_key(egui::Modifiers::COMMAND, egui::Key::Equals) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Plus),
+                i.consume_key(egui::Modifiers::COMMAND, egui::Key::Equals)
+                    || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Plus),
                 i.consume_key(egui::Modifiers::COMMAND, egui::Key::Minus),
             )
         });
@@ -298,15 +404,24 @@ pub fn html_body(
         }
         state.zoom.insert(id, zoom);
     }
-    let key = crate::htmlview::RenderKey { id, width, scale_milli: (scale * 1000.0).round() as u32, remote, zoom_milli: zoom, dark: state.dark };
+    let key = crate::htmlview::RenderKey {
+        id,
+        width,
+        scale_milli: (scale * 1000.0).round() as u32,
+        remote,
+        zoom_milli: zoom,
+        dark: state.dark,
+    };
     let page = renderer.get(&key, body).or_else(|| renderer.latest_for(id));
     let Some(page) = page else {
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(60));
         Line::new().note("Rendering message...").size(11.5).show(ui);
         return None;
     };
     if page.key != key {
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(60));
     }
     if state.selection_for.as_ref() != Some(&page.key) {
         state.selection = None;
@@ -314,12 +429,21 @@ pub fn html_body(
     }
     let overflow = page.width > ui.available_width() + 1.0;
     state.shown_width = page.width;
-    let shown = Vec2::new(if overflow { page.width } else { page.width.min(ui.available_width()) }, page.height);
+    let shown = Vec2::new(
+        if overflow {
+            page.width
+        } else {
+            page.width.min(ui.available_width())
+        },
+        page.height,
+    );
     let (rect, resp) = if overflow {
         egui::ScrollArea::horizontal()
             .id_salt(("html-scroll", id))
             .auto_shrink([false, true])
-            .show(ui, |ui| ui.allocate_exact_size(shown, Sense::click_and_drag()))
+            .show(ui, |ui| {
+                ui.allocate_exact_size(shown, Sense::click_and_drag())
+            })
             .inner
     } else {
         ui.allocate_exact_size(shown, Sense::click_and_drag())
@@ -330,18 +454,28 @@ pub fn html_body(
 
     let local = |p: Pos2| (p - rect.left_top()) / ratio;
     if resp.drag_started() {
-        let origin = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos());
+        let origin = ui
+            .input(|i| i.pointer.press_origin())
+            .or(resp.interact_pointer_pos());
         if let Some(p) = origin.and_then(|p| page.pos_at(local(p).x, local(p).y)) {
             state.selection = Some((p, p));
         }
     } else if resp.dragged() {
-        if let (Some((a, _)), Some(p)) = (state.selection, resp.interact_pointer_pos().and_then(|p| page.pos_at(local(p).x, local(p).y))) {
+        if let (Some((a, _)), Some(p)) = (
+            state.selection,
+            resp.interact_pointer_pos()
+                .and_then(|p| page.pos_at(local(p).x, local(p).y)),
+        ) {
             state.selection = Some((a, p));
         }
     }
     if let Some((a, b)) = state.selection {
         for r in page.selection_rects(a, b) {
-            painter.rect_filled(rect_of(rect.left_top(), r, ratio), 0.0, READOUT.gamma_multiply(0.35));
+            painter.rect_filled(
+                rect_of(rect.left_top(), r, ratio),
+                0.0,
+                READOUT.gamma_multiply(0.35),
+            );
         }
     }
 
@@ -353,7 +487,11 @@ pub fn html_body(
         }
         let current = find.index;
         for (i, hit) in matches.iter().enumerate() {
-            let color = if i == current { WARN.gamma_multiply(0.65) } else { Color32::from_rgba_unmultiplied(255, 220, 60, 90) };
+            let color = if i == current {
+                WARN.gamma_multiply(0.65)
+            } else {
+                Color32::from_rgba_unmultiplied(255, 220, 60, 90)
+            };
             for r in &hit.rects {
                 painter.rect_filled(rect_of(rect.left_top(), *r, ratio), 1.0, color);
             }
@@ -361,11 +499,19 @@ pub fn html_body(
         if find.jump {
             find.jump = false;
             if let Some(r) = matches.get(current).and_then(|h| h.rects.first()) {
-                ui.scroll_to_rect(rect_of(rect.left_top(), *r, ratio).expand(40.0), Some(egui::Align::Center));
+                ui.scroll_to_rect(
+                    rect_of(rect.left_top(), *r, ratio).expand(40.0),
+                    Some(egui::Align::Center),
+                );
             }
         }
         if !ui.ctx().egui_wants_keyboard_input() {
-            let (n, shift) = ui.input(|i| (i.key_pressed(egui::Key::N) && !i.modifiers.command, i.modifiers.shift));
+            let (n, shift) = ui.input(|i| {
+                (
+                    i.key_pressed(egui::Key::N) && !i.modifiers.command,
+                    i.modifiers.shift,
+                )
+            });
             if n {
                 step_find(find, matches.len(), !shift);
             }
@@ -375,24 +521,35 @@ pub fn html_body(
 
     let hit = |p: Pos2| {
         let l = local(p);
-        page.links.iter().find(|k| l.x >= k.rect[0] && l.x <= k.rect[0] + k.rect[2] && l.y >= k.rect[1] && l.y <= k.rect[1] + k.rect[3])
+        page.links.iter().find(|k| {
+            l.x >= k.rect[0]
+                && l.x <= k.rect[0] + k.rect[2]
+                && l.y >= k.rect[1]
+                && l.y <= k.rect[1] + k.rect[3]
+        })
     };
     let hovered = resp.hover_pos().and_then(hit);
     if let Some(link) = hovered {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         let tip = match &link.mismatch {
-            Some((shown, real)) => format!("Text says {shown} but this goes to {real}\n{}", link.href),
+            Some((shown, real)) => {
+                format!("Text says {shown} but this goes to {real}\n{}", link.href)
+            }
             None => link.href.clone(),
         };
         resp.clone().on_hover_text_at_pointer(tip);
     } else if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
     }
-    ui.ctx().accesskit_node_builder(resp.id, |node| node.set_label("message body"));
+    ui.ctx()
+        .accesskit_node_builder(resp.id, |node| node.set_label("message body"));
 
-    let wants_copy = !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy)));
+    let wants_copy = !ui.ctx().egui_wants_keyboard_input()
+        && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy)));
     state.selected_text = match state.selection {
-        Some((a, b)) if a != b => Some(page.selected_text(a, b)).filter(|t| !t.trim().is_empty()).map(|t| (id, t)),
+        Some((a, b)) if a != b => Some(page.selected_text(a, b))
+            .filter(|t| !t.trim().is_empty())
+            .map(|t| (id, t)),
         _ => None,
     };
     if wants_copy {
@@ -408,25 +565,43 @@ pub fn html_body(
 
     if resp.clicked() {
         state.selection = None;
-        return resp.interact_pointer_pos().and_then(hit).map(|l| LinkClick { href: l.href.clone(), mismatch: l.mismatch.clone() });
+        return resp
+            .interact_pointer_pos()
+            .and_then(hit)
+            .map(|l| LinkClick {
+                href: l.href.clone(),
+                mismatch: l.mismatch.clone(),
+            });
     }
     None
 }
 
-fn paint_tiles(ui: &Ui, renderer: &crate::htmlview::Renderer, page: &std::sync::Arc<crate::htmlview::Rendered>, rect: Rect, ratio: f32) {
+fn paint_tiles(
+    ui: &Ui,
+    renderer: &crate::htmlview::Renderer,
+    page: &std::sync::Arc<crate::htmlview::Rendered>,
+    rect: Rect,
+    ratio: f32,
+) {
     let source = std::sync::Arc::as_ptr(page) as usize;
     let cache_id = egui::Id::new(("html-textures", page.key.id));
     let mut cache = ui
         .ctx()
         .data(|d| d.get_temp::<HtmlTextures>(cache_id))
         .filter(|c| c.source == source)
-        .unwrap_or(HtmlTextures { source, textures: vec![None; page.tile_rows.len()] });
+        .unwrap_or(HtmlTextures {
+            source,
+            textures: vec![None; page.tile_rows.len()],
+        });
     let clip = ui.clip_rect();
     let painter = ui.painter_at(rect);
     let mut visible = Vec::new();
     for (i, (top, h)) in page.tile_rows.iter().enumerate() {
         let y = rect.top() + *top as f32 / page.scale * ratio;
-        let r = Rect::from_min_size(Pos2::new(rect.left(), y), Vec2::new(rect.width(), *h as f32 / page.scale * ratio));
+        let r = Rect::from_min_size(
+            Pos2::new(rect.left(), y),
+            Vec2::new(rect.width(), *h as f32 / page.scale * ratio),
+        );
         let near = r.expand2(Vec2::new(0.0, clip.height() * 0.5));
         if !near.intersects(clip) {
             continue;
@@ -434,14 +609,27 @@ fn paint_tiles(ui: &Ui, renderer: &crate::htmlview::Renderer, page: &std::sync::
         visible.push(i);
         if cache.textures[i].is_none() {
             if let Some(tile) = renderer.tile(page, i) {
-                let image = egui::ColorImage::from_rgba_unmultiplied([tile.width as usize, tile.height as usize], &tile.rgba);
-                cache.textures[i] = Some(ui.ctx().load_texture(format!("html-{source}-{i}"), image, egui::TextureOptions::LINEAR));
+                let image = egui::ColorImage::from_rgba_unmultiplied(
+                    [tile.width as usize, tile.height as usize],
+                    &tile.rgba,
+                );
+                cache.textures[i] = Some(ui.ctx().load_texture(
+                    format!("html-{source}-{i}"),
+                    image,
+                    egui::TextureOptions::LINEAR,
+                ));
             } else {
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(30));
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(30));
             }
         }
         if let Some(tex) = &cache.textures[i] {
-            painter.image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+            painter.image(
+                tex.id(),
+                r,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
         }
     }
     if let (Some(&first), Some(&last)) = (visible.first(), visible.last()) {
@@ -458,7 +646,10 @@ fn paint_tiles(ui: &Ui, renderer: &crate::htmlview::Renderer, page: &std::sync::
 pub fn body_text(ui: &mut Ui, text: &str, zoom: f32) {
     ui.add(
         egui::Label::new(
-            egui::RichText::new(text).font(body(BODY_SIZE * zoom)).line_height(Some(BODY_LINE * zoom)).color(VALUE),
+            egui::RichText::new(text)
+                .font(body(BODY_SIZE * zoom))
+                .line_height(Some(BODY_LINE * zoom))
+                .color(VALUE),
         )
         .wrap(),
     );
@@ -477,17 +668,28 @@ pub fn plain_body(ui: &mut Ui, text: &str, zoom: f32, id: egui::Id) -> Option<St
         .desired_rows(1)
         .show(ui);
     let label = format!("message body: {text}");
-    ui.ctx().accesskit_node_builder(out.response.id, |node| node.set_label(label));
+    ui.ctx()
+        .accesskit_node_builder(out.response.id, |node| node.set_label(label));
     let range = out.cursor_range?;
     let [a, b] = range.sorted_cursors();
     let (a, b) = (a.index.0, b.index.0);
-    (a != b).then(|| text.chars().skip(a).take(b - a).collect::<String>()).filter(|t| !t.trim().is_empty())
+    (a != b)
+        .then(|| text.chars().skip(a).take(b - a).collect::<String>())
+        .filter(|t| !t.trim().is_empty())
 }
 
 pub fn sender_line(ui: &mut Ui, name: &str, to: &str, when: &str) {
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(name).font(body_strong(14.0)).color(VALUE));
-        ui.label(egui::RichText::new(format!("to {to}")).font(body(12.5)).color(LEGEND));
+        ui.label(
+            egui::RichText::new(name)
+                .font(body_strong(14.0))
+                .color(VALUE),
+        );
+        ui.label(
+            egui::RichText::new(format!("to {to}"))
+                .font(body(12.5))
+                .color(LEGEND),
+        );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             Line::new().measured(when).size(11.0).show(ui);
         });
@@ -527,7 +729,12 @@ pub fn card_height(narrow: bool) -> f32 {
 pub const AVATAR_SIDE: f32 = 22.0;
 
 pub fn paint_avatar(p: &egui::Painter, at: Rect, tex: &egui::TextureHandle) {
-    p.image(tex.id(), at, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+    p.image(
+        tex.id(),
+        at,
+        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+        Color32::WHITE,
+    );
     p.rect_stroke(at, 2.0, Stroke::new(1.0, ETCH), egui::StrokeKind::Inside);
 }
 
@@ -543,18 +750,38 @@ pub fn ellipsize(text: &str, max_w: f32, measure: impl Fn(&str) -> f32) -> Strin
     let (mut lo, mut hi) = (0usize, chars.len());
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
-        let candidate: String = chars[..mid].iter().collect::<String>().trim_end().to_string() + "\u{2026}";
+        let candidate: String = chars[..mid]
+            .iter()
+            .collect::<String>()
+            .trim_end()
+            .to_string()
+            + "\u{2026}";
         if measure(&candidate) <= max_w {
             lo = mid;
         } else {
             hi = mid - 1;
         }
     }
-    chars[..lo].iter().collect::<String>().trim_end().to_string() + "\u{2026}"
+    chars[..lo]
+        .iter()
+        .collect::<String>()
+        .trim_end()
+        .to_string()
+        + "\u{2026}"
 }
 
-pub fn fit_text(ui: &mut Ui, text: &str, font: FontId, color: Color32, max_w: f32) -> std::sync::Arc<egui::Galley> {
-    let fitted = ellipsize(text, max_w, |s| ui.fonts_mut(|f| f.layout_no_wrap(s.to_string(), font.clone(), color)).size().x);
+pub fn fit_text(
+    ui: &mut Ui,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    max_w: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let fitted = ellipsize(text, max_w, |s| {
+        ui.fonts_mut(|f| f.layout_no_wrap(s.to_string(), font.clone(), color))
+            .size()
+            .x
+    });
     lay_text(ui, &fitted, font, color)
 }
 
@@ -570,7 +797,13 @@ pub fn message_card_head(ui: &mut Ui, h: &CardHead, narrow: bool) -> CardResp {
     let size = Vec2::new(ui.available_width(), card_height(narrow));
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let btn = if narrow { TAP } else { 30.0 };
-    let menu_rect = Rect::from_min_size(Pos2::new(rect.right() - btn - 4.0, rect.top() + if narrow { 2.0 } else { 4.0 }), Vec2::splat(btn));
+    let menu_rect = Rect::from_min_size(
+        Pos2::new(
+            rect.right() - btn - 4.0,
+            rect.top() + if narrow { 2.0 } else { 4.0 },
+        ),
+        Vec2::splat(btn),
+    );
     let menu = ui.interact(menu_rect, resp.id.with("card-menu"), Sense::click());
     let label = format!(
         "{}{}{}, {}, {}",
@@ -578,12 +811,24 @@ pub fn message_card_head(ui: &mut Ui, h: &CardHead, narrow: bool) -> CardResp {
         if h.mine { " (you)" } else { "" },
         if h.unread { ", unread" } else { "" },
         h.when,
-        if h.open || h.focused { "" } else { h.snippet.unwrap_or_default() }
+        if h.open || h.focused {
+            ""
+        } else {
+            h.snippet.unwrap_or_default()
+        }
     );
-    let label = if h.attach { format!("{label}, has attachment") } else { label };
-    resp.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone()));
+    let label = if h.attach {
+        format!("{label}, has attachment")
+    } else {
+        label
+    };
+    resp.widget_info(move || {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone())
+    });
     let menu_label = format!("actions for {}", h.name);
-    menu.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, true, menu_label.clone()));
+    menu.widget_info(move || {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, menu_label.clone())
+    });
     if resp.hovered() || menu.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -591,40 +836,79 @@ pub fn message_card_head(ui: &mut Ui, h: &CardHead, narrow: bool) -> CardResp {
         let hot = resp.hovered() || menu.hovered();
         let whole = ui.painter().clone();
         whole.rect_filled(rect, 2.0, if h.open || hot { BAND } else { WELL });
-        whole.rect_stroke(rect, 2.0, Stroke::new(1.0, if h.focused { READOUT } else { ETCH }), egui::StrokeKind::Inside);
+        whole.rect_stroke(
+            rect,
+            2.0,
+            Stroke::new(1.0, if h.focused { READOUT } else { ETCH }),
+            egui::StrokeKind::Inside,
+        );
         if h.draft {
             let r = rect.shrink(0.5);
-            let outline = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-            whole.extend(egui::Shape::dashed_line(&outline, Stroke::new(1.0, WARN), 5.0, 3.0));
+            let outline = [
+                r.left_top(),
+                r.right_top(),
+                r.right_bottom(),
+                r.left_bottom(),
+                r.left_top(),
+            ];
+            whole.extend(egui::Shape::dashed_line(
+                &outline,
+                Stroke::new(1.0, WARN),
+                5.0,
+                3.0,
+            ));
         }
         if h.focused {
-            whole.rect_filled(Rect::from_min_size(rect.left_top(), Vec2::new(3.0, rect.height())), 0.0, READOUT);
+            whole.rect_filled(
+                Rect::from_min_size(rect.left_top(), Vec2::new(3.0, rect.height())),
+                0.0,
+                READOUT,
+            );
         }
         let tint = if menu.hovered() { VALUE } else { LEGEND };
         for dx in [-5.0, 0.0, 5.0] {
             whole.circle_filled(menu_rect.center() + Vec2::new(dx, 0.0), 1.6, tint);
         }
         if h.unread {
-            whole.circle_filled(Pos2::new(rect.left() + 13.0, rect.top() + 16.0), 3.5, READOUT);
+            whole.circle_filled(
+                Pos2::new(rect.left() + 13.0, rect.top() + 16.0),
+                3.5,
+                READOUT,
+            );
         }
         let left = rect.left() + 24.0;
         let left = if let Some(tex) = h.face {
-            paint_avatar(&whole, Rect::from_min_size(Pos2::new(left, rect.top() + 6.0), Vec2::splat(AVATAR_SIDE)), tex);
+            paint_avatar(
+                &whole,
+                Rect::from_min_size(Pos2::new(left, rect.top() + 6.0), Vec2::splat(AVATAR_SIDE)),
+                tex,
+            );
             left + AVATAR_SIDE + 6.0
         } else {
             left
         };
         let right = menu_rect.left() - 6.0;
-        let p = whole.with_clip_rect(Rect::from_min_max(Pos2::new(left, rect.top()), Pos2::new(right, rect.bottom())));
+        let p = whole.with_clip_rect(Rect::from_min_max(
+            Pos2::new(left, rect.top()),
+            Pos2::new(right, rect.bottom()),
+        ));
         let when = lay_text(ui, h.when, figure(11.0), LEGEND);
-        p.galley(Pos2::new(right - when.size().x, rect.top() + 9.0), when.clone(), LEGEND);
+        p.galley(
+            Pos2::new(right - when.size().x, rect.top() + 9.0),
+            when.clone(),
+            LEGEND,
+        );
         let y1 = rect.top() + 8.0;
         let name = lay_text(ui, h.name, body_strong(13.5), VALUE);
         let mut x = left;
         p.galley(Pos2::new(x, y1), name.clone(), VALUE);
         x += name.size().x + 8.0;
         if !narrow {
-            let extra = if h.open { format!("<{}>", h.address) } else { format!("to {}", h.to) };
+            let extra = if h.open {
+                format!("<{}>", h.address)
+            } else {
+                format!("to {}", h.to)
+            };
             let g = lay_text(ui, &extra, body(12.0), LEGEND);
             p.galley(Pos2::new(x, y1 + 1.5), g.clone(), LEGEND);
             x += g.size().x + 8.0;
@@ -654,11 +938,19 @@ pub fn message_card_head(ui: &mut Ui, h: &CardHead, narrow: bool) -> CardResp {
         };
         for (i, (text, color)) in lines.into_iter().enumerate() {
             let g = fit_text(ui, text, body(12.5), color, (right - left).max(20.0));
-            p.galley(Pos2::new(left, rect.top() + 29.0 + i as f32 * 22.0), g, color);
+            p.galley(
+                Pos2::new(left, rect.top() + 29.0 + i as f32 * 22.0),
+                g,
+                color,
+            );
         }
     }
     let resp = resp.on_hover_text(format!("{}\n{}", h.full, h.address));
-    CardResp { toggle: resp.clicked() && !menu.clicked(), menu, rect }
+    CardResp {
+        toggle: resp.clicked() && !menu.clicked(),
+        menu,
+        rect,
+    }
 }
 
 pub fn tap_key(ui: &mut Ui, narrow: bool, key: Key) -> egui::Response {
@@ -679,17 +971,28 @@ impl Menu {
     pub fn key(&self, ui: &mut Ui, label: &str, tint: Color32) -> bool {
         let height = if self.narrow { TAP } else { KEY_H };
         let (rect, _) = ui.allocate_exact_size(Vec2::new(self.width, height), Sense::hover());
-        Key::new(label).outline(tint).min_width(self.width).paint(ui, rect).clicked()
+        Key::new(label)
+            .outline(tint)
+            .min_width(self.width)
+            .paint(ui, rect)
+            .clicked()
     }
 
     pub fn row(&self, ui: &mut Ui, labels: &[&str], tint: Color32) -> Option<usize> {
         let mut hit = None;
         ui.horizontal_wrapped(|ui| {
             for (i, label) in labels.iter().enumerate() {
-                let w = Key::new(*label).width(ui).max(TAP.min(self.width / labels.len().max(1) as f32 - 6.0));
+                let w = Key::new(*label)
+                    .width(ui)
+                    .max(TAP.min(self.width / labels.len().max(1) as f32 - 6.0));
                 let h = if self.narrow { TAP } else { KEY_H };
                 let (rect, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
-                if Key::new(*label).outline(tint).min_width(w).paint(ui, rect).clicked() {
+                if Key::new(*label)
+                    .outline(tint)
+                    .min_width(w)
+                    .paint(ui, rect)
+                    .clicked()
+                {
                     hit = Some(i);
                 }
             }
@@ -699,26 +1002,42 @@ impl Menu {
 
     pub fn separator(&self, ui: &mut Ui) {
         ui.add_space(3.0);
-        let r = ui.allocate_exact_size(Vec2::new(self.width, 1.0), Sense::hover()).0;
+        let r = ui
+            .allocate_exact_size(Vec2::new(self.width, 1.0), Sense::hover())
+            .0;
         rule(ui, r);
         ui.add_space(3.0);
     }
 }
 
 pub fn menu_width(widest: f32, narrow: bool, screen: f32) -> f32 {
-    let max = if narrow { 320.0f32.min(screen - 32.0) } else { 260.0 };
+    let max = if narrow {
+        320.0f32.min(screen - 32.0)
+    } else {
+        260.0
+    };
     widest.clamp(140.0, max.max(140.0))
 }
 
 pub fn menu_column(ui: &mut Ui, narrow: bool, labels: &[&str], add: impl FnOnce(&mut Ui, &Menu)) {
-    let widest = labels.iter().map(|l| Key::new(*l).width(ui)).fold(0.0, f32::max);
+    let widest = labels
+        .iter()
+        .map(|l| Key::new(*l).width(ui))
+        .fold(0.0, f32::max);
     let width = menu_width(widest, narrow, ui.ctx().content_rect().width());
     ui.set_width(width);
     add(ui, &Menu { width, narrow });
 }
 
 pub fn subject_line(ui: &mut Ui, text: &str) {
-    ui.add(egui::Label::new(egui::RichText::new(text).font(body_strong(18.0)).color(VALUE)).wrap());
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(text)
+                .font(body_strong(18.0))
+                .color(VALUE),
+        )
+        .wrap(),
+    );
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -728,19 +1047,35 @@ pub enum ImageChoice {
     Domain,
 }
 
-pub fn blocked_images(ui: &mut Ui, host: &str, sender: &str, domain: &str, policy: crate::prefs::RemoteImages) -> Option<ImageChoice> {
+pub fn blocked_images(
+    ui: &mut Ui,
+    host: &str,
+    sender: &str,
+    domain: &str,
+    policy: crate::prefs::RemoteImages,
+) -> Option<ImageChoice> {
     let mut choice = None;
     rail_block(ui, WARN, WARN.gamma_multiply(0.12), |ui| {
         ui.label(legend("remote images blocked").color(WARN));
         if policy != crate::prefs::RemoteImages::Never {
             ui.horizontal_wrapped(|ui| {
-                if policy == crate::prefs::RemoteImages::Ask && ui.add(Key::new("load once").outline(WARN)).clicked() {
+                if policy == crate::prefs::RemoteImages::Ask
+                    && ui.add(Key::new("load once").outline(WARN)).clicked()
+                {
                     choice = Some(ImageChoice::Once);
                 }
-                if ui.add(Key::new("always from sender").outline(WARN)).on_hover_text(format!("Always load images in mail from {sender}")).clicked() {
+                if ui
+                    .add(Key::new("always from sender").outline(WARN))
+                    .on_hover_text(format!("Always load images in mail from {sender}"))
+                    .clicked()
+                {
                     choice = Some(ImageChoice::Sender);
                 }
-                if ui.add(Key::new("always from domain").outline(WARN)).on_hover_text(format!("Always load images in mail from {domain}")).clicked() {
+                if ui
+                    .add(Key::new("always from domain").outline(WARN))
+                    .on_hover_text(format!("Always load images in mail from {domain}"))
+                    .clicked()
+                {
                     choice = Some(ImageChoice::Domain);
                 }
             });
@@ -756,13 +1091,26 @@ pub fn attachment(ui: &mut Ui, name: &str, size: &str) -> egui::Response {
     let w = 26.0 + g.size().x + 12.0 + s.size().x + 10.0;
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 26.0), Sense::click());
     let label = format!("{name} {size}");
-    resp.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone()));
+    resp.widget_info(move || {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone())
+    });
     let p = ui.painter();
     p.rect_filled(rect, 2.0, if resp.hovered() { BAND } else { WELL });
     p.rect_stroke(rect, 2.0, Stroke::new(1.0, ETCH), egui::StrokeKind::Inside);
     clip_glyph(p, rect.left_center() + Vec2::new(13.0, 0.0), LEGEND);
-    p.galley(Pos2::new(rect.left() + 26.0, rect.center().y - g.size().y / 2.0), g.clone(), VALUE);
-    p.galley(Pos2::new(rect.left() + 26.0 + g.size().x + 12.0, rect.center().y - s.size().y / 2.0), s, LEGEND);
+    p.galley(
+        Pos2::new(rect.left() + 26.0, rect.center().y - g.size().y / 2.0),
+        g.clone(),
+        VALUE,
+    );
+    p.galley(
+        Pos2::new(
+            rect.left() + 26.0 + g.size().x + 12.0,
+            rect.center().y - s.size().y / 2.0,
+        ),
+        s,
+        LEGEND,
+    );
     resp
 }
 
@@ -783,7 +1131,12 @@ pub fn header_notes(ui: &mut Ui, h: &crate::mailstore::Headers, open: bool) -> H
         }
         if h.auth.present() {
             if h.auth.failed() {
-                chip(ui, &format!("not verified: {}", h.auth.summary()), FAULT, true);
+                chip(
+                    ui,
+                    &format!("not verified: {}", h.auth.summary()),
+                    FAULT,
+                    true,
+                );
             } else {
                 chip(ui, &h.auth.summary(), OK, false);
             }
@@ -797,10 +1150,20 @@ pub fn header_notes(ui: &mut Ui, h: &crate::mailstore::Headers, open: bool) -> H
             chip(ui, &format!("replies go to {r}"), WARN, true);
         }
         for w in &h.spoof {
-            chip(ui, &w.text(), if w.is_alarm() { FAULT } else { LEGEND }, w.is_alarm());
+            chip(
+                ui,
+                &w.text(),
+                if w.is_alarm() { FAULT } else { LEGEND },
+                w.is_alarm(),
+            );
         }
         if let Some(p) = &h.pgp {
-            chip(ui, &p.text(), if p.is_alarm() { FAULT } else { LEGEND }, p.is_alarm());
+            chip(
+                ui,
+                &p.text(),
+                if p.is_alarm() { FAULT } else { LEGEND },
+                p.is_alarm(),
+            );
         }
         if let Some((ok, text)) = &h.decrypt_note {
             chip(ui, text, if *ok { OK } else { FAULT }, !*ok);
@@ -825,53 +1188,89 @@ pub fn header_notes(ui: &mut Ui, h: &crate::mailstore::Headers, open: bool) -> H
 }
 
 pub fn chip_button(ui: &mut Ui, text: &str, tint: Color32) -> egui::Response {
-    let galley = egui_bench::text::lay(ui, egui_bench::text::caps(text, egui_bench::theme::legend_font(10.5), tint, 1.4), egui_bench::text::room(ui) - 14.0);
+    let galley = egui_bench::text::lay(
+        ui,
+        egui_bench::text::caps(text, egui_bench::theme::legend_font(10.5), tint, 1.4),
+        egui_bench::text::room(ui) - 14.0,
+    );
     let (rect, resp) = ui.allocate_exact_size(galley.size() + Vec2::new(14.0, 6.0), Sense::click());
     let hot = resp.hovered() || resp.has_focus();
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
         p.rect_filled(rect, 2.0, if hot { BAND } else { WELL });
-        p.rect_stroke(rect, 2.0, Stroke::new(1.0, if hot { tint } else { ETCH }), egui::StrokeKind::Inside);
+        p.rect_stroke(
+            rect,
+            2.0,
+            Stroke::new(1.0, if hot { tint } else { ETCH }),
+            egui::StrokeKind::Inside,
+        );
         p.galley(rect.center() - galley.size() / 2.0, galley, tint);
     }
     if hot {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     let label = text.to_string();
-    resp.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone()));
+    resp.widget_info(move || {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone())
+    });
     resp
 }
 
 pub fn all_headers(ui: &mut Ui, h: &crate::mailstore::Headers) {
-    egui::Frame::NONE.fill(WELL).stroke(Stroke::new(1.0, ETCH)).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
-        if let Some(v) = &h.smime {
-            for (k, val) in v.detail_lines() {
+    egui::Frame::NONE
+        .fill(WELL)
+        .stroke(Stroke::new(1.0, ETCH))
+        .inner_margin(egui::Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            if let Some(v) = &h.smime {
+                for (k, val) in v.detail_lines() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(legend(&format!("cert {k}")).color(LEGEND));
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(val).font(figure(11.0)).color(VALUE),
+                            )
+                            .wrap(),
+                        );
+                    });
+                }
+            }
+            for (k, v) in &h.all {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(legend(&format!("cert {k}")).color(LEGEND));
-                    ui.add(egui::Label::new(egui::RichText::new(val).font(figure(11.0)).color(VALUE)).wrap());
+                    ui.label(legend(k).color(LEGEND));
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(v).font(figure(11.0)).color(VALUE))
+                            .wrap(),
+                    );
                 });
             }
-        }
-        for (k, v) in &h.all {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(legend(k).color(LEGEND));
-                ui.add(egui::Label::new(egui::RichText::new(v).font(figure(11.0)).color(VALUE)).wrap());
-            });
-        }
-    });
+        });
 }
 
 pub fn quoted_fold(ui: &mut Ui, lines: usize, open: bool) -> bool {
     if lines == 0 {
         return false;
     }
-    let text = if open { format!("{lines} quoted lines shown, click to hide") } else { format!("{lines} quoted lines hidden") };
+    let text = if open {
+        format!("{lines} quoted lines shown, click to hide")
+    } else {
+        format!("{lines} quoted lines hidden")
+    };
     let g = ui.fonts_mut(|f| f.layout_no_wrap(text, body(11.5), LEGEND));
     let (rect, resp) = ui.allocate_exact_size(g.size() + Vec2::new(0.0, 6.0), Sense::click());
-    ui.painter().galley(rect.left_top() + Vec2::new(0.0, 3.0), g, if resp.hovered() { VALUE } else { LEGEND });
-    let label = if open { format!("{lines} quoted lines shown") } else { format!("{lines} quoted lines hidden") };
-    ui.ctx().accesskit_node_builder(resp.id, |node| node.set_label(label));
+    ui.painter().galley(
+        rect.left_top() + Vec2::new(0.0, 3.0),
+        g,
+        if resp.hovered() { VALUE } else { LEGEND },
+    );
+    let label = if open {
+        format!("{lines} quoted lines shown")
+    } else {
+        format!("{lines} quoted lines hidden")
+    };
+    ui.ctx()
+        .accesskit_node_builder(resp.id, |node| node.set_label(label));
     resp.clicked()
 }
 
@@ -879,16 +1278,30 @@ fn format_job(text: &str, wrap: f32) -> egui::text::LayoutJob {
     use crate::richtext::Style;
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = wrap;
-    let base = |font: FontId, color: Color32| egui::TextFormat { font_id: font, color, line_height: Some(BODY_LINE), ..Default::default() };
+    let base = |font: FontId, color: Color32| egui::TextFormat {
+        font_id: font,
+        color,
+        line_height: Some(BODY_LINE),
+        ..Default::default()
+    };
     for (range, style) in crate::richtext::spans(text) {
         let fmt = match style {
             Style::Plain => base(body(BODY_SIZE), VALUE),
             Style::Mark => base(body(BODY_SIZE), LEGEND.gamma_multiply(0.8)),
             Style::Bold => base(body_strong(BODY_SIZE), VALUE),
             Style::Italic => base(body_italic(BODY_SIZE), VALUE),
-            Style::Code => egui::TextFormat { background: BAND, ..base(egui::FontId::monospace(BODY_SIZE - 1.0), VALUE) },
-            Style::Link => egui::TextFormat { underline: Stroke::new(1.0, READOUT), ..base(body(BODY_SIZE), READOUT) },
-            Style::Image => egui::TextFormat { background: BAND, ..base(body(BODY_SIZE - 1.0), READOUT) },
+            Style::Code => egui::TextFormat {
+                background: BAND,
+                ..base(egui::FontId::monospace(BODY_SIZE - 1.0), VALUE)
+            },
+            Style::Link => egui::TextFormat {
+                underline: Stroke::new(1.0, READOUT),
+                ..base(body(BODY_SIZE), READOUT)
+            },
+            Style::Image => egui::TextFormat {
+                background: BAND,
+                ..base(body(BODY_SIZE - 1.0), READOUT)
+            },
             Style::Quote => base(body_italic(BODY_SIZE), LEGEND),
         };
         job.append(&text[range], 0.0, fmt);
@@ -896,10 +1309,26 @@ fn format_job(text: &str, wrap: f32) -> egui::text::LayoutJob {
     job
 }
 
-const FORMATS: [(&str, crate::richtext::Format, Option<(egui::Modifiers, egui::Key)>); 7] = [
-    ("bold", crate::richtext::Format::Bold, Some((egui::Modifiers::COMMAND, egui::Key::B))),
-    ("italic", crate::richtext::Format::Italic, Some((egui::Modifiers::COMMAND, egui::Key::I))),
-    ("link", crate::richtext::Format::Link, Some((egui::Modifiers::COMMAND, egui::Key::K))),
+const FORMATS: [(
+    &str,
+    crate::richtext::Format,
+    Option<(egui::Modifiers, egui::Key)>,
+); 7] = [
+    (
+        "bold",
+        crate::richtext::Format::Bold,
+        Some((egui::Modifiers::COMMAND, egui::Key::B)),
+    ),
+    (
+        "italic",
+        crate::richtext::Format::Italic,
+        Some((egui::Modifiers::COMMAND, egui::Key::I)),
+    ),
+    (
+        "link",
+        crate::richtext::Format::Link,
+        Some((egui::Modifiers::COMMAND, egui::Key::K)),
+    ),
     ("list", crate::richtext::Format::Bullets, None),
     ("numbered", crate::richtext::Format::Numbers, None),
     ("quote", crate::richtext::Format::Quote, None),
@@ -920,20 +1349,32 @@ pub fn body_editor(ui: &mut Ui, text: &mut String, rows: usize) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         for (label, format, _) in FORMATS {
-            if ui.add(Key::new(label).outline(VALUE).min_width(44.0)).clicked() {
+            if ui
+                .add(Key::new(label).outline(VALUE).min_width(44.0))
+                .clicked()
+            {
                 wanted = Some(format);
             }
         }
     });
     if let Some(format) = wanted {
         let mut state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
-        let (a, b) = state.cursor.char_range().map(|r| (r.primary.index.into(), r.secondary.index.into())).unwrap_or_else(|| {
-            let n = text.chars().count();
-            (n, n)
-        });
+        let (a, b) = state
+            .cursor
+            .char_range()
+            .map(|r| (r.primary.index.into(), r.secondary.index.into()))
+            .unwrap_or_else(|| {
+                let n = text.chars().count();
+                (n, n)
+            });
         let (out, (s, e)) = crate::richtext::apply(text, (a, b), format);
         *text = out;
-        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(s), egui::text::CCursor::new(e))));
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::two(
+                egui::text::CCursor::new(s),
+                egui::text::CCursor::new(e),
+            )));
         state.store(ui.ctx(), id);
         ui.memory_mut(|m| m.request_focus(id));
     }
@@ -943,23 +1384,28 @@ pub fn body_editor(ui: &mut Ui, text: &mut String, rows: usize) {
         .corner_radius(2)
         .inner_margin(egui::Margin::symmetric(10, 8))
         .show(ui, |ui| {
-            egui::ScrollArea::vertical().max_height(max_h).auto_shrink([false, true]).stick_to_bottom(false).show(ui, |ui| {
-                let mut layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
-                    let job = format_job(buf.as_str(), wrap);
-                    ui.fonts_mut(|f| f.layout_job(job))
-                };
-                let r = ui.add(
-                    egui::TextEdit::multiline(text)
-                        .id(id)
-                        .frame(egui::Frame::NONE)
-                        .font(body(BODY_SIZE))
-                        .text_color(VALUE)
-                        .desired_rows(rows)
-                        .desired_width(ui.available_width())
-                        .layouter(&mut layouter),
-                );
-                ui.ctx().accesskit_node_builder(r.id, |node| node.set_label("message body"));
-            });
+            egui::ScrollArea::vertical()
+                .max_height(max_h)
+                .auto_shrink([false, true])
+                .stick_to_bottom(false)
+                .show(ui, |ui| {
+                    let mut layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
+                        let job = format_job(buf.as_str(), wrap);
+                        ui.fonts_mut(|f| f.layout_job(job))
+                    };
+                    let r = ui.add(
+                        egui::TextEdit::multiline(text)
+                            .id(id)
+                            .frame(egui::Frame::NONE)
+                            .font(body(BODY_SIZE))
+                            .text_color(VALUE)
+                            .desired_rows(rows)
+                            .desired_width(ui.available_width())
+                            .layouter(&mut layouter),
+                    );
+                    ui.ctx()
+                        .accesskit_node_builder(r.id, |node| node.set_label("message body"));
+                });
         });
 }
 
@@ -974,11 +1420,29 @@ pub fn fault_card(ui: &mut Ui, account: &str, address: &str) {
             });
         },
         |ui| {
-            note(ui, format!("The server for {address} refused the password. Nothing was deleted. Your stored mail is still readable and new mail is paused for this account."), VALUE);
+            note(
+                ui,
+                format!(
+                    "The server for {address} refused the password. Nothing was deleted. Your stored mail is still readable and new mail is paused for this account."
+                ),
+                VALUE,
+            );
             ui.add_space(2.0);
-            Line::new().legend("server said").column(ui, 98.0).value("AUTHENTICATIONFAILED").show(ui);
-            Line::new().legend("next try").column(ui, 98.0).measured("in 28 s").show(ui);
-            Line::new().legend("host").column(ui, 98.0).value("imap.kestrel-instruments.example:993").show(ui);
+            Line::new()
+                .legend("server said")
+                .column(ui, 98.0)
+                .value("AUTHENTICATIONFAILED")
+                .show(ui);
+            Line::new()
+                .legend("next try")
+                .column(ui, 98.0)
+                .measured("in 28 s")
+                .show(ui);
+            Line::new()
+                .legend("host")
+                .column(ui, 98.0)
+                .value("imap.kestrel-instruments.example:993")
+                .show(ui);
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.add(Key::new("sign in again").solid(READOUT).min_width(130.0));
@@ -992,11 +1456,17 @@ pub fn fault_card(ui: &mut Ui, account: &str, address: &str) {
 pub fn empty_state(ui: &mut Ui, headline: &str, detail: &str, keys: &[(&str, &str)]) {
     ui.vertical_centered(|ui| {
         ui.add_space((ui.available_height() * 0.30).max(24.0));
-        ui.label(egui::RichText::new(headline).font(body_strong(20.0)).color(VALUE));
+        ui.label(
+            egui::RichText::new(headline)
+                .font(body_strong(20.0))
+                .color(VALUE),
+        );
         ui.add_space(4.0);
         ui.scope(|ui| {
             ui.set_max_width(360.0);
-            ui.add(egui::Label::new(egui::RichText::new(detail).font(body(13.5)).color(LEGEND)).wrap());
+            ui.add(
+                egui::Label::new(egui::RichText::new(detail).font(body(13.5)).color(LEGEND)).wrap(),
+            );
         });
         ui.add_space(14.0);
         ui.horizontal(|ui| {

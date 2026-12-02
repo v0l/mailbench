@@ -24,7 +24,12 @@ pub fn docker_available() -> bool {
 
 fn greenmail_ready() -> bool {
     Command::new("curl")
-        .args(["-sf", "-m", "2", &format!("localhost:{GM_API}/api/service/readiness")])
+        .args([
+            "-sf",
+            "-m",
+            "2",
+            &format!("localhost:{GM_API}/api/service/readiness"),
+        ])
         .output()
         .map(|o| o.status.success())
         .unwrap_or(false)
@@ -66,7 +71,8 @@ fn dovecot_ready() -> bool {
     let m = s.read(&mut more).unwrap_or(0);
     let mut all = buf[..n].to_vec();
     all.extend_from_slice(&more[..m]);
-    String::from_utf8_lossy(&all).contains("STARTTLS") && TcpStream::connect(("127.0.0.1", DC_IMAPS)).is_ok()
+    String::from_utf8_lossy(&all).contains("STARTTLS")
+        && TcpStream::connect(("127.0.0.1", DC_IMAPS)).is_ok()
 }
 
 fn wait(what: &str, ready: fn() -> bool) {
@@ -79,7 +85,10 @@ fn wait(what: &str, ready: fn() -> bool) {
 
 pub fn greenmail() -> bool {
     static LOCK: OnceLock<Mutex<bool>> = OnceLock::new();
-    let mut ok = LOCK.get_or_init(|| Mutex::new(false)).lock().unwrap_or_else(|e| e.into_inner());
+    let mut ok = LOCK
+        .get_or_init(|| Mutex::new(false))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     if *ok {
         return true;
     }
@@ -90,11 +99,23 @@ pub fn greenmail() -> bool {
         }
         let _ = Command::new("docker")
             .args([
-                "run", "-d", "--rm", "--name", "mailbench-greenmail",
-                "-p", "127.0.0.1:3025:3025", "-p", "127.0.0.1:3143:3143",
-                "-p", "127.0.0.1:3465:3465", "-p", "127.0.0.1:3993:3993",
-                "-p", "127.0.0.1:8080:8080",
-                "-e", "GREENMAIL_OPTS=-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0",
+                "run",
+                "-d",
+                "--rm",
+                "--name",
+                "mailbench-greenmail",
+                "-p",
+                "127.0.0.1:3025:3025",
+                "-p",
+                "127.0.0.1:3143:3143",
+                "-p",
+                "127.0.0.1:3465:3465",
+                "-p",
+                "127.0.0.1:3993:3993",
+                "-p",
+                "127.0.0.1:8080:8080",
+                "-e",
+                "GREENMAIL_OPTS=-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0",
                 "greenmail/standalone:2.1.3",
             ])
             .output();
@@ -106,7 +127,10 @@ pub fn greenmail() -> bool {
 
 pub fn dovecot() -> bool {
     static LOCK: OnceLock<Mutex<bool>> = OnceLock::new();
-    let mut ok = LOCK.get_or_init(|| Mutex::new(false)).lock().unwrap_or_else(|e| e.into_inner());
+    let mut ok = LOCK
+        .get_or_init(|| Mutex::new(false))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     if *ok {
         return true;
     }
@@ -121,9 +145,18 @@ pub fn dovecot() -> bool {
         );
         let _ = Command::new("docker")
             .args([
-                "run", "-d", "--rm", "--name", "mailbench-dovecot",
-                "-p", "127.0.0.1:3144:143", "-p", "127.0.0.1:3994:993",
-                "-v", &conf, "dovecot/dovecot:2.3-latest",
+                "run",
+                "-d",
+                "--rm",
+                "--name",
+                "mailbench-dovecot",
+                "-p",
+                "127.0.0.1:3144:143",
+                "-p",
+                "127.0.0.1:3994:993",
+                "-v",
+                &conf,
+                "dovecot/dovecot:2.3-latest",
             ])
             .output();
         wait("dovecot", dovecot_ready);
@@ -137,7 +170,16 @@ pub const SW_ADMIN: &str = "admin:adminsecret";
 
 fn stalwart_ready() -> bool {
     Command::new("curl")
-        .args(["-sf", "-m", "2", "-o", "/dev/null", "-u", SW_ADMIN, &format!("localhost:{SW_HTTP}/api/principal?limit=1")])
+        .args([
+            "-sf",
+            "-m",
+            "2",
+            "-o",
+            "/dev/null",
+            "-u",
+            SW_ADMIN,
+            &format!("localhost:{SW_HTTP}/api/principal?limit=1"),
+        ])
         .output()
         .map(|o| o.status.success())
         .unwrap_or(false)
@@ -146,8 +188,17 @@ fn stalwart_ready() -> bool {
 fn stalwart_post(path: &str, body: &str) -> String {
     let out = Command::new("curl")
         .args([
-            "-s", "-m", "5", "-u", SW_ADMIN, "-XPOST", &format!("localhost:{SW_HTTP}{path}"),
-            "-H", "content-type: application/json", "-d", body,
+            "-s",
+            "-m",
+            "5",
+            "-u",
+            SW_ADMIN,
+            "-XPOST",
+            &format!("localhost:{SW_HTTP}{path}"),
+            "-H",
+            "content-type: application/json",
+            "-d",
+            body,
         ])
         .output()
         .unwrap();
@@ -156,7 +207,10 @@ fn stalwart_post(path: &str, body: &str) -> String {
 
 pub fn stalwart() -> bool {
     static LOCK: OnceLock<Mutex<bool>> = OnceLock::new();
-    let mut ok = LOCK.get_or_init(|| Mutex::new(false)).lock().unwrap_or_else(|e| e.into_inner());
+    let mut ok = LOCK
+        .get_or_init(|| Mutex::new(false))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     if *ok {
         return true;
     }
@@ -165,16 +219,30 @@ pub fn stalwart() -> bool {
             eprintln!("docker missing, skipping stalwart test");
             return false;
         }
-        let conf = format!("{}/tests/fixtures/stalwart/config.toml:/opt/stalwart/etc/config.toml:ro", env!("CARGO_MANIFEST_DIR"));
+        let conf = format!(
+            "{}/tests/fixtures/stalwart/config.toml:/opt/stalwart/etc/config.toml:ro",
+            env!("CARGO_MANIFEST_DIR")
+        );
         let _ = Command::new("docker")
             .args([
-                "run", "-d", "--rm", "--name", "mailbench-stalwart",
-                "-p", "127.0.0.1:8090:8090", "-v", &conf, "stalwartlabs/stalwart:v0.13",
+                "run",
+                "-d",
+                "--rm",
+                "--name",
+                "mailbench-stalwart",
+                "-p",
+                "127.0.0.1:8090:8090",
+                "-v",
+                &conf,
+                "stalwartlabs/stalwart:v0.13",
             ])
             .output();
         wait("stalwart", stalwart_ready);
     }
-    stalwart_post("/api/principal", r#"{"type":"domain","name":"example.org"}"#);
+    stalwart_post(
+        "/api/principal",
+        r#"{"type":"domain","name":"example.org"}"#,
+    );
     *ok = true;
     true
 }
@@ -182,12 +250,19 @@ pub fn stalwart() -> bool {
 pub const STRFRY_PORT: u16 = 7777;
 
 fn strfry_ready() -> bool {
-    TcpStream::connect_timeout(&format!("127.0.0.1:{STRFRY_PORT}").parse().unwrap(), Duration::from_secs(1)).is_ok()
+    TcpStream::connect_timeout(
+        &format!("127.0.0.1:{STRFRY_PORT}").parse().unwrap(),
+        Duration::from_secs(1),
+    )
+    .is_ok()
 }
 
 pub fn strfry() -> Option<String> {
     static LOCK: OnceLock<Mutex<bool>> = OnceLock::new();
-    let mut ok = LOCK.get_or_init(|| Mutex::new(false)).lock().unwrap_or_else(|e| e.into_inner());
+    let mut ok = LOCK
+        .get_or_init(|| Mutex::new(false))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     if !*ok && !strfry_ready() {
         if !docker_available() {
             eprintln!("docker missing, skipping strfry test");
@@ -204,13 +279,18 @@ pub fn strfry() -> Option<String> {
 }
 
 pub fn create_stalwart_user(name: &str) {
-    let body = format!(r#"{{"type":"individual","name":"{name}","secrets":["secret"],"emails":["{name}@example.org"],"quota":0,"roles":["user"]}}"#);
+    let body = format!(
+        r#"{{"type":"individual","name":"{name}","secrets":["secret"],"emails":["{name}@example.org"],"quota":0,"roles":["user"]}}"#
+    );
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         if stalwart_post("/api/principal", &body).contains("\"data\"") {
             return;
         }
-        assert!(Instant::now() < deadline, "could not create stalwart user {name}");
+        assert!(
+            Instant::now() < deadline,
+            "could not create stalwart user {name}"
+        );
         std::thread::sleep(Duration::from_millis(300));
     }
 }
@@ -220,16 +300,25 @@ pub fn create_greenmail_user(name: &str) {
     loop {
         let out = Command::new("curl")
             .args([
-                "-s", "-m", "5", "-XPOST", &format!("localhost:{GM_API}/api/user"),
-                "-H", "content-type: application/json",
-                "-d", &format!(r#"{{"login":"{name}","email":"{name}@localhost","password":"secret"}}"#),
+                "-s",
+                "-m",
+                "5",
+                "-XPOST",
+                &format!("localhost:{GM_API}/api/user"),
+                "-H",
+                "content-type: application/json",
+                "-d",
+                &format!(r#"{{"login":"{name}","email":"{name}@localhost","password":"secret"}}"#),
             ])
             .output()
             .unwrap();
         if String::from_utf8_lossy(&out.stdout).contains(name) {
             return;
         }
-        assert!(Instant::now() < deadline, "could not create greenmail user {name}");
+        assert!(
+            Instant::now() < deadline,
+            "could not create greenmail user {name}"
+        );
         std::thread::sleep(Duration::from_millis(300));
     }
 }

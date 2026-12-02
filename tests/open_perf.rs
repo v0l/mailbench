@@ -20,11 +20,23 @@ impl Backend for Offline {
 fn summary(uid: u32) -> MessageSummary {
     MessageSummary {
         uid,
-        subject: Some(format!("Newsletter number {uid} about topic{} and offers", uid % 97)),
-        from: vec![Address { name: Some(format!("Sender {}", uid % 300)), address: format!("s{}@example{}.test", uid % 300, uid % 17) }],
-        to: vec![Address { name: None, address: "me@example.test".into() }],
+        subject: Some(format!(
+            "Newsletter number {uid} about topic{} and offers",
+            uid % 97
+        )),
+        from: vec![Address {
+            name: Some(format!("Sender {}", uid % 300)),
+            address: format!("s{}@example{}.test", uid % 300, uid % 17),
+        }],
+        to: vec![Address {
+            name: None,
+            address: "me@example.test".into(),
+        }],
         date: Some(1_700_000_000 + uid as i64),
-        flags: Flags { seen: uid % 3 != 0, ..Default::default() },
+        flags: Flags {
+            seen: uid % 3 != 0,
+            ..Default::default()
+        },
         ..Default::default()
     }
 }
@@ -53,12 +65,26 @@ fn opening_a_stored_message_in_a_large_mailbox_is_fast() {
     {
         let store = Store::create(&path, None, Some(("pw", KdfParams::fast()))).unwrap();
         let mut sink = StoreSink::new(&store, "acct", true);
-        sink.put_folders(&[Folder { name: "INBOX".into(), delimiter: None, role: Some(FolderRole::Inbox), selectable: true }]).unwrap();
+        sink.put_folders(&[Folder {
+            name: "INBOX".into(),
+            delimiter: None,
+            role: Some(FolderRole::Inbox),
+            selectable: true,
+        }])
+        .unwrap();
         for batch in (1..=MESSAGES).collect::<Vec<_>>().chunks(5000) {
             let messages: Vec<_> = batch.iter().copied().map(summary).collect();
             sink.put_summaries("INBOX", &messages).unwrap();
         }
-        sink.put_token("INBOX", &SyncToken { uid_validity: 7, uid_next: MESSAGES + 1, highest_mod_seq: None }).unwrap();
+        sink.put_token(
+            "INBOX",
+            &SyncToken {
+                uid_validity: 7,
+                uid_next: MESSAGES + 1,
+                highest_mod_seq: None,
+            },
+        )
+        .unwrap();
         for n in 0..OPENED {
             let uid = stored_uid(n);
             sink.put_body("INBOX", uid, &raw_body(uid)).unwrap();
@@ -67,16 +93,31 @@ fn opening_a_stored_message_in_a_large_mailbox_is_fast() {
     let store = Store::open(&path, &[Unlock::Password("pw")]).unwrap();
     let real = RealStore::open(
         store,
-        vec![AccountSetup { id: "acct".into(), name: "test".into(), address: "me@example.test".into(), sender: String::new(), backend: Box::new(Offline) }],
+        vec![AccountSetup {
+            id: "acct".into(),
+            name: "test".into(),
+            address: "me@example.test".into(),
+            sender: String::new(),
+            backend: Box::new(Offline),
+        }],
     );
     let query = Query::new(ms::Folder::Inbox);
     let started = Instant::now();
     while real.counts(&query).all < MESSAGES as usize {
-        assert!(started.elapsed() < Duration::from_secs(120), "never finished loading");
+        assert!(
+            started.elapsed() < Duration::from_secs(120),
+            "never finished loading"
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
     std::thread::sleep(Duration::from_millis(500));
-    let ids: Vec<_> = (0..OPENED).map(|n| real.list(&query, (MESSAGES - stored_uid(n)) as usize, 1).items[0].id).collect();
+    let ids: Vec<_> = (0..OPENED)
+        .map(|n| {
+            real.list(&query, (MESSAGES - stored_uid(n)) as usize, 1)
+                .items[0]
+                .id
+        })
+        .collect();
     let mut p95s = Vec::new();
     for round in 0..5 {
         let mut times = Vec::new();
@@ -88,7 +129,10 @@ fn opening_a_stored_message_in_a_large_mailbox_is_fast() {
                     assert!(!m.paragraphs.is_empty());
                     break;
                 }
-                assert!(open.elapsed() < Duration::from_secs(30), "message never opened");
+                assert!(
+                    open.elapsed() < Duration::from_secs(30),
+                    "message never opened"
+                );
                 std::thread::sleep(Duration::from_micros(200));
             }
             times.push(open.elapsed());
@@ -98,5 +142,8 @@ fn opening_a_stored_message_in_a_large_mailbox_is_fast() {
     }
     let best = p95s.iter().min().copied().unwrap();
     eprintln!("open p95 per round {p95s:?}");
-    assert!(best < Duration::from_millis(50), "opening a stored message took {best:?} at p95");
+    assert!(
+        best < Duration::from_millis(50),
+        "opening a stored message took {best:?} at p95"
+    );
 }

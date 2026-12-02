@@ -16,7 +16,9 @@ fn all_bytes(dir: &std::path::Path) -> Vec<u8> {
 }
 
 fn contains(haystack: &[u8], needle: &str) -> bool {
-    haystack.windows(needle.len()).any(|w| w == needle.as_bytes())
+    haystack
+        .windows(needle.len())
+        .any(|w| w == needle.as_bytes())
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -27,11 +29,25 @@ async fn sync_into_encrypted_store_leaves_no_plaintext_on_disk() {
     let name = format!("st{}", std::process::id());
     common::create_greenmail_user(&name);
 
-    let auth = Auth::Password { user: name.clone(), password: "secret".into() };
-    let mut smtp = SmtpBackend::new(SmtpConfig::new("127.0.0.1", 3025, Security::Plain, auth.clone()));
+    let auth = Auth::Password {
+        user: name.clone(),
+        password: "secret".into(),
+    };
+    let mut smtp = SmtpBackend::new(SmtpConfig::new(
+        "127.0.0.1",
+        3025,
+        Security::Plain,
+        auth.clone(),
+    ));
     smtp.send(&OutgoingMessage {
-        from: Address { name: Some("Zed".into()), address: "zed@localhost".into() },
-        to: vec![Address { name: None, address: format!("{name}@localhost") }],
+        from: Address {
+            name: Some("Zed".into()),
+            address: "zed@localhost".into(),
+        },
+        to: vec![Address {
+            name: None,
+            address: format!("{name}@localhost"),
+        }],
         subject: SUBJECT.into(),
         body: format!("this carries {BODY_WORD}"),
         ..Default::default()
@@ -57,7 +73,12 @@ async fn sync_into_encrypted_store_leaves_no_plaintext_on_disk() {
         let raw = sink.body("INBOX", messages[0].uid).unwrap().unwrap();
         assert!(contains(&raw, BODY_WORD));
         assert_eq!(sink.search("zebracorn").unwrap().len(), 1);
-        assert_eq!(sink.search(BODY_WORD.split('-').next().unwrap()).unwrap().len(), 1);
+        assert_eq!(
+            sink.search(BODY_WORD.split('-').next().unwrap())
+                .unwrap()
+                .len(),
+            1
+        );
         let again = sync_account(&mut imap, &mut sink).await.unwrap();
         assert_eq!((again.added, again.flag_changes, again.resets), (0, 0, 0));
     }
@@ -65,8 +86,18 @@ async fn sync_into_encrypted_store_leaves_no_plaintext_on_disk() {
 
     let bytes = all_bytes(dir.path());
     assert!(!bytes.is_empty());
-    for needle in [SUBJECT, "zebracorn", BODY_WORD, "zed@localhost", "Subject:", "INBOX"] {
-        assert!(!contains(&bytes, needle), "plaintext {needle:?} found on disk");
+    for needle in [
+        SUBJECT,
+        "zebracorn",
+        BODY_WORD,
+        "zed@localhost",
+        "Subject:",
+        "INBOX",
+    ] {
+        assert!(
+            !contains(&bytes, needle),
+            "plaintext {needle:?} found on disk"
+        );
     }
 
     let reopened = Store::open(&path, &[Unlock::Password("pw")]).unwrap();
@@ -77,13 +108,36 @@ async fn sync_into_encrypted_store_leaves_no_plaintext_on_disk() {
 #[test]
 fn a_stored_body_is_indexed_and_dropping_it_keeps_the_subject_searchable() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     let mut sink = StoreSink::new(&store, "acct", true);
-    sink.put_folders(&[Folder { name: "INBOX".into(), delimiter: None, role: Some(FolderRole::Inbox), selectable: true }]).unwrap();
-    let summary = MessageSummary { uid: 4, subject: Some("Quarterly budget".into()), ..Default::default() };
+    sink.put_folders(&[Folder {
+        name: "INBOX".into(),
+        delimiter: None,
+        role: Some(FolderRole::Inbox),
+        selectable: true,
+    }])
+    .unwrap();
+    let summary = MessageSummary {
+        uid: 4,
+        subject: Some("Quarterly budget".into()),
+        ..Default::default()
+    };
     sink.put_summaries("INBOX", &[summary]).unwrap();
-    sink.put_body("INBOX", 4, b"From: a@b.test\r\nSubject: Quarterly budget\r\n\r\nthe xylophone invoice\r\n").unwrap();
-    assert_eq!(sink.search_hits("xylophone").unwrap(), vec![("INBOX".to_string(), 4)]);
+    sink.put_body(
+        "INBOX",
+        4,
+        b"From: a@b.test\r\nSubject: Quarterly budget\r\n\r\nthe xylophone invoice\r\n",
+    )
+    .unwrap();
+    assert_eq!(
+        sink.search_hits("xylophone").unwrap(),
+        vec![("INBOX".to_string(), 4)]
+    );
     assert_eq!(sink.search_hits("budget").unwrap().len(), 1);
     sink.drop_body("INBOX", 4).unwrap();
     assert!(sink.search_hits("xylophone").unwrap().is_empty());

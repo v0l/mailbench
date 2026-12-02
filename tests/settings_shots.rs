@@ -102,7 +102,9 @@ fn work(port: u16) -> AccountConfig {
 }
 
 fn out_dir() -> std::path::PathBuf {
-    let d = std::env::var_os("SCREENS_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("settings-shots"));
+    let d = std::env::var_os("SCREENS_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("settings-shots"));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
@@ -115,30 +117,46 @@ fn run_at(size: egui::Vec2, prefix: &str) {
         let store = Store::create(&dir.path().join("mail.db"), Some(&*kc), None).unwrap();
         accounts::save(&store, &work(port)).unwrap();
     }
-    let env = Env { net: Arc::new(NoNet), opener: Arc::new(|_| {}) };
+    let env = Env {
+        net: Arc::new(NoNet),
+        opener: Arc::new(|_| {}),
+    };
     let shell = Shell::new(dir.path().to_path_buf(), kc, env, Some(KdfParams::fast()));
-    let mut h = Harness::builder().with_size(size).with_pixels_per_point(1.0).build_ui_state(
-        |ui, (ready, shell): &mut (bool, Shell)| {
-            if !*ready {
-                mailbench::kit::setup(ui.ctx());
-                *ready = true;
-                ui.ctx().request_repaint();
-                return;
-            }
-            shell.show(ui);
-        },
-        (false, shell),
-    );
+    let mut h = Harness::builder()
+        .with_size(size)
+        .with_pixels_per_point(1.0)
+        .build_ui_state(
+            |ui, (ready, shell): &mut (bool, Shell)| {
+                if !*ready {
+                    mailbench::kit::setup(ui.ctx());
+                    *ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                shell.show(ui);
+            },
+            (false, shell),
+        );
     h.run_steps(3);
     h.state_mut().1.open_settings();
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         h.run_steps(3);
-        let failed = h.state().1.app().is_some_and(|a| a.store.accounts().iter().any(|x| x.sync == SyncState::Failed && x.detail.as_deref().is_some_and(|d| d.starts_with("authentication failed"))));
+        let failed = h.state().1.app().is_some_and(|a| {
+            a.store.accounts().iter().any(|x| {
+                x.sync == SyncState::Failed
+                    && x.detail
+                        .as_deref()
+                        .is_some_and(|d| d.starts_with("authentication failed"))
+            })
+        });
         if failed {
             break;
         }
-        assert!(Instant::now() < deadline, "the account never failed to sign in");
+        assert!(
+            Instant::now() < deadline,
+            "the account never failed to sign in"
+        );
         std::thread::sleep(Duration::from_millis(50));
     }
     {
@@ -150,7 +168,10 @@ fn run_at(size: egui::Vec2, prefix: &str) {
     h.run_steps(6);
     h.get_by_label("sign in again");
     h.get_by_label_contains("needs you to sign in again");
-    h.render().expect("render").save(out_dir().join(format!("{prefix}fault.png"))).unwrap();
+    h.render()
+        .expect("render")
+        .save(out_dir().join(format!("{prefix}fault.png")))
+        .unwrap();
 
     {
         let f = h.state_mut().1.settings_form().unwrap();
@@ -162,12 +183,21 @@ fn run_at(size: egui::Vec2, prefix: &str) {
     h.get_by_label("discard");
     let apply = h.get_by_label("apply").rect();
     let bar = h.get_by_label("discard").rect();
-    assert!(apply.right() <= size.x && bar.left() >= 0.0 && apply.bottom() <= size.y, "{apply:?} {bar:?}");
-    h.render().expect("render").save(out_dir().join(format!("{prefix}validation.png"))).unwrap();
+    assert!(
+        apply.right() <= size.x && bar.left() >= 0.0 && apply.bottom() <= size.y,
+        "{apply:?} {bar:?}"
+    );
+    h.render()
+        .expect("render")
+        .save(out_dir().join(format!("{prefix}validation.png")))
+        .unwrap();
 
     h.state_mut().1.settings_form().unwrap().drafts[0].name = "work".into();
     h.run_steps(6);
-    h.render().expect("render").save(out_dir().join(format!("{prefix}unsaved.png"))).unwrap();
+    h.render()
+        .expect("render")
+        .save(out_dir().join(format!("{prefix}unsaved.png")))
+        .unwrap();
 }
 
 #[test]

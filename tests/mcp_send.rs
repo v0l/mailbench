@@ -22,11 +22,28 @@ fn audit_store(dir: &std::path::Path) -> Store {
     }
 }
 
-fn build(prefs: AgentPrefs, dir: Option<&std::path::Path>, clock: Arc<AtomicI64>, accounts: Vec<AccountRef>) -> Arc<MailTools> {
+fn build(
+    prefs: AgentPrefs,
+    dir: Option<&std::path::Path>,
+    clock: Arc<AtomicI64>,
+    accounts: Vec<AccountRef>,
+) -> Arc<MailTools> {
     let mut seeded = base::seeded();
-    seeded.push(base::message(50, 0, Folder::Inbox, "Dana Dee", "Question", "Can you reply?"));
-    let t = MailTools::new(Box::new(FakeStore::from_messages(seeded)), accounts, Box::new(move || prefs.clone()), dir.map(audit_store))
-        .with_clock(Box::new(move || clock.load(Ordering::SeqCst)));
+    seeded.push(base::message(
+        50,
+        0,
+        Folder::Inbox,
+        "Dana Dee",
+        "Question",
+        "Can you reply?",
+    ));
+    let t = MailTools::new(
+        Box::new(FakeStore::from_messages(seeded)),
+        accounts,
+        Box::new(move || prefs.clone()),
+        dir.map(audit_store),
+    )
+    .with_clock(Box::new(move || clock.load(Ordering::SeqCst)));
     Arc::new(t)
 }
 
@@ -36,11 +53,22 @@ fn setup(send: bool) -> (Arc<MailTools>, tempfile::TempDir) {
     if send {
         p.set_send("id-kestrel", true);
     }
-    (build(p, Some(dir.path()), Arc::new(AtomicI64::new(1_700_000_000)), base::account_refs()), dir)
+    (
+        build(
+            p,
+            Some(dir.path()),
+            Arc::new(AtomicI64::new(1_700_000_000)),
+            base::account_refs(),
+        ),
+        dir,
+    )
 }
 
 fn folder_total(t: &MailTools, folder: &str) -> u64 {
-    let v = t.call("search_messages", &json!({"query": "", "folder": folder, "limit": 50}));
+    let v = t.call(
+        "search_messages",
+        &json!({"query": "", "folder": folder, "limit": 50}),
+    );
     base::ok(&v)["total"].as_u64().unwrap()
 }
 
@@ -66,7 +94,13 @@ fn create_draft_makes_a_draft_and_sends_nothing() {
 #[test]
 fn create_draft_for_a_disallowed_account_is_refused() {
     let (t, _d) = setup(true);
-    assert_eq!(base::err(&t.call("create_draft", &json!({"account": "lists", "to": ["a@b.test"], "subject": "s", "body": "b"}))), "not allowed");
+    assert_eq!(
+        base::err(&t.call(
+            "create_draft",
+            &json!({"account": "lists", "to": ["a@b.test"], "subject": "s", "body": "b"})
+        )),
+        "not allowed"
+    );
     assert_eq!(folder_total(&t, "drafts"), 0);
 }
 
@@ -74,15 +108,36 @@ fn create_draft_for_a_disallowed_account_is_refused() {
 fn create_draft_validates_recipients_and_counts() {
     let (t, _d) = setup(true);
     let many: Vec<String> = (0..21).map(|n| format!("p{n}@example.test")).collect();
-    assert!(base::err(&t.call("create_draft", &json!({"account": "kestrel", "to": many, "subject": "s", "body": "b"}))).contains("at most 20"));
+    assert!(
+        base::err(&t.call(
+            "create_draft",
+            &json!({"account": "kestrel", "to": many, "subject": "s", "body": "b"})
+        ))
+        .contains("at most 20")
+    );
     let split: Vec<String> = (0..10).map(|n| format!("p{n}@example.test")).collect();
     assert!(base::err(&t.call("create_draft", &json!({"account": "kestrel", "to": split.clone(), "cc": split.clone(), "bcc": ["z@example.test"], "subject": "s", "body": "b"}))).contains("at most 20"));
-    assert!(base::err(&t.call("create_draft", &json!({"account": "kestrel", "to": ["not an address"], "subject": "s", "body": "b"}))).contains("not an email address"));
-    assert!(base::err(&t.call("create_draft", &json!({"account": "kestrel", "to": [], "subject": "s", "body": "b"}))).contains("recipient"));
+    assert!(
+        base::err(&t.call(
+            "create_draft",
+            &json!({"account": "kestrel", "to": ["not an address"], "subject": "s", "body": "b"})
+        ))
+        .contains("not an email address")
+    );
+    assert!(
+        base::err(&t.call(
+            "create_draft",
+            &json!({"account": "kestrel", "to": [], "subject": "s", "body": "b"})
+        ))
+        .contains("recipient")
+    );
     assert!(base::err(&t.call("create_draft", &json!({"account": "kestrel", "to": ["a@b.test\r\nBcc: x@y.test"], "subject": "s", "body": "b"}))).contains("control"));
     assert_eq!(folder_total(&t, "drafts"), 0);
     let twenty: Vec<String> = (0..20).map(|n| format!("p{n}@example.test")).collect();
-    base::ok(&t.call("create_draft", &json!({"account": "kestrel", "to": twenty, "subject": "s", "body": "b"})));
+    base::ok(&t.call(
+        "create_draft",
+        &json!({"account": "kestrel", "to": twenty, "subject": "s", "body": "b"}),
+    ));
 }
 
 #[test]
@@ -100,7 +155,12 @@ fn send_message_with_the_setting_off_queues_and_sends_nothing() {
     let id = draft(&t);
     let v = t.call("send_message", &json!({"draft_id": id}));
     assert_eq!(base::ok(&v)["status"], "queued");
-    assert!(v["content"][0]["text"].as_str().unwrap().contains("queued for the user's approval"));
+    assert!(
+        v["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("queued for the user's approval")
+    );
     assert_eq!(folder_total(&t, "sent"), 0);
     assert_eq!(folder_total(&t, "drafts"), 1);
     let log = audit_lines(d.path());
@@ -145,15 +205,25 @@ fn an_agent_draft_with_a_normal_attachment_builds_sends_and_reads_back_unchanged
     assert_eq!(data[0].name, "board.bin");
 
     let message = mailbench::backend::OutgoingMessage {
-        from: mailbench::backend::Address { name: None, address: "me@example.test".into() },
-        to: vec![mailbench::backend::Address { name: None, address: "pat@example.test".into() }],
+        from: mailbench::backend::Address {
+            name: None,
+            address: "me@example.test".into(),
+        },
+        to: vec![mailbench::backend::Address {
+            name: None,
+            address: "pat@example.test".into(),
+        }],
         body: "see attached".into(),
         attachments: out.attachments.clone(),
         html_alternative: true,
         ..Default::default()
     };
     let raw = mailbench::backend::render_message(&message, false).unwrap();
-    assert!(!String::from_utf8_lossy(&raw).to_ascii_lowercase().contains("content-id"));
+    assert!(
+        !String::from_utf8_lossy(&raw)
+            .to_ascii_lowercase()
+            .contains("content-id")
+    );
 }
 
 #[test]
@@ -173,7 +243,10 @@ fn send_message_with_the_setting_on_sends_once_and_audits_without_bodies() {
     assert_eq!(sent[0]["tool"], "send_message");
     assert_eq!(sent[0]["account"], "id-kestrel");
     assert_eq!(sent[0]["subject"], "Hello there");
-    assert_eq!(sent[0]["recipients"], json!(["pat@example.test", "c@example.test"]));
+    assert_eq!(
+        sent[0]["recipients"],
+        json!(["pat@example.test", "c@example.test"])
+    );
     assert!(sent[0]["message_id"].as_str().unwrap().contains('@'));
     let raw = serde_json::to_string(&log).unwrap();
     assert!(!raw.contains("Hi Pat") && !raw.contains("bye"));
@@ -181,7 +254,10 @@ fn send_message_with_the_setting_on_sends_once_and_audits_without_bodies() {
     for entry in std::fs::read_dir(d.path()).unwrap() {
         let bytes = std::fs::read(entry.unwrap().path()).unwrap();
         for needle in ["Hello there", "pat@example.test", "c@example.test"] {
-            assert!(!bytes.windows(needle.len()).any(|w| w == needle.as_bytes()), "{needle} on disk");
+            assert!(
+                !bytes.windows(needle.len()).any(|w| w == needle.as_bytes()),
+                "{needle} on disk"
+            );
         }
     }
 }
@@ -189,16 +265,25 @@ fn send_message_with_the_setting_on_sends_once_and_audits_without_bodies() {
 #[test]
 fn send_is_per_account_not_global() {
     let (t, _d) = setup(true);
-    let v = t.call("create_draft", &json!({"account": "home", "to": ["x@example.test"], "subject": "from home", "body": "b"}));
+    let v = t.call(
+        "create_draft",
+        &json!({"account": "home", "to": ["x@example.test"], "subject": "from home", "body": "b"}),
+    );
     let id = base::ok(&v)["draft_id"].as_str().unwrap().to_string();
-    assert_eq!(base::ok(&t.call("send_message", &json!({"draft_id": id})))["status"], "queued");
+    assert_eq!(
+        base::ok(&t.call("send_message", &json!({"draft_id": id})))["status"],
+        "queued"
+    );
     assert_eq!(folder_total(&t, "sent"), 0);
 }
 
 #[test]
 fn only_agent_drafts_can_be_sent_so_incoming_mail_cannot_be_resent() {
     let (t, _d) = setup(true);
-    assert!(base::err(&t.call("send_message", &json!({"draft_id": "32"}))).contains("only drafts created"));
+    assert!(
+        base::err(&t.call("send_message", &json!({"draft_id": "32"})))
+            .contains("only drafts created")
+    );
     assert_eq!(folder_total(&t, "sent"), 0);
 }
 
@@ -206,9 +291,24 @@ fn only_agent_drafts_can_be_sent_so_incoming_mail_cannot_be_resent() {
 fn the_users_own_drafts_cannot_be_sent_by_an_agent() {
     let mut p = base::allow(&["kestrel"]);
     p.set_send("id-kestrel", true);
-    let own = base::message(60, 0, Folder::Drafts, "me", "Users own draft", "half written");
-    let t = MailTools::new(Box::new(FakeStore::from_messages(vec![own])), base::account_refs(), Box::new(move || p.clone()), None);
-    assert!(base::err(&t.call("send_message", &json!({"draft_id": "3c"}))).contains("only drafts created"));
+    let own = base::message(
+        60,
+        0,
+        Folder::Drafts,
+        "me",
+        "Users own draft",
+        "half written",
+    );
+    let t = MailTools::new(
+        Box::new(FakeStore::from_messages(vec![own])),
+        base::account_refs(),
+        Box::new(move || p.clone()),
+        None,
+    );
+    assert!(
+        base::err(&t.call("send_message", &json!({"draft_id": "3c"})))
+            .contains("only drafts created")
+    );
     assert_eq!(folder_total(&t, "sent"), 0);
 }
 
@@ -217,8 +317,16 @@ fn a_disallowed_account_draft_cannot_be_sent() {
     let dir = tempfile::tempdir().unwrap();
     let mut p = base::allow(&["kestrel"]);
     p.set_send("id-home", true);
-    let t = build(p, Some(dir.path()), Arc::new(AtomicI64::new(1_700_000_000)), base::account_refs());
-    assert_eq!(base::err(&t.call("send_message", &json!({"draft_id": "3"}))), "not allowed");
+    let t = build(
+        p,
+        Some(dir.path()),
+        Arc::new(AtomicI64::new(1_700_000_000)),
+        base::account_refs(),
+    );
+    assert_eq!(
+        base::err(&t.call("send_message", &json!({"draft_id": "3"}))),
+        "not allowed"
+    );
 }
 
 #[test]
@@ -230,13 +338,22 @@ fn the_twenty_first_send_in_an_hour_is_refused_then_allowed_after_the_hour() {
     let t = build(p, Some(dir.path()), clock.clone(), base::account_refs());
     for n in 0..20 {
         let id = draft(&t);
-        assert_eq!(base::ok(&t.call("send_message", &json!({"draft_id": id})))["status"], "sent", "send {n}");
+        assert_eq!(
+            base::ok(&t.call("send_message", &json!({"draft_id": id})))["status"],
+            "sent",
+            "send {n}"
+        );
     }
     let id = draft(&t);
-    assert!(base::err(&t.call("send_message", &json!({"draft_id": id}))).contains("hourly send cap"));
+    assert!(
+        base::err(&t.call("send_message", &json!({"draft_id": id}))).contains("hourly send cap")
+    );
     assert_eq!(folder_total(&t, "sent"), 20);
     clock.fetch_add(3601, Ordering::SeqCst);
-    assert_eq!(base::ok(&t.call("send_message", &json!({"draft_id": id})))["status"], "sent");
+    assert_eq!(
+        base::ok(&t.call("send_message", &json!({"draft_id": id})))["status"],
+        "sent"
+    );
 }
 
 #[test]
@@ -245,14 +362,22 @@ fn the_cap_survives_a_restart_because_it_reads_the_encrypted_store() {
     let clock = Arc::new(AtomicI64::new(1_700_000_000));
     let mut p = base::allow(&["kestrel"]);
     p.set_send("id-kestrel", true);
-    let first = build(p.clone(), Some(dir.path()), clock.clone(), base::account_refs());
+    let first = build(
+        p.clone(),
+        Some(dir.path()),
+        clock.clone(),
+        base::account_refs(),
+    );
     for _ in 0..20 {
         let id = draft(&first);
         base::ok(&first.call("send_message", &json!({"draft_id": id})));
     }
     let second = build(p, Some(dir.path()), clock, base::account_refs());
     let id = draft(&second);
-    assert!(base::err(&second.call("send_message", &json!({"draft_id": id}))).contains("hourly send cap"));
+    assert!(
+        base::err(&second.call("send_message", &json!({"draft_id": id})))
+            .contains("hourly send cap")
+    );
 }
 
 #[test]
@@ -273,7 +398,9 @@ fn a_legacy_audit_file_is_imported_once_counted_by_the_cap_and_removed() {
     p.set_send("id-kestrel", true);
     let t = build(p, Some(dir.path()), clock, base::account_refs());
     let id = draft(&t);
-    assert!(base::err(&t.call("send_message", &json!({"draft_id": id}))).contains("hourly send cap"));
+    assert!(
+        base::err(&t.call("send_message", &json!({"draft_id": id}))).contains("hourly send cap")
+    );
     for entry in std::fs::read_dir(dir.path()).unwrap() {
         let bytes = std::fs::read(entry.unwrap().path()).unwrap();
         assert!(!bytes.windows(13).any(|w| w == b"Legacy subjec"));
@@ -287,14 +414,38 @@ fn nostr_accounts_draft_but_do_not_send_unless_their_setting_is_on() {
     accounts[0].nostr = true;
     let mut p = base::allow(&["kestrel"]);
     p.set_send("id-kestrel", true);
-    let t = build(p.clone(), Some(dir.path()), Arc::new(AtomicI64::new(1_700_000_000)), accounts.iter().map(|a| AccountRef { id: a.id.clone(), name: a.name.clone(), address: a.address.clone(), nostr: a.nostr }).collect());
+    let t = build(
+        p.clone(),
+        Some(dir.path()),
+        Arc::new(AtomicI64::new(1_700_000_000)),
+        accounts
+            .iter()
+            .map(|a| AccountRef {
+                id: a.id.clone(),
+                name: a.name.clone(),
+                address: a.address.clone(),
+                nostr: a.nostr,
+            })
+            .collect(),
+    );
     let id = draft(&t);
-    assert_eq!(base::ok(&t.call("send_message", &json!({"draft_id": id})))["status"], "queued");
+    assert_eq!(
+        base::ok(&t.call("send_message", &json!({"draft_id": id})))["status"],
+        "queued"
+    );
     assert_eq!(folder_total(&t, "sent"), 0);
     p.nostr_send = true;
-    let t = build(p, Some(dir.path()), Arc::new(AtomicI64::new(1_700_000_000)), accounts);
+    let t = build(
+        p,
+        Some(dir.path()),
+        Arc::new(AtomicI64::new(1_700_000_000)),
+        accounts,
+    );
     let id = draft(&t);
-    assert_eq!(base::ok(&t.call("send_message", &json!({"draft_id": id})))["status"], "sent");
+    assert_eq!(
+        base::ok(&t.call("send_message", &json!({"draft_id": id})))["status"],
+        "sent"
+    );
 }
 
 #[test]

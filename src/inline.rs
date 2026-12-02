@@ -52,17 +52,34 @@ pub fn prepare(data: Vec<u8>) -> Result<Prepared, String> {
         });
     };
     let reader = ImageReader::with_format(Cursor::new(&data), format_of(mime));
-    let (w, h) = reader.into_dimensions().map_err(|e| format!("Could not read the image: {e}"))?;
+    let (w, h) = reader
+        .into_dimensions()
+        .map_err(|e| format!("Could not read the image: {e}"))?;
     if u64::from(w) * u64::from(h) > MAX_PIXELS {
-        return Err(format!("The image is {w} by {h} pixels, over the {} megapixel limit", MAX_PIXELS / 1_000_000));
+        return Err(format!(
+            "The image is {w} by {h} pixels, over the {} megapixel limit",
+            MAX_PIXELS / 1_000_000
+        ));
     }
     if data.len() <= MAX_INLINE_BYTES {
-        return Ok(Prepared { mime, data, note: None });
+        return Ok(Prepared {
+            mime,
+            data,
+            note: None,
+        });
     }
     let before = data.len();
     let (mime, data) = shrink(&data, mime)?;
-    let note = format!("The image was {} MB, so it was shrunk to {} MB for sending", mb(before), mb(data.len()));
-    Ok(Prepared { mime, data, note: Some(note) })
+    let note = format!(
+        "The image was {} MB, so it was shrunk to {} MB for sending",
+        mb(before),
+        mb(data.len())
+    );
+    Ok(Prepared {
+        mime,
+        data,
+        note: Some(note),
+    })
 }
 
 fn mb(bytes: usize) -> String {
@@ -70,17 +87,28 @@ fn mb(bytes: usize) -> String {
 }
 
 fn shrink(data: &[u8], mime: &'static str) -> Result<(&'static str, Vec<u8>), String> {
-    let mut decoder = ImageReader::with_format(Cursor::new(data), format_of(mime)).into_decoder().map_err(|e| format!("Could not read the image: {e}"))?;
+    let mut decoder = ImageReader::with_format(Cursor::new(data), format_of(mime))
+        .into_decoder()
+        .map_err(|e| format!("Could not read the image: {e}"))?;
     let orientation = decoder.orientation().ok();
-    let mut img = DynamicImage::from_decoder(decoder).map_err(|e| format!("Could not read the image: {e}"))?;
+    let mut img = DynamicImage::from_decoder(decoder)
+        .map_err(|e| format!("Could not read the image: {e}"))?;
     if let Some(o) = orientation {
         img.apply_orientation(o);
     }
     let as_jpeg = mime == "image/jpeg" || (mime == "image/webp" && !img.color().has_alpha());
     let mut edge = MAX_EDGE.min(img.width().max(img.height()));
     loop {
-        let scaled = if img.width().max(img.height()) > edge { img.resize(edge, edge, image::imageops::FilterType::Triangle) } else { img.clone() };
-        let bytes = if as_jpeg { encode_jpeg(&scaled)? } else { encode_png(&scaled)? };
+        let scaled = if img.width().max(img.height()) > edge {
+            img.resize(edge, edge, image::imageops::FilterType::Triangle)
+        } else {
+            img.clone()
+        };
+        let bytes = if as_jpeg {
+            encode_jpeg(&scaled)?
+        } else {
+            encode_png(&scaled)?
+        };
         if bytes.len() <= MAX_INLINE_BYTES || edge <= 64 {
             return Ok((if as_jpeg { "image/jpeg" } else { "image/png" }, bytes));
         }
@@ -90,7 +118,8 @@ fn shrink(data: &[u8], mime: &'static str) -> Result<(&'static str, Vec<u8>), St
 
 fn encode_png(img: &DynamicImage) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
-    img.write_to(&mut Cursor::new(&mut out), ImageFormat::Png).map_err(|e| format!("Could not re-encode the image: {e}"))?;
+    img.write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
+        .map_err(|e| format!("Could not re-encode the image: {e}"))?;
     Ok(out)
 }
 
@@ -106,7 +135,10 @@ fn encode_jpeg(img: &DynamicImage) -> Result<Vec<u8>, String> {
 pub fn thumbnail(data: &[u8]) -> Option<egui::ColorImage> {
     let img = image::load_from_memory(data).ok()?;
     let small = img.thumbnail(THUMB_EDGE, THUMB_EDGE).to_rgba8();
-    Some(egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw()))
+    Some(egui::ColorImage::from_rgba_unmultiplied(
+        [small.width() as usize, small.height() as usize],
+        small.as_raw(),
+    ))
 }
 
 pub fn new_cid() -> String {
@@ -116,9 +148,16 @@ pub fn new_cid() -> String {
 }
 
 pub fn clean_name(name: &str) -> String {
-    let cleaned: String = name.chars().filter(|c| !matches!(c, '[' | ']' | '(' | ')' | '\n' | '\r')).collect();
+    let cleaned: String = name
+        .chars()
+        .filter(|c| !matches!(c, '[' | ']' | '(' | ')' | '\n' | '\r'))
+        .collect();
     let cleaned = cleaned.trim();
-    if cleaned.is_empty() { "image".to_string() } else { cleaned.to_string() }
+    if cleaned.is_empty() {
+        "image".to_string()
+    } else {
+        cleaned.to_string()
+    }
 }
 
 pub fn reference(name: &str, cid: &str) -> String {
@@ -126,7 +165,10 @@ pub fn reference(name: &str, cid: &str) -> String {
 }
 
 pub fn cids_in(body: &str) -> Vec<String> {
-    crate::richtext::images(body).into_iter().map(|i| i.cid).collect()
+    crate::richtext::images(body)
+        .into_iter()
+        .map(|i| i.cid)
+        .collect()
 }
 
 pub fn plain_body(body: &str) -> String {
@@ -150,11 +192,19 @@ fn orientation_of(exif: &[u8]) -> Option<u16> {
     };
     let u16_at = |o: usize| -> Option<u16> {
         let b: [u8; 2] = tiff.get(o..o + 2)?.try_into().ok()?;
-        Some(if little { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) })
+        Some(if little {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        })
     };
     let u32_at = |o: usize| -> Option<u32> {
         let b: [u8; 4] = tiff.get(o..o + 4)?.try_into().ok()?;
-        Some(if little { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) })
+        Some(if little {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        })
     };
     let ifd = u32_at(4)? as usize;
     let count = u16_at(ifd)? as usize;

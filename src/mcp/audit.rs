@@ -28,12 +28,17 @@ fn key_for(nanos: u128, counter: u64) -> String {
 }
 
 fn next_key() -> String {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     key_for(nanos, COUNTER.fetch_add(1, Ordering::SeqCst))
 }
 
 fn row(e: &Entry) -> Value {
-    let when = chrono::DateTime::from_timestamp(e.time, 0).map(|d| d.to_rfc3339()).unwrap_or_default();
+    let when = chrono::DateTime::from_timestamp(e.time, 0)
+        .map(|d| d.to_rfc3339())
+        .unwrap_or_default();
     json!({
         "time": when,
         "unix": e.time,
@@ -47,16 +52,26 @@ fn row(e: &Entry) -> Value {
 }
 
 pub fn write(store: &Store, e: &Entry) -> Result<(), String> {
-    store.put(KIND, &next_key(), row(e).to_string().as_bytes()).map_err(|e| format!("audit log: {e}"))
+    store
+        .put(KIND, &next_key(), row(e).to_string().as_bytes())
+        .map_err(|e| format!("audit log: {e}"))
 }
 
 pub fn entries(store: &Store, since: i64) -> Vec<Value> {
-    let Ok(rows) = store.scan_prefix(KIND, "") else { return Vec::new() };
-    rows.iter().filter_map(|(_, v)| serde_json::from_slice::<Value>(v).ok()).filter(|v| v["unix"].as_i64().unwrap_or(0) >= since).collect()
+    let Ok(rows) = store.scan_prefix(KIND, "") else {
+        return Vec::new();
+    };
+    rows.iter()
+        .filter_map(|(_, v)| serde_json::from_slice::<Value>(v).ok())
+        .filter(|v| v["unix"].as_i64().unwrap_or(0) >= since)
+        .collect()
 }
 
 pub fn sent_since(store: &Store, account: &str, since: i64) -> usize {
-    entries(store, since).iter().filter(|v| v["tool"] == "send_message" && v["result"] == "sent" && v["account"] == account).count()
+    entries(store, since)
+        .iter()
+        .filter(|v| v["tool"] == "send_message" && v["result"] == "sent" && v["account"] == account)
+        .count()
 }
 
 pub fn import_legacy(store: &Store, dir: &Path) -> Result<usize, String> {
@@ -68,9 +83,17 @@ pub fn import_legacy(store: &Store, dir: &Path) -> Result<usize, String> {
     };
     let mut imported = 0;
     for (n, line) in text.lines().enumerate() {
-        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
         let secs = v["unix"].as_i64().unwrap_or(0).max(0) as u128;
-        store.put(KIND, &key_for(secs * 1_000_000_000, n as u64), line.as_bytes()).map_err(|e| format!("audit log: {e}"))?;
+        store
+            .put(
+                KIND,
+                &key_for(secs * 1_000_000_000, n as u64),
+                line.as_bytes(),
+            )
+            .map_err(|e| format!("audit log: {e}"))?;
         imported += 1;
     }
     zero_and_remove(&path);

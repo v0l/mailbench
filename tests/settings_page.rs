@@ -86,18 +86,21 @@ struct Rig {
 }
 
 fn harness(shell: Shell, size: egui::Vec2) -> Harness<'static, State> {
-    Harness::builder().with_size(size).with_pixels_per_point(1.0).build_ui_state(
-        |ui, (ready, shell): &mut State| {
-            if !*ready {
-                mailbench::kit::setup(ui.ctx());
-                *ready = true;
-                ui.ctx().request_repaint();
-                return;
-            }
-            shell.show(ui);
-        },
-        (false, shell),
-    )
+    Harness::builder()
+        .with_size(size)
+        .with_pixels_per_point(1.0)
+        .build_ui_state(
+            |ui, (ready, shell): &mut State| {
+                if !*ready {
+                    mailbench::kit::setup(ui.ctx());
+                    *ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                shell.show(ui);
+            },
+            (false, shell),
+        )
 }
 
 fn boot_at(size: egui::Vec2) -> Rig {
@@ -109,8 +112,16 @@ fn boot_at(size: egui::Vec2) -> Rig {
             accounts::save(&store, &c).unwrap();
         }
     }
-    let env = Env { net: Arc::new(NoNet), opener: Arc::new(|_| {}) };
-    let shell = Shell::new(dir.path().to_path_buf(), kc.clone(), env, Some(KdfParams::fast()));
+    let env = Env {
+        net: Arc::new(NoNet),
+        opener: Arc::new(|_| {}),
+    };
+    let shell = Shell::new(
+        dir.path().to_path_buf(),
+        kc.clone(),
+        env,
+        Some(KdfParams::fast()),
+    );
     let mut h = harness(shell, size);
     h.run();
     h.run();
@@ -133,14 +144,21 @@ impl Rig {
     fn until(&mut self, what: &str, cond: impl Fn(&mut Rig) -> bool) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         while !cond(self) {
-            assert!(std::time::Instant::now() < deadline, "timed out waiting for {what}");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for {what}"
+            );
             self.h.run_steps(2);
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }
 
     fn store(&self) -> Store {
-        Store::open(&self.dir.path().join("mail.db"), &[Unlock::Keychain(&*self.kc)]).unwrap()
+        Store::open(
+            &self.dir.path().join("mail.db"),
+            &[Unlock::Keychain(&*self.kc)],
+        )
+        .unwrap()
     }
 
     fn form(&mut self) -> &mut mailbench::shell::SettingsForm {
@@ -160,12 +178,17 @@ impl Rig {
     }
 
     fn open_account(&mut self, name: &str) {
-        self.h.get_by_label_contains(&format!("account {name},")).click();
+        self.h
+            .get_by_label_contains(&format!("account {name},"))
+            .click();
         self.settle();
     }
 
     fn names(&self) -> Vec<String> {
-        accounts::load_all(&self.store()).into_iter().map(|c| c.name).collect()
+        accounts::load_all(&self.store())
+            .into_iter()
+            .map(|c| c.name)
+            .collect()
     }
 }
 
@@ -207,7 +230,10 @@ fn editing_the_signature_and_pressing_apply_saves_and_rebuilds() {
     rig.settle();
     rig.click("apply");
     rig.until("the rebuilt app to carry the signature", |r| {
-        r.h.state().1.app().is_some_and(|a| a.store.accounts()[0].signature == "Best, me")
+        r.h.state()
+            .1
+            .app()
+            .is_some_and(|a| a.store.accounts()[0].signature == "Best, me")
     });
     let saved = accounts::load_all(&rig.store());
     assert_eq!(saved[0].signature, "Best, me");
@@ -252,7 +278,8 @@ fn removing_an_account_asks_first_and_removes_only_that_one() {
     rig.form().page.tab = Tab::Danger;
     rig.settle();
     rig.click("remove");
-    rig.h.get_by_label_contains("deletes the mail synced from this account");
+    rig.h
+        .get_by_label_contains("deletes the mail synced from this account");
     assert_eq!(rig.names().len(), 3);
     rig.click("keep it");
     assert_eq!(rig.names().len(), 3);
@@ -271,12 +298,29 @@ fn reordering_accounts_persists_across_a_reopen() {
     assert_eq!(rig.names(), ["work", "carol", "fast"]);
     rig.form().page.level = Level::Sections;
     drop(rig.h);
-    let env = Env { net: Arc::new(NoNet), opener: Arc::new(|_| {}) };
-    let shell = Shell::new(rig.dir.path().to_path_buf(), rig.kc.clone(), env, Some(KdfParams::fast()));
+    let env = Env {
+        net: Arc::new(NoNet),
+        opener: Arc::new(|_| {}),
+    };
+    let shell = Shell::new(
+        rig.dir.path().to_path_buf(),
+        rig.kc.clone(),
+        env,
+        Some(KdfParams::fast()),
+    );
     let mut h = harness(shell, egui::vec2(1280.0, 800.0));
     h.run();
     h.run();
-    let names: Vec<String> = h.state().1.app().unwrap().store.accounts().into_iter().map(|a| a.name).collect();
+    let names: Vec<String> = h
+        .state()
+        .1
+        .app()
+        .unwrap()
+        .store
+        .accounts()
+        .into_iter()
+        .map(|a| a.name)
+        .collect();
     assert_eq!(names, ["work", "carol", "fast"]);
 }
 
@@ -325,7 +369,12 @@ fn comma_opens_settings_from_the_mail_view() {
 fn settings_is_a_page_not_a_modal() {
     let mut rig = boot();
     rig.settle();
-    assert!(rig.h.ctx.memory(|m| m.area_rect(egui::Id::new("settings"))).is_none());
+    assert!(
+        rig.h
+            .ctx
+            .memory(|m| m.area_rect(egui::Id::new("settings")))
+            .is_none()
+    );
     assert!(rig.h.query_by_label("close").is_some());
 }
 
@@ -359,9 +408,17 @@ fn on_a_phone_the_list_and_the_detail_are_separate_screens_with_a_back() {
     rig.h.get_by_label("accounts").click();
     rig.settle();
     assert_eq!(rig.form().page.level, Level::Page);
-    let rows: Vec<_> = rig.h.get_all_by_label_contains("@").map(|n| n.rect()).collect();
+    let rows: Vec<_> = rig
+        .h
+        .get_all_by_label_contains("@")
+        .map(|n| n.rect())
+        .collect();
     assert_eq!(rows.len(), 3);
-    assert!(rows.iter().all(|r| r.height() >= 44.0 && r.left() >= 0.0 && r.right() <= 390.0), "{rows:?}");
+    assert!(
+        rows.iter()
+            .all(|r| r.height() >= 44.0 && r.left() >= 0.0 && r.right() <= 390.0),
+        "{rows:?}"
+    );
     assert!(rig.h.query_by_label("added to new messages").is_none());
     rig.open_account("work");
     assert_eq!(rig.form().page.level, Level::Account);

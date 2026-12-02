@@ -66,7 +66,8 @@ impl SyncSink for LockedSink {
         self.with(|s| s.put_summaries(folder, messages))?;
         if folder == self.inbox && !self.reset {
             let validity = self.shared.validity(&self.account, folder).unwrap_or(0);
-            self.shared.note_incoming(self.index, folder, validity, messages);
+            self.shared
+                .note_incoming(self.index, folder, validity, messages);
         }
         Ok(())
     }
@@ -85,7 +86,8 @@ impl SyncSink for LockedSink {
     }
     fn progress(&mut self, folder: &str, done: usize, total: usize) {
         let detail = (total > 0).then(|| format!("{folder}: {done} of {total}"));
-        self.shared.set_state(self.index, SyncState::Syncing, detail);
+        self.shared
+            .set_state(self.index, SyncState::Syncing, detail);
         self.refresh_if_due();
     }
     fn cancelled(&self) -> bool {
@@ -99,7 +101,16 @@ fn retryable(e: &BackendError) -> bool {
 
 async fn push(shared: &Shared, backend: &mut dyn Backend, op: &Op, account: &str) -> Result<()> {
     match op {
-        Op::Flags { folder, uid, uid_validity, seen, flagged, base_seen, base_flagged, .. } => {
+        Op::Flags {
+            folder,
+            uid,
+            uid_validity,
+            seen,
+            flagged,
+            base_seen,
+            base_flagged,
+            ..
+        } => {
             if shared.validity(account, folder) != Some(*uid_validity) {
                 return Ok(());
             }
@@ -111,21 +122,39 @@ async fn push(shared: &Shared, backend: &mut dyn Backend, op: &Op, account: &str
             let mut add = Flags::default();
             let mut remove = Flags::default();
             if let Some(v) = seen {
-                if v { add.seen = true } else { remove.seen = true }
+                if v {
+                    add.seen = true
+                } else {
+                    remove.seen = true
+                }
             }
             if let Some(v) = flagged {
-                if v { add.flagged = true } else { remove.flagged = true }
+                if v {
+                    add.flagged = true
+                } else {
+                    remove.flagged = true
+                }
             }
             if add != Flags::default() {
-                backend.set_flags(folder, &[*uid], &FlagUpdate::Add(add)).await?;
+                backend
+                    .set_flags(folder, &[*uid], &FlagUpdate::Add(add))
+                    .await?;
             }
             if remove != Flags::default() {
-                backend.set_flags(folder, &[*uid], &FlagUpdate::Remove(remove)).await?;
+                backend
+                    .set_flags(folder, &[*uid], &FlagUpdate::Remove(remove))
+                    .await?;
             }
             shared.apply_flags(account, folder, *uid, seen, flagged);
             Ok(())
         }
-        Op::Move { folder, uid, uid_validity, to, .. } => {
+        Op::Move {
+            folder,
+            uid,
+            uid_validity,
+            to,
+            ..
+        } => {
             if shared.validity(account, folder) != Some(*uid_validity) {
                 return Ok(());
             }
@@ -137,43 +166,85 @@ async fn push(shared: &Shared, backend: &mut dyn Backend, op: &Op, account: &str
                 other => other,
             }
         }
-        Op::Wake { folder, uid, uid_validity, to, key, .. } => {
+        Op::Wake {
+            folder,
+            uid,
+            uid_validity,
+            to,
+            key,
+            ..
+        } => {
             if shared.validity(account, folder) != Some(*uid_validity) {
                 shared.forget_snooze(account, key);
                 return Ok(());
             }
-            let returning = Flags { keywords: vec![RETURNING.into()], ..Default::default() };
-            let _ = backend.set_flags(folder, &[*uid], &FlagUpdate::Add(returning)).await;
-            let unseen = Flags { seen: true, ..Default::default() };
-            backend.set_flags(folder, &[*uid], &FlagUpdate::Remove(unseen)).await?;
+            let returning = Flags {
+                keywords: vec![RETURNING.into()],
+                ..Default::default()
+            };
+            let _ = backend
+                .set_flags(folder, &[*uid], &FlagUpdate::Add(returning))
+                .await;
+            let unseen = Flags {
+                seen: true,
+                ..Default::default()
+            };
+            backend
+                .set_flags(folder, &[*uid], &FlagUpdate::Remove(unseen))
+                .await?;
             backend.move_messages(folder, &[*uid], to).await?;
             shared.forget_snooze(account, key);
             Ok(())
         }
-        Op::FlagsSet { folder, uids, uid_validity, seen, flagged, .. } => {
+        Op::FlagsSet {
+            folder,
+            uids,
+            uid_validity,
+            seen,
+            flagged,
+            ..
+        } => {
             if shared.validity(account, folder) != Some(*uid_validity) {
                 return Ok(());
             }
             let mut add = Flags::default();
             let mut remove = Flags::default();
             if let Some(v) = seen {
-                if *v { add.seen = true } else { remove.seen = true }
+                if *v {
+                    add.seen = true
+                } else {
+                    remove.seen = true
+                }
             }
             if let Some(v) = flagged {
-                if *v { add.flagged = true } else { remove.flagged = true }
+                if *v {
+                    add.flagged = true
+                } else {
+                    remove.flagged = true
+                }
             }
             if add != Flags::default() {
-                backend.set_flags(folder, uids, &FlagUpdate::Add(add)).await?;
+                backend
+                    .set_flags(folder, uids, &FlagUpdate::Add(add))
+                    .await?;
             }
             if remove != Flags::default() {
-                backend.set_flags(folder, uids, &FlagUpdate::Remove(remove)).await?;
+                backend
+                    .set_flags(folder, uids, &FlagUpdate::Remove(remove))
+                    .await?;
             }
             for uid in uids {
                 shared.apply_flags(account, folder, *uid, *seen, *flagged);
             }
             Ok(())
         }
-        Op::MoveSet { folder, uids, uid_validity, to, .. } => {
+        Op::MoveSet {
+            folder,
+            uids,
+            uid_validity,
+            to,
+            ..
+        } => {
             if shared.validity(account, folder) != Some(*uid_validity) {
                 return Ok(());
             }
@@ -185,7 +256,12 @@ async fn push(shared: &Shared, backend: &mut dyn Backend, op: &Op, account: &str
                 other => other,
             }
         }
-        Op::DeleteSet { folder, uids, uid_validity, .. } => {
+        Op::DeleteSet {
+            folder,
+            uids,
+            uid_validity,
+            ..
+        } => {
             if shared.validity(account, folder) != Some(*uid_validity) {
                 return Ok(());
             }
@@ -206,7 +282,10 @@ async fn push(shared: &Shared, backend: &mut dyn Backend, op: &Op, account: &str
             if !backend.sent_copy_by_server() {
                 let sent = shared.sent_folder(account);
                 let raw = render_message(&message, true)?;
-                let flags = Flags { seen: true, ..Default::default() };
+                let flags = Flags {
+                    seen: true,
+                    ..Default::default()
+                };
                 match append_creating(backend, &sent, &flags, &raw).await {
                     Err(e) if retryable(&e) => return Err(e),
                     _ => {}
@@ -215,18 +294,34 @@ async fn push(shared: &Shared, backend: &mut dyn Backend, op: &Op, account: &str
             Ok(())
         }
         Op::Draft { local, .. } => {
-            let Some(rev) = shared.local_rev(local) else { return Ok(()) };
-            let Outbound::Ready(message) = shared.outgoing(local, true, true) else { return Ok(()) };
-            let Some(mid) = message.message_id.clone() else { return Ok(()) };
-            let folder = shared.local_folder(local).map(|f| shared.server_name(account, &f)).unwrap_or_else(|| shared.drafts_folder(account));
+            let Some(rev) = shared.local_rev(local) else {
+                return Ok(());
+            };
+            let Outbound::Ready(message) = shared.outgoing(local, true, true) else {
+                return Ok(());
+            };
+            let Some(mid) = message.message_id.clone() else {
+                return Ok(());
+            };
+            let folder = shared
+                .local_folder(local)
+                .map(|f| shared.server_name(account, &f))
+                .unwrap_or_else(|| shared.drafts_folder(account));
             let old = drafts_with(backend, &folder, &mid).await;
             let raw = render_message(&message, true)?;
-            let flags = Flags { draft: true, seen: true, ..Default::default() };
+            let flags = Flags {
+                draft: true,
+                seen: true,
+                ..Default::default()
+            };
             append_creating(backend, &folder, &flags, &raw).await?;
             if !old.is_empty() {
                 backend.delete_messages(&folder, &old).await?;
             }
-            for other in [shared.drafts_folder(account), shared.server_name(account, &crate::mailstore::Folder::Trash)] {
+            for other in [
+                shared.drafts_folder(account),
+                shared.server_name(account, &crate::mailstore::Folder::Trash),
+            ] {
                 if other != folder {
                     let stale = drafts_with(backend, &other, &mid).await;
                     if !stale.is_empty() {
@@ -238,7 +333,10 @@ async fn push(shared: &Shared, backend: &mut dyn Backend, op: &Op, account: &str
             Ok(())
         }
         Op::DropDraft { message_id, .. } => {
-            for folder in [shared.drafts_folder(account), shared.server_name(account, &crate::mailstore::Folder::Trash)] {
+            for folder in [
+                shared.drafts_folder(account),
+                shared.server_name(account, &crate::mailstore::Folder::Trash),
+            ] {
                 let old = drafts_with(backend, &folder, message_id).await;
                 if !old.is_empty() {
                     backend.delete_messages(&folder, &old).await?;
@@ -251,24 +349,40 @@ async fn push(shared: &Shared, backend: &mut dyn Backend, op: &Op, account: &str
 
 async fn drafts_with(backend: &mut dyn Backend, folder: &str, message_id: &str) -> Vec<u32> {
     let wanted = super::threads::clean(message_id);
-    let query = format!("HEADER Message-ID \"{}\"", message_id.trim_matches(['<', '>']));
+    let query = format!(
+        "HEADER Message-ID \"{}\"",
+        message_id.trim_matches(['<', '>'])
+    );
     let found = backend.search(folder, &query).await.unwrap_or_default();
     if !found.is_empty() {
         return found;
     }
-    let Ok(state) = backend.open_folder(folder).await else { return Vec::new() };
+    let Ok(state) = backend.open_folder(folder).await else {
+        return Vec::new();
+    };
     if state.uids.is_empty() {
         return Vec::new();
     }
-    let Ok(summaries) = backend.fetch_summaries(folder, &state.uids).await else { return Vec::new() };
+    let Ok(summaries) = backend.fetch_summaries(folder, &state.uids).await else {
+        return Vec::new();
+    };
     summaries
         .into_iter()
-        .filter(|m| m.message_id.as_deref().is_some_and(|id| super::threads::clean(id) == wanted))
+        .filter(|m| {
+            m.message_id
+                .as_deref()
+                .is_some_and(|id| super::threads::clean(id) == wanted)
+        })
         .map(|m| m.uid)
         .collect()
 }
 
-async fn append_creating(backend: &mut dyn Backend, folder: &str, flags: &Flags, raw: &[u8]) -> Result<()> {
+async fn append_creating(
+    backend: &mut dyn Backend,
+    folder: &str,
+    flags: &Flags,
+    raw: &[u8],
+) -> Result<()> {
     match backend.append_flagged(folder, flags, raw).await {
         Err(BackendError::Protocol(_)) => {
             backend.create_folder(folder).await?;
@@ -278,7 +392,12 @@ async fn append_creating(backend: &mut dyn Backend, folder: &str, flags: &Flags,
     }
 }
 
-async fn push_outbox(shared: &Shared, account: &str, backend: &mut dyn Backend, done: &mut Vec<String>) -> Result<()> {
+async fn push_outbox(
+    shared: &Shared,
+    account: &str,
+    backend: &mut dyn Backend,
+    done: &mut Vec<String>,
+) -> Result<()> {
     for (key, op) in shared.outbox(account) {
         if let Op::Send { local, .. } = &op {
             if shared.is_held(local) {
@@ -309,19 +428,33 @@ fn queue_wakes(shared: &Shared, account: &str) {
         return;
     }
     let folders = shared.folders_of(account);
-    let Some(snoozed) = server_folder(&folders, &crate::mailstore::Folder::Snoozed) else { return };
+    let Some(snoozed) = server_folder(&folders, &crate::mailstore::Folder::Snoozed) else {
+        return;
+    };
     let inbox = inbox_name(shared, account);
     let queued = shared.outbox(account);
     let moving = queued.iter().any(|(_, op)| matches!(op, Op::Move { .. }));
     for snooze in due {
         let key = snooze.key();
-        if queued.iter().any(|(_, op)| matches!(op, Op::Wake { key: k, .. } if *k == key)) {
+        if queued
+            .iter()
+            .any(|(_, op)| matches!(op, Op::Wake { key: k, .. } if *k == key))
+        {
             continue;
         }
         match shared.find_stored(account, &snoozed, |m| snooze.matches(m)) {
             Some(uid) => {
-                let Some(uid_validity) = shared.validity(account, &snoozed) else { continue };
-                let op = Op::Wake { account: account.to_string(), folder: snoozed.clone(), uid, uid_validity, to: inbox.clone(), key };
+                let Some(uid_validity) = shared.validity(account, &snoozed) else {
+                    continue;
+                };
+                let op = Op::Wake {
+                    account: account.to_string(),
+                    folder: snoozed.clone(),
+                    uid,
+                    uid_validity,
+                    to: inbox.clone(),
+                    key,
+                };
                 let _ = shared.enqueue_op(&op);
             }
             None if !moving => shared.forget_snooze(account, &key),
@@ -337,7 +470,12 @@ fn next_wait(shared: &Shared, account: &str, wait: Duration) -> Duration {
     }
 }
 
-async fn cycle(shared: &Arc<Shared>, index: usize, account: &str, backend: &mut dyn Backend) -> Result<()> {
+async fn cycle(
+    shared: &Arc<Shared>,
+    index: usize,
+    account: &str,
+    backend: &mut dyn Backend,
+) -> Result<()> {
     let mut sink = LockedSink {
         shared: shared.clone(),
         account: account.to_string(),
@@ -352,7 +490,13 @@ async fn cycle(shared: &Arc<Shared>, index: usize, account: &str, backend: &mut 
     let mut done = Vec::new();
     let pushed = push_outbox(shared, account, backend, &mut done).await;
     let (folder_ops, done): (Vec<String>, Vec<String>) = done.into_iter().partition(|key| {
-        shared.outbox(account).iter().any(|(k, op)| k == key && matches!(op, Op::CreateFolder { .. } | Op::RenameFolder { .. } | Op::DeleteFolder { .. }))
+        shared.outbox(account).iter().any(|(k, op)| {
+            k == key
+                && matches!(
+                    op,
+                    Op::CreateFolder { .. } | Op::RenameFolder { .. } | Op::DeleteFolder { .. }
+                )
+        })
     });
     shared.remove_ops(&done);
     if let Err(e) = pushed {
@@ -380,7 +524,9 @@ pub(super) fn sent_drafts(cache: &Cache, index: usize) -> Vec<String> {
     let mut stale: Vec<String> = cache
         .entries
         .iter()
-        .filter(|e| e.account == index && e.folder == crate::mailstore::Folder::Drafts && e.local.is_none())
+        .filter(|e| {
+            e.account == index && e.folder == crate::mailstore::Folder::Drafts && e.local.is_none()
+        })
         .filter_map(|e| e.message_id.clone())
         .filter(|id| sent.contains(&super::threads::clean(id)))
         .collect();
@@ -389,11 +535,19 @@ pub(super) fn sent_drafts(cache: &Cache, index: usize) -> Vec<String> {
     stale
 }
 
-async fn drop_sent_drafts(shared: &Arc<Shared>, index: usize, account: &str, backend: &mut dyn Backend) -> usize {
+async fn drop_sent_drafts(
+    shared: &Arc<Shared>,
+    index: usize,
+    account: &str,
+    backend: &mut dyn Backend,
+) -> usize {
     let stale = shared.with_cache(|c| sent_drafts(c, index));
     let mut cleaned = 0;
     for id in &stale {
-        let op = Op::DropDraft { account: account.to_string(), message_id: id.clone() };
+        let op = Op::DropDraft {
+            account: account.to_string(),
+            message_id: id.clone(),
+        };
         if push(shared, backend, &op, account).await.is_ok() {
             cleaned += 1;
         }
@@ -445,7 +599,13 @@ pub(super) async fn serve_fetches(
                 .map(|_| super::display::has_attachments(&raw))
         });
         if std::env::var_os("MAILBENCH_OPEN_LOG").is_some() {
-            eprintln!("fetch id={} queue_wait={:?} server_round_trip={:?} stored={:?}", req.id, wait, round_trip, req.queued.elapsed() - wait - round_trip);
+            eprintln!(
+                "fetch id={} queue_wait={:?} server_round_trip={:?} stored={:?}",
+                req.id,
+                wait,
+                round_trip,
+                req.queued.elapsed() - wait - round_trip
+            );
         }
         shared.finish_fetch(req.id, outcome);
     }
@@ -509,11 +669,15 @@ pub(super) async fn run(
         }
         shared.signal();
         let polling = lock(&shared.sync_opts)[index].poll();
-        let wait = next_wait(&shared, &account, match (&result, watch.is_some()) {
-            (Ok(()), true) => POLL,
-            (Ok(()), false) => polling,
-            _ => RETRY,
-        });
+        let wait = next_wait(
+            &shared,
+            &account,
+            match (&result, watch.is_some()) {
+                (Ok(()), true) => POLL,
+                (Ok(()), false) => polling,
+                _ => RETRY,
+            },
+        );
         let changed = async {
             match watch.as_mut() {
                 Some(w) => {

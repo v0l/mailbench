@@ -10,7 +10,10 @@ use std::time::Duration;
 const EXPECTED: &str = "user=alice@example.com\x01auth=Bearer ya29.token\x01\x01";
 
 fn auth() -> Auth {
-    Auth::XOAuth2 { user: "alice@example.com".into(), access_token: "ya29.token".into() }
+    Auth::XOAuth2 {
+        user: "alice@example.com".into(),
+        access_token: "ya29.token".into(),
+    }
 }
 
 fn decoded(b64: &str) -> String {
@@ -39,11 +42,16 @@ fn mock_imap() -> (u16, Receiver<String>) {
                 let mut resp = String::new();
                 input.read_line(&mut resp).unwrap();
                 tx.send(decoded(&resp)).unwrap();
-                out.write_all(format!("{tag} OK authenticated\r\n").as_bytes()).unwrap();
+                out.write_all(format!("{tag} OK authenticated\r\n").as_bytes())
+                    .unwrap();
             } else if cmd.starts_with("CAPABILITY") {
-                out.write_all(format!("* CAPABILITY IMAP4rev1 AUTH=XOAUTH2\r\n{tag} OK done\r\n").as_bytes()).unwrap();
+                out.write_all(
+                    format!("* CAPABILITY IMAP4rev1 AUTH=XOAUTH2\r\n{tag} OK done\r\n").as_bytes(),
+                )
+                .unwrap();
             } else {
-                out.write_all(format!("{tag} OK done\r\n").as_bytes()).unwrap();
+                out.write_all(format!("{tag} OK done\r\n").as_bytes())
+                    .unwrap();
             }
         }
     });
@@ -80,7 +88,10 @@ fn mock_smtp() -> (u16, Receiver<String>) {
                 };
                 tx.send(decoded(&b64)).unwrap();
                 out.write_all(b"235 2.7.0 ok\r\n").unwrap();
-            } else if upper.starts_with("MAIL") || upper.starts_with("RCPT") || upper.starts_with("RSET") {
+            } else if upper.starts_with("MAIL")
+                || upper.starts_with("RCPT")
+                || upper.starts_with("RSET")
+            {
                 out.write_all(b"250 ok\r\n").unwrap();
             } else if upper.starts_with("DATA") {
                 out.write_all(b"354 go\r\n").unwrap();
@@ -117,8 +128,14 @@ fn smtp_xoauth2_sends_the_encoded_bearer_string() {
     let (port, rx) = mock_smtp();
     let mut backend = SmtpBackend::new(SmtpConfig::new("127.0.0.1", port, Security::Plain, auth()));
     let msg = OutgoingMessage {
-        from: Address { name: None, address: "alice@example.com".into() },
-        to: vec![Address { name: None, address: "bob@example.com".into() }],
+        from: Address {
+            name: None,
+            address: "alice@example.com".into(),
+        },
+        to: vec![Address {
+            name: None,
+            address: "bob@example.com".into(),
+        }],
         subject: "hi".into(),
         body: "hello".into(),
         ..Default::default()

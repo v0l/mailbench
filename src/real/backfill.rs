@@ -30,7 +30,9 @@ fn plan(shared: &Shared, index: usize, cutoff: Option<i64>) -> (Vec<Candidate>, 
     let entries: Vec<(String, u32, i64)> = shared.with_cache(|c| {
         c.entries
             .iter()
-            .filter(|e| e.account == index && e.local.is_none() && cutoff.is_none_or(|t| e.date >= t))
+            .filter(|e| {
+                e.account == index && e.local.is_none() && cutoff.is_none_or(|t| e.date >= t)
+            })
             .map(|e| (e.server_folder.clone(), e.uid, e.date))
             .collect()
     });
@@ -86,7 +88,12 @@ fn set_progress(shared: &Shared, index: usize, value: Option<(usize, usize)>) {
     shared.repaint();
 }
 
-pub(super) async fn run(shared: Arc<Shared>, index: usize, mut backend: Box<dyn Backend>, wake: Arc<Notify>) {
+pub(super) async fn run(
+    shared: Arc<Shared>,
+    index: usize,
+    mut backend: Box<dyn Backend>,
+    wake: Arc<Notify>,
+) {
     let account = shared.accounts[index].id.clone();
     while !shared.stop.load(Ordering::Relaxed) {
         let policy = lock(&shared.policies)[index];

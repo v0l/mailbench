@@ -14,12 +14,19 @@ pub struct Body {
 }
 
 pub fn header_value<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty())
+    headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str())
+        .filter(|v| !v.is_empty())
 }
 
 pub fn avatar_host(headers: &[(String, String)]) -> Option<String> {
     let url = header_value(headers, "X-Nostr-Picture")?.strip_prefix("https://")?;
-    let host: String = url.chars().take_while(|c| !matches!(c, '/' | '?' | ':' | '#')).collect();
+    let host: String = url
+        .chars()
+        .take_while(|c| !matches!(c, '/' | '?' | ':' | '#'))
+        .collect();
     Some(host).filter(|h| !h.is_empty())
 }
 
@@ -31,14 +38,23 @@ pub fn person(a: &Address) -> String {
 }
 
 pub fn recipients_of(to: &[Address], cc: &[Address], bcc: &[Address]) -> Vec<String> {
-    [to, cc, bcc].into_iter().find(|l| !l.is_empty()).map(people).unwrap_or_default()
+    [to, cc, bcc]
+        .into_iter()
+        .find(|l| !l.is_empty())
+        .map(people)
+        .unwrap_or_default()
 }
 
 pub fn local_people(list: &str) -> Vec<String> {
     crate::mailstore::split_recipients(list)
         .iter()
         .map(|r| crate::mailstore::Contact::parse(r))
-        .map(|c| person(&Address { name: Some(c.name), address: c.address }))
+        .map(|c| {
+            person(&Address {
+                name: Some(c.name),
+                address: c.address,
+            })
+        })
         .collect()
 }
 
@@ -58,7 +74,9 @@ fn civil(days: i64) -> (i64, u32, u32) {
     (yoe + era * 400 + (m <= 2) as i64, m, d)
 }
 
-const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
 const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 fn weekday(days: i64) -> &'static str {
@@ -90,7 +108,14 @@ pub fn sent(ts: i64) -> String {
     let day = ts.div_euclid(86_400);
     let secs = ts.rem_euclid(86_400);
     let (_, m, d) = civil(day);
-    format!("{} {d} {} {:02}:{:02}:{:02}", weekday(day), MONTHS[m as usize - 1], secs / 3600, secs % 3600 / 60, secs % 60)
+    format!(
+        "{} {d} {} {:02}:{:02}:{:02}",
+        weekday(day),
+        MONTHS[m as usize - 1],
+        secs / 3600,
+        secs % 3600 / 60,
+        secs % 60
+    )
 }
 
 pub fn size(bytes: usize) -> String {
@@ -116,7 +141,10 @@ fn contacts(list: Option<mail_parser::AddressList<'_>>) -> Vec<crate::mailstore:
     list.map(|l| {
         l.mailboxes()
             .filter_map(|m| {
-                Some(crate::mailstore::Contact { name: m.name().unwrap_or_default().to_string(), address: m.address()?.to_string() })
+                Some(crate::mailstore::Contact {
+                    name: m.name().unwrap_or_default().to_string(),
+                    address: m.address()?.to_string(),
+                })
             })
             .collect()
     })
@@ -124,9 +152,12 @@ fn contacts(list: Option<mail_parser::AddressList<'_>>) -> Vec<crate::mailstore:
 }
 
 pub fn envelope(raw: &[u8]) -> Envelope {
-    let Some(msg) = MessageParser::default().parse(raw) else { return Envelope::default() };
+    let Some(msg) = MessageParser::default().parse(raw) else {
+        return Envelope::default();
+    };
     let texts = |l: Option<mail_parser::TextList<'_>>| -> Vec<String> {
-        l.map(|l| l.iter().map(str::to_string).collect()).unwrap_or_default()
+        l.map(|l| l.iter().map(str::to_string).collect())
+            .unwrap_or_default()
     };
     let mut references = texts(msg.references());
     if references.is_empty() {
@@ -144,25 +175,41 @@ pub fn envelope(raw: &[u8]) -> Envelope {
 pub fn plain_text(raw: &[u8]) -> String {
     MessageParser::default()
         .parse(raw)
-        .map(|m| m.text_bodies().map(|t| t.into_owned()).collect::<Vec<_>>().join("\n\n"))
+        .map(|m| {
+            m.text_bodies()
+                .map(|t| t.into_owned())
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        })
         .unwrap_or_default()
 }
 
 pub fn has_attachments(raw: &[u8]) -> bool {
-    MessageParser::default().parse(raw).is_some_and(|m| m.attachments().any(|p| !is_inline_image(&p, &html_of(&m))))
+    MessageParser::default()
+        .parse(raw)
+        .is_some_and(|m| m.attachments().any(|p| !is_inline_image(&p, &html_of(&m))))
 }
 
 fn html_of(msg: &mail_parser::Message) -> String {
-    msg.html_body().filter(|p| matches!(p.kind(), PartKind::Html)).find_map(|p| p.text()).map(|h| h.into_owned()).unwrap_or_default()
+    msg.html_body()
+        .filter(|p| matches!(p.kind(), PartKind::Html))
+        .find_map(|p| p.text())
+        .map(|h| h.into_owned())
+        .unwrap_or_default()
 }
 
 fn content_id(p: &mail_parser::MessagePart) -> Option<String> {
-    p.content_id().map(|c| c.trim().trim_matches(['<', '>']).to_string()).filter(|c| !c.is_empty())
+    p.content_id()
+        .map(|c| c.trim().trim_matches(['<', '>']).to_string())
+        .filter(|c| !c.is_empty())
 }
 
 fn is_inline_image(p: &mail_parser::MessagePart, html: &str) -> bool {
-    let Some(cid) = content_id(p) else { return false };
-    html.to_ascii_lowercase().contains(&format!("cid:{}", cid.to_ascii_lowercase()))
+    let Some(cid) = content_id(p) else {
+        return false;
+    };
+    html.to_ascii_lowercase()
+        .contains(&format!("cid:{}", cid.to_ascii_lowercase()))
 }
 
 fn image_host(html: &str) -> Option<String> {
@@ -173,10 +220,16 @@ fn image_host(html: &str) -> Option<String> {
         let tag = &rest[..rest.find('>').unwrap_or(rest.len())];
         let Some(s) = tag.find("src=") else { continue };
         let value = tag[s + 4..].trim_start_matches(['"', '\'']);
-        let Some(url) = value.strip_prefix("http://").or_else(|| value.strip_prefix("https://")) else {
+        let Some(url) = value
+            .strip_prefix("http://")
+            .or_else(|| value.strip_prefix("https://"))
+        else {
             continue;
         };
-        let host: String = url.chars().take_while(|c| !matches!(c, '/' | '"' | '\'' | ' ' | '?' | ':')).collect();
+        let host: String = url
+            .chars()
+            .take_while(|c| !matches!(c, '/' | '"' | '\'' | ' ' | '?' | ':'))
+            .collect();
         if !host.is_empty() {
             return Some(host);
         }
@@ -211,12 +264,16 @@ fn split_text(text: &str) -> (Vec<String>, Vec<String>) {
 
 fn mime_of(p: &mail_parser::MessagePart) -> String {
     p.content_type()
-        .map(|c| format!("{}/{}", c.ctype(), c.subtype().unwrap_or("octet-stream")).to_ascii_lowercase())
+        .map(|c| {
+            format!("{}/{}", c.ctype(), c.subtype().unwrap_or("octet-stream")).to_ascii_lowercase()
+        })
         .unwrap_or_else(|| "application/octet-stream".into())
 }
 
 pub fn extract_attachments(raw: &[u8]) -> Vec<AttachmentData> {
-    let Some(msg) = MessageParser::default().parse(raw) else { return Vec::new() };
+    let Some(msg) = MessageParser::default().parse(raw) else {
+        return Vec::new();
+    };
     let html = html_of(&msg);
     msg.attachments()
         .filter(|p| !is_inline_image(p, &html))
@@ -232,7 +289,11 @@ pub fn parse_body(raw: &[u8]) -> Body {
     let Some(msg) = MessageParser::default().parse(raw) else {
         return Body::default();
     };
-    let text = msg.text_bodies().map(|t| t.into_owned()).collect::<Vec<_>>().join("\n\n");
+    let text = msg
+        .text_bodies()
+        .map(|t| t.into_owned())
+        .collect::<Vec<_>>()
+        .join("\n\n");
     let (paragraphs, quoted) = split_text(&text);
     let html = html_of(&msg);
     let mut inline = Vec::new();
@@ -251,7 +312,13 @@ pub fn parse_body(raw: &[u8]) -> Body {
         }
     }
     let remote_images = image_host(&html);
-    Body { paragraphs, html: HtmlBody { html, inline }, quoted, attachments, remote_images }
+    Body {
+        paragraphs,
+        html: HtmlBody { html, inline },
+        quoted,
+        attachments,
+        remote_images,
+    }
 }
 
 #[cfg(test)]
@@ -269,21 +336,33 @@ mod tests {
 
     #[test]
     fn a_name_that_looks_like_an_address_gives_way_to_the_address() {
-        let a = Address { name: Some("info@owon".into()), address: "info@owon.com.cc".into() };
+        let a = Address {
+            name: Some("info@owon".into()),
+            address: "info@owon.com.cc".into(),
+        };
         assert_eq!(person(&a), "info@owon.com.cc");
-        let b = Address { name: Some("Ann".into()), address: "ann@x.test".into() };
+        let b = Address {
+            name: Some("Ann".into()),
+            address: "ann@x.test".into(),
+        };
         assert_eq!(person(&b), "Ann");
     }
 
     #[test]
     fn local_recipients_are_split_and_a_draft_has_none() {
-        assert_eq!(local_people("\"info@owon\" <info@owon.com.cc>, Ann <ann@x.test>; b@x.test"), vec!["info@owon.com.cc", "Ann", "b@x.test"]);
+        assert_eq!(
+            local_people("\"info@owon\" <info@owon.com.cc>, Ann <ann@x.test>; b@x.test"),
+            vec!["info@owon.com.cc", "Ann", "b@x.test"]
+        );
         assert!(local_people("  ").is_empty());
     }
 
     #[test]
     fn bcc_is_the_last_resort_for_a_sent_copy() {
-        let bcc = vec![Address { name: None, address: "b@x.test".into() }];
+        let bcc = vec![Address {
+            name: None,
+            address: "b@x.test".into(),
+        }];
         assert_eq!(recipients_of(&[], &[], &bcc), vec!["b@x.test"]);
         assert!(recipients_of(&[], &[], &[]).is_empty());
     }
@@ -305,7 +384,10 @@ mod tests {
     #[test]
     fn avatar_host_is_read_only_from_https_picture_headers() {
         let h = |v: &str| vec![("X-Nostr-Picture".to_string(), v.to_string())];
-        assert_eq!(avatar_host(&h("https://img.example.com/a.png")).as_deref(), Some("img.example.com"));
+        assert_eq!(
+            avatar_host(&h("https://img.example.com/a.png")).as_deref(),
+            Some("img.example.com")
+        );
         assert_eq!(avatar_host(&h("http://img.example.com/a.png")), None);
         assert_eq!(avatar_host(&[]), None);
     }
@@ -362,7 +444,10 @@ mod attachment_tests {
 
     #[test]
     fn base64_part_decodes_to_the_original_bytes() {
-        let raw = mail("Content-Type: application/pdf; name=\"q.pdf\"\r\nContent-Disposition: attachment; filename=\"q.pdf\"\r\nContent-Transfer-Encoding: base64", "SGVsbG8gd29ybGQ=");
+        let raw = mail(
+            "Content-Type: application/pdf; name=\"q.pdf\"\r\nContent-Disposition: attachment; filename=\"q.pdf\"\r\nContent-Transfer-Encoding: base64",
+            "SGVsbG8gd29ybGQ=",
+        );
         let a = extract_attachments(&raw);
         assert_eq!(a.len(), 1);
         assert_eq!(a[0].name, "q.pdf");
@@ -372,14 +457,20 @@ mod attachment_tests {
 
     #[test]
     fn quoted_printable_part_decodes_to_the_original_bytes() {
-        let raw = mail("Content-Type: text/csv; name=\"d.csv\"\r\nContent-Disposition: attachment; filename=\"d.csv\"\r\nContent-Transfer-Encoding: quoted-printable", "caf=C3=A9,1=\r\n23");
+        let raw = mail(
+            "Content-Type: text/csv; name=\"d.csv\"\r\nContent-Disposition: attachment; filename=\"d.csv\"\r\nContent-Transfer-Encoding: quoted-printable",
+            "caf=C3=A9,1=\r\n23",
+        );
         let a = extract_attachments(&raw);
         assert_eq!(a[0].data.as_slice(), "café,123".as_bytes());
     }
 
     #[test]
     fn rfc2231_filename_is_decoded() {
-        let raw = mail("Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename*=UTF-8''r%C3%A9sum%C3%A9%20v2.txt\r\nContent-Transfer-Encoding: 7bit", "plain");
+        let raw = mail(
+            "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename*=UTF-8''r%C3%A9sum%C3%A9%20v2.txt\r\nContent-Transfer-Encoding: 7bit",
+            "plain",
+        );
         let a = extract_attachments(&raw);
         assert_eq!(a[0].name, "résumé v2.txt");
         assert_eq!(a[0].data.as_slice(), b"plain");
@@ -388,7 +479,10 @@ mod attachment_tests {
 
     #[test]
     fn rfc2231_continuations_are_joined() {
-        let raw = mail("Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename*0*=UTF-8''long%20na; filename*1*=me.bin\r\nContent-Transfer-Encoding: 7bit", "x");
+        let raw = mail(
+            "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename*0*=UTF-8''long%20na; filename*1*=me.bin\r\nContent-Transfer-Encoding: 7bit",
+            "x",
+        );
         assert_eq!(extract_attachments(&raw)[0].name, "long name.bin");
     }
 }

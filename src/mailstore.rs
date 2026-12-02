@@ -14,8 +14,14 @@ pub enum Folder {
 }
 
 impl Folder {
-    pub const UNIFIED: [Folder; 6] =
-        [Folder::Inbox, Folder::Drafts, Folder::Sent, Folder::Archive, Folder::Junk, Folder::Trash];
+    pub const UNIFIED: [Folder; 6] = [
+        Folder::Inbox,
+        Folder::Drafts,
+        Folder::Sent,
+        Folder::Archive,
+        Folder::Junk,
+        Folder::Trash,
+    ];
 
     pub fn name(&self) -> &str {
         match self {
@@ -98,11 +104,19 @@ pub struct Query {
 
 impl Query {
     pub fn new(folder: Folder) -> Query {
-        Query { folder, filter: Filter::All, text: String::new(), account: None }
+        Query {
+            folder,
+            filter: Filter::All,
+            text: String::new(),
+            account: None,
+        }
     }
 
     pub fn in_account(folder: Folder, account: usize) -> Query {
-        Query { account: Some(account), ..Query::new(folder) }
+        Query {
+            account: Some(account),
+            ..Query::new(folder)
+        }
     }
 }
 
@@ -160,7 +174,9 @@ pub struct AuthResult {
 
 impl AuthResult {
     pub fn failed(&self) -> bool {
-        [&self.spf, &self.dkim, &self.dmarc].iter().any(|r| matches!(r.as_deref(), Some("fail" | "softfail" | "permerror")))
+        [&self.spf, &self.dkim, &self.dmarc]
+            .iter()
+            .any(|r| matches!(r.as_deref(), Some("fail" | "softfail" | "permerror")))
     }
 
     pub fn present(&self) -> bool {
@@ -169,7 +185,11 @@ impl AuthResult {
 
     pub fn summary(&self) -> String {
         let mut parts = Vec::new();
-        for (name, v) in [("spf", &self.spf), ("dkim", &self.dkim), ("dmarc", &self.dmarc)] {
+        for (name, v) in [
+            ("spf", &self.spf),
+            ("dkim", &self.dkim),
+            ("dmarc", &self.dmarc),
+        ] {
             if let Some(v) = v {
                 parts.push(format!("{name} {v}"));
             }
@@ -250,7 +270,10 @@ pub struct Contact {
 
 impl Contact {
     pub fn of(a: &crate::backend::Address) -> Contact {
-        Contact { name: a.name.clone().unwrap_or_default(), address: a.address.clone() }
+        Contact {
+            name: a.name.clone().unwrap_or_default(),
+            address: a.address.clone(),
+        }
     }
 }
 
@@ -275,7 +298,10 @@ impl Contact {
                 name: text[..a].trim().trim_matches('"').to_string(),
                 address: text[a + 1..b].trim().to_string(),
             },
-            _ => Contact { name: String::new(), address: text.to_string() },
+            _ => Contact {
+                name: String::new(),
+                address: text.to_string(),
+            },
         }
     }
 }
@@ -297,7 +323,10 @@ pub fn split_recipients(list: &str) -> Vec<String> {
         }
     }
     out.push(current);
-    out.into_iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
+    out.into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
 }
 
 #[derive(Clone, Debug)]
@@ -338,7 +367,10 @@ pub const AGENT_HEADER: &str = "X-Mailbench-Agent";
 pub const AGENT_BANNER: &str = "Created by an agent, press Ctrl+Enter to send";
 
 pub fn is_agent_draft(headers: &Headers) -> bool {
-    headers.all.iter().any(|(k, _)| k.eq_ignore_ascii_case(AGENT_HEADER))
+    headers
+        .all
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case(AGENT_HEADER))
 }
 
 pub const SEND_HOLD_SECS: u64 = 10;
@@ -364,7 +396,20 @@ pub trait MailStore {
     fn get(&self, id: MessageId) -> Result<Message, StoreError>;
     fn prefetch(&self, _ids: &[MessageId]) {}
     fn thread(&self, id: MessageId) -> Vec<ThreadItem> {
-        self.get(id).map(|m| vec![ThreadItem { mine: m.folder == Folder::Sent, draft: false, send_error: None, from_address: m.from_address, to: m.to, sent: m.sent, summary: m.summary, folder: m.folder }]).unwrap_or_default()
+        self.get(id)
+            .map(|m| {
+                vec![ThreadItem {
+                    mine: m.folder == Folder::Sent,
+                    draft: false,
+                    send_error: None,
+                    from_address: m.from_address,
+                    to: m.to,
+                    sent: m.sent,
+                    summary: m.summary,
+                    folder: m.folder,
+                }]
+            })
+            .unwrap_or_default()
     }
     fn set_flags(&mut self, id: MessageId, change: FlagChange) -> Result<(), StoreError>;
     fn move_to(&mut self, id: MessageId, folder: Folder) -> Result<(), StoreError>;
@@ -403,11 +448,30 @@ pub trait MailStore {
     fn mark_all_read(&mut self, folder: &Folder) -> Result<Vec<Restore>, StoreError> {
         self.mark_all_read_in(folder, None)
     }
-    fn mark_all_read_in(&mut self, folder: &Folder, account: Option<usize>) -> Result<Vec<Restore>, StoreError> {
-        let query = Query { filter: Filter::Unread, account, ..Query::new(folder.clone()) };
-        let ids: Vec<MessageId> = self.list(&query, 0, usize::MAX).items.iter().map(|s| s.id).collect();
+    fn mark_all_read_in(
+        &mut self,
+        folder: &Folder,
+        account: Option<usize>,
+    ) -> Result<Vec<Restore>, StoreError> {
+        let query = Query {
+            filter: Filter::Unread,
+            account,
+            ..Query::new(folder.clone())
+        };
+        let ids: Vec<MessageId> = self
+            .list(&query, 0, usize::MAX)
+            .items
+            .iter()
+            .map(|s| s.id)
+            .collect();
         let before = self.snapshot(&ids);
-        self.bulk_flags(&ids, FlagChange { unread: Some(false), flagged: None })?;
+        self.bulk_flags(
+            &ids,
+            FlagChange {
+                unread: Some(false),
+                flagged: None,
+            },
+        )?;
         Ok(before)
     }
     fn restore(&mut self, items: &[Restore]) -> Result<(), StoreError> {
@@ -415,12 +479,20 @@ pub trait MailStore {
             if r.moved_to.is_some() {
                 self.move_to(r.id, r.folder.clone())?;
             }
-            self.set_flags(r.id, FlagChange { unread: Some(r.unread), flagged: Some(r.flagged) })?;
+            self.set_flags(
+                r.id,
+                FlagChange {
+                    unread: Some(r.unread),
+                    flagged: Some(r.flagged),
+                },
+            )?;
         }
         Ok(())
     }
     fn delete_forever(&mut self, _ids: &[MessageId]) -> Result<(), StoreError> {
-        Err(StoreError::Backend("messages cannot be deleted here".into()))
+        Err(StoreError::Backend(
+            "messages cannot be deleted here".into(),
+        ))
     }
     fn pending_ops(&self) -> usize {
         0
@@ -445,7 +517,11 @@ pub trait MailStore {
             .iter()
             .map(|f| {
                 let counts = self.counts(&Query::in_account(f.clone(), account));
-                FolderInfo { folder: f.clone(), unread: counts.unread, total: counts.all }
+                FolderInfo {
+                    folder: f.clone(),
+                    unread: counts.unread,
+                    total: counts.all,
+                }
             })
             .collect()
     }

@@ -19,11 +19,23 @@ macro_rules! need_server {
 fn unique(prefix: &str) -> String {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
-    format!("{prefix}{}x{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed))
+    format!(
+        "{prefix}{}x{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 fn config(user: &str, port: u16, security: Security) -> ImapConfig {
-    let mut cfg = ImapConfig::new("127.0.0.1", port, security, Auth::Password { user: user.into(), password: "secret".into() });
+    let mut cfg = ImapConfig::new(
+        "127.0.0.1",
+        port,
+        security,
+        Auth::Password {
+            user: user.into(),
+            password: "secret".into(),
+        },
+    );
     cfg.accept_invalid_certs = true;
     cfg
 }
@@ -78,7 +90,16 @@ async fn changedsince_returns_only_changed_flags() {
     assert!(first.token.highest_mod_seq.is_some());
 
     let target = first.added[1].uid;
-    raw.set_flags("INBOX", &[target], &FlagUpdate::Add(Flags { flagged: true, ..Default::default() })).await.unwrap();
+    raw.set_flags(
+        "INBOX",
+        &[target],
+        &FlagUpdate::Add(Flags {
+            flagged: true,
+            ..Default::default()
+        }),
+    )
+    .await
+    .unwrap();
 
     let second = b.sync_folder("INBOX", Some(&first.token)).await.unwrap();
     assert!(!second.reset);
@@ -114,6 +135,9 @@ async fn uidvalidity_change_forces_full_resync() {
     let report = sync_account(&mut b, &mut sink).await.unwrap();
     assert_eq!(report.resets, 1);
     assert_ne!(sink.tokens["Box"].uid_validity, old_validity);
-    let subjects: Vec<_> = sink.messages["Box"].values().map(|m| m.subject.clone().unwrap()).collect();
+    let subjects: Vec<_> = sink.messages["Box"]
+        .values()
+        .map(|m| m.subject.clone().unwrap())
+        .collect();
     assert_eq!(subjects, ["fresh"]);
 }

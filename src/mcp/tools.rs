@@ -17,7 +17,12 @@ pub fn text_result(text: &str, structured: Value) -> Value {
 
 pub const TEXT_LIMIT: usize = 20_000;
 
-pub fn with_items(summary: &str, items: &[String], separator: &str, omitted: impl Fn(usize, usize) -> String) -> String {
+pub fn with_items(
+    summary: &str,
+    items: &[String],
+    separator: &str,
+    omitted: impl Fn(usize, usize) -> String,
+) -> String {
     let mut out = format!("{summary}\n\n");
     let reserve = 300;
     let mut shown = 0;
@@ -55,7 +60,12 @@ pub fn definition(name: &str, description: &str, properties: Value, required: &[
 
 pub fn read_definitions() -> Vec<Value> {
     vec![
-        definition("list_accounts", "List the mail accounts agents may use.", json!({}), &[]),
+        definition(
+            "list_accounts",
+            "List the mail accounts agents may use.",
+            json!({}),
+            &[],
+        ),
         definition(
             "list_folders",
             "List the folders of one account with unread and total counts.",

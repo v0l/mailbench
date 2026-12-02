@@ -11,10 +11,20 @@ pub fn default_open_dir() -> PathBuf {
 pub fn safe_name(name: &str, fallback: &str) -> String {
     let cleaned: String = name
         .chars()
-        .map(|c| if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c })
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     let cleaned = cleaned.trim().trim_start_matches('.').to_string();
-    if cleaned.is_empty() { fallback.to_string() } else { cleaned }
+    if cleaned.is_empty() {
+        fallback.to_string()
+    } else {
+        cleaned
+    }
 }
 
 pub fn unique_names(items: &[AttachmentData]) -> Vec<String> {
@@ -40,21 +50,28 @@ pub fn zip_all(items: &[AttachmentData]) -> std::io::Result<Vec<u8>> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default();
     for (item, name) in items.iter().zip(names) {
-        zip.start_file(name, options).map_err(std::io::Error::other)?;
+        zip.start_file(name, options)
+            .map_err(std::io::Error::other)?;
         zip.write_all(&item.data)?;
     }
     Ok(zip.finish().map_err(std::io::Error::other)?.into_inner())
 }
 
 pub fn is_previewable_image(mime: &str) -> bool {
-    matches!(mime.to_ascii_lowercase().as_str(), "image/png" | "image/jpeg" | "image/jpg" | "image/gif" | "image/webp")
+    matches!(
+        mime.to_ascii_lowercase().as_str(),
+        "image/png" | "image/jpeg" | "image/jpg" | "image/gif" | "image/webp"
+    )
 }
 
 pub fn decode_image(data: &[u8]) -> Option<egui::ColorImage> {
     let img = image::load_from_memory(data).ok()?;
     let rgba = img.to_rgba8();
     let size = [rgba.width() as usize, rgba.height() as usize];
-    Some(egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
+    Some(egui::ColorImage::from_rgba_unmultiplied(
+        size,
+        rgba.as_raw(),
+    ))
 }
 
 pub fn is_previewable(mime: &str, name: &str) -> bool {
@@ -93,7 +110,11 @@ pub fn render_pdf_first_page(data: &[u8], target_width: f32) -> Option<egui::Col
         &RenderCache::new(),
         &InterpreterSettings::default(),
         &RenderSettings::default(),
-        &PixmapSettings { x_scale: scale, y_scale: scale, bg_color: WHITE },
+        &PixmapSettings {
+            x_scale: scale,
+            y_scale: scale,
+            bg_color: WHITE,
+        },
     );
     decode_image(&pixmap.into_png().ok()?)
 }
@@ -102,7 +123,10 @@ fn create_private_dir(path: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(path)
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(path)
     }
     #[cfg(not(unix))]
     {
@@ -116,11 +140,21 @@ pub fn wipe_open_dir(dir: &Path) {
 
 pub const OPEN_COPY_LIFETIME: std::time::Duration = std::time::Duration::from_secs(600);
 
-pub fn sweep_open_dir(dir: &Path, now: std::time::SystemTime, max_age: std::time::Duration) -> usize {
-    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
+pub fn sweep_open_dir(
+    dir: &Path,
+    now: std::time::SystemTime,
+    max_age: std::time::Duration,
+) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
     let mut removed = 0;
     for entry in entries.flatten() {
-        let age = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| now.duration_since(t).ok());
+        let age = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| now.duration_since(t).ok());
         if age.is_some_and(|a| a >= max_age) && std::fs::remove_dir_all(entry.path()).is_ok() {
             removed += 1;
         }
@@ -146,7 +180,9 @@ pub fn install_exit_wipe(dir: PathBuf) {
 
 #[cfg(all(debug_assertions, not(target_os = "android")))]
 pub fn run_test_hook(dir: &Path) {
-    let Some(mode) = std::env::var_os("MAILBENCH_TEST_OPEN_HOOK") else { return };
+    let Some(mode) = std::env::var_os("MAILBENCH_TEST_OPEN_HOOK") else {
+        return;
+    };
     if write_private(dir, "hook.txt", b"secret").is_err() {
         return;
     }
@@ -219,7 +255,11 @@ mod tests {
     use std::sync::Arc;
 
     fn item(name: &str, data: &[u8]) -> AttachmentData {
-        AttachmentData { name: name.into(), mime: "application/octet-stream".into(), data: Arc::new(data.to_vec()) }
+        AttachmentData {
+            name: name.into(),
+            mime: "application/octet-stream".into(),
+            data: Arc::new(data.to_vec()),
+        }
     }
 
     #[test]
@@ -231,7 +271,12 @@ mod tests {
 
     #[test]
     fn duplicate_names_get_a_counter() {
-        let items = [item("a.txt", b"1"), item("a.txt", b"2"), item("b", b"3"), item("b", b"4")];
+        let items = [
+            item("a.txt", b"1"),
+            item("a.txt", b"2"),
+            item("b", b"3"),
+            item("b", b"4"),
+        ];
         assert_eq!(unique_names(&items), ["a.txt", "a (2).txt", "b", "b (2)"]);
     }
 
@@ -242,7 +287,8 @@ mod tests {
         let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
         assert_eq!(archive.len(), 2);
         let mut out = String::new();
-        std::io::Read::read_to_string(&mut archive.by_name("a (2).txt").unwrap(), &mut out).unwrap();
+        std::io::Read::read_to_string(&mut archive.by_name("a (2).txt").unwrap(), &mut out)
+            .unwrap();
         assert_eq!(out, "beta");
     }
 
@@ -255,8 +301,14 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
-            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+                0o700
+            );
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
         }
         wipe_open_dir(&dir);
         assert!(!dir.exists());
@@ -268,9 +320,23 @@ mod tests {
         let dir = root.path().join(OPEN_DIR_NAME);
         let path = write_private(&dir, "x.txt", b"secret").unwrap();
         let now = std::time::SystemTime::now();
-        assert_eq!(sweep_open_dir(&dir, now + std::time::Duration::from_secs(599), OPEN_COPY_LIFETIME), 0);
+        assert_eq!(
+            sweep_open_dir(
+                &dir,
+                now + std::time::Duration::from_secs(599),
+                OPEN_COPY_LIFETIME
+            ),
+            0
+        );
         assert!(path.exists());
-        assert_eq!(sweep_open_dir(&dir, now + std::time::Duration::from_secs(601), OPEN_COPY_LIFETIME), 1);
+        assert_eq!(
+            sweep_open_dir(
+                &dir,
+                now + std::time::Duration::from_secs(601),
+                OPEN_COPY_LIFETIME
+            ),
+            1
+        );
         assert!(!path.exists());
     }
 

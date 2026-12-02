@@ -29,7 +29,10 @@ fn bytes<T: serde::Serialize>(value: &T) -> Vec<u8> {
 
 impl ChatStore {
     pub fn new(store: Store, account: &str) -> ChatStore {
-        ChatStore { store, account: account.to_string() }
+        ChatStore {
+            store,
+            account: account.to_string(),
+        }
     }
 
     fn key(&self, rest: &str) -> String {
@@ -51,7 +54,11 @@ impl ChatStore {
 
     pub fn save_rooms(&self, rooms: &[Room]) {
         let wanted: Vec<String> = rooms.iter().map(|r| self.key(r.id.as_str())).collect();
-        for id in self.store.list_prefix(ROOMS, &self.key("")).unwrap_or_default() {
+        for id in self
+            .store
+            .list_prefix(ROOMS, &self.key(""))
+            .unwrap_or_default()
+        {
             if !wanted.contains(&id) {
                 let _ = self.store.delete(ROOMS, &id);
             }
@@ -83,12 +90,16 @@ impl ChatStore {
 
     pub fn drop_room(&self, room: &RoomId) {
         let _ = self.store.delete(ROOMS, &self.key(room.as_str()));
-        let _ = self.store.delete_prefix(MESSAGES, &self.key(&format!("{room}/")));
+        let _ = self
+            .store
+            .delete_prefix(MESSAGES, &self.key(&format!("{room}/")));
         let _ = self.store.delete(READS, &self.key(room.as_str()));
     }
 
     pub fn save_read(&self, marker: &ReadMarker) {
-        let _ = self.store.put(READS, &self.key(marker.room.as_str()), &bytes(marker));
+        let _ = self
+            .store
+            .put(READS, &self.key(marker.room.as_str()), &bytes(marker));
     }
 
     pub fn load_reads(&self) -> Vec<ReadMarker> {
@@ -96,7 +107,9 @@ impl ChatStore {
     }
 
     pub fn save_queued(&self, q: &Queued) {
-        let _ = self.store.put(OUTBOX, &self.key(q.local.as_str()), &bytes(q));
+        let _ = self
+            .store
+            .put(OUTBOX, &self.key(q.local.as_str()), &bytes(q));
     }
 
     pub fn drop_queued(&self, local: &MessageId) {
@@ -140,7 +153,8 @@ mod tests {
     use crate::store::KdfParams;
 
     fn open(dir: &std::path::Path) -> ChatStore {
-        let store = Store::create(&dir.join("chat.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+        let store =
+            Store::create(&dir.join("chat.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
         ChatStore::new(store, "acct")
     }
 
@@ -148,7 +162,12 @@ mod tests {
     fn rooms_messages_reads_and_queue_round_trip() {
         let dir = tempfile::tempdir().unwrap();
         let s = open(dir.path());
-        let room = Room { id: RoomId::new("r"), name: "Crew".into(), members: vec![Member::new("ann", "Ann")], ..Default::default() };
+        let room = Room {
+            id: RoomId::new("r"),
+            name: "Crew".into(),
+            members: vec![Member::new("ann", "Ann")],
+            ..Default::default()
+        };
         s.save_rooms(&[room.clone()]);
         assert_eq!(s.load_rooms(), vec![room.clone()]);
         let m1 = ChatMessage::new("a", &room.id, &MemberId::new("ann"), 20, "second Lunch");
@@ -157,9 +176,19 @@ mod tests {
         assert_eq!(s.load_messages(&room.id), vec![m2.clone(), m1.clone()]);
         assert_eq!(s.search("lunch"), vec![m1.clone()]);
         assert_eq!(s.search("ann").len(), 2);
-        s.save_read(&ReadMarker { room: room.id.clone(), up_to: m2.id.clone() });
+        s.save_read(&ReadMarker {
+            room: room.id.clone(),
+            up_to: m2.id.clone(),
+        });
         assert_eq!(s.load_reads()[0].up_to, m2.id);
-        let q = Queued { local: MessageId::new("local-1"), room: room.id.clone(), draft: ChatDraft::text("hi"), queued_at: 5, attempts: 0, failed: None };
+        let q = Queued {
+            local: MessageId::new("local-1"),
+            room: room.id.clone(),
+            draft: ChatDraft::text("hi"),
+            queued_at: 5,
+            attempts: 0,
+            failed: None,
+        };
         s.save_queued(&q);
         assert_eq!(s.load_queued(), vec![q.clone()]);
         s.drop_queued(&q.local);
@@ -179,18 +208,32 @@ mod tests {
         let store = Store::open(&path, &[crate::store::Unlock::Password("pw")]).unwrap();
         let chat = ChatStore::new(store.try_clone().unwrap(), "a1");
         assert!(chat.load_rooms().is_empty());
-        chat.save_rooms(&[Room { id: RoomId::new("r"), ..Default::default() }]);
-        assert_eq!(store.get("account", "a1").unwrap().unwrap().as_slice(), b"{}");
+        chat.save_rooms(&[Room {
+            id: RoomId::new("r"),
+            ..Default::default()
+        }]);
+        assert_eq!(
+            store.get("account", "a1").unwrap().unwrap().as_slice(),
+            b"{}"
+        );
         assert_eq!(chat.load_rooms().len(), 1);
     }
 
     #[test]
     fn accounts_do_not_see_each_others_chats() {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::create(&dir.path().join("c.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+        let store = Store::create(
+            &dir.path().join("c.db"),
+            None,
+            Some(("pw", KdfParams::fast())),
+        )
+        .unwrap();
         let a = ChatStore::new(store.try_clone().unwrap(), "a");
         let b = ChatStore::new(store, "b");
-        a.save_rooms(&[Room { id: RoomId::new("r"), ..Default::default() }]);
+        a.save_rooms(&[Room {
+            id: RoomId::new("r"),
+            ..Default::default()
+        }]);
         assert!(b.load_rooms().is_empty());
     }
 }

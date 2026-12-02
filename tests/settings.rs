@@ -73,17 +73,31 @@ fn account() -> AccountConfig {
 fn seed(store: &Store) {
     accounts::save(store, &account()).unwrap();
     let mut sink = StoreSink::new(store, ACCOUNT, true);
-    let folder = |name: &str| Folder { name: name.into(), delimiter: Some("/".into()), role: None, selectable: true };
-    sink.put_folders(&[folder("INBOX"), folder("Big archive")]).unwrap();
+    let folder = |name: &str| Folder {
+        name: name.into(),
+        delimiter: Some("/".into()),
+        role: None,
+        selectable: true,
+    };
+    sink.put_folders(&[folder("INBOX"), folder("Big archive")])
+        .unwrap();
     let summary = MessageSummary {
         uid: 1,
         subject: Some("Ancient zebracorn budget".into()),
-        from: vec![Address { name: None, address: "old@example.test".into() }],
+        from: vec![Address {
+            name: None,
+            address: "old@example.test".into(),
+        }],
         date: Some(OLD),
         ..Default::default()
     };
     sink.put_summaries("INBOX", &[summary]).unwrap();
-    sink.put_body("INBOX", 1, b"Subject: Ancient zebracorn budget\r\n\r\nmarmalade payload\r\n").unwrap();
+    sink.put_body(
+        "INBOX",
+        1,
+        b"Subject: Ancient zebracorn budget\r\n\r\nmarmalade payload\r\n",
+    )
+    .unwrap();
 }
 
 struct Rig {
@@ -104,20 +118,31 @@ fn boot_with(extra: impl FnOnce(&Store)) -> Rig {
         seed(&store);
         extra(&store);
     }
-    let env = Env { net: Arc::new(NoNet), opener: Arc::new(|_| {}) };
-    let shell = Shell::new(dir.path().to_path_buf(), kc.clone(), env, Some(KdfParams::fast()));
-    let mut h = Harness::builder().with_size(egui::vec2(1280.0, 6000.0)).with_pixels_per_point(1.0).build_ui_state(
-        |ui, (ready, shell): &mut State| {
-            if !*ready {
-                mailbench::kit::setup(ui.ctx());
-                *ready = true;
-                ui.ctx().request_repaint();
-                return;
-            }
-            shell.show(ui);
-        },
-        (false, shell),
+    let env = Env {
+        net: Arc::new(NoNet),
+        opener: Arc::new(|_| {}),
+    };
+    let shell = Shell::new(
+        dir.path().to_path_buf(),
+        kc.clone(),
+        env,
+        Some(KdfParams::fast()),
     );
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280.0, 6000.0))
+        .with_pixels_per_point(1.0)
+        .build_ui_state(
+            |ui, (ready, shell): &mut State| {
+                if !*ready {
+                    mailbench::kit::setup(ui.ctx());
+                    *ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                shell.show(ui);
+            },
+            (false, shell),
+        );
     h.run();
     h.run();
     assert_eq!(h.state().1.screen_name(), "mail");
@@ -129,7 +154,11 @@ fn boot_with(extra: impl FnOnce(&Store)) -> Rig {
 
 impl Rig {
     fn store(&self) -> Store {
-        Store::open(&self.dir.path().join("mail.db"), &[Unlock::Keychain(&*self.kc)]).unwrap()
+        Store::open(
+            &self.dir.path().join("mail.db"),
+            &[Unlock::Keychain(&*self.kc)],
+        )
+        .unwrap()
     }
 
     fn settle(&mut self) {
@@ -138,7 +167,11 @@ impl Rig {
         }
     }
 
-    fn go(&mut self, section: mailbench::settings_page::Section, tab: Option<mailbench::settings_page::Tab>) {
+    fn go(
+        &mut self,
+        section: mailbench::settings_page::Section,
+        tab: Option<mailbench::settings_page::Tab>,
+    ) {
         {
             let f = self.h.state_mut().1.settings_form().unwrap();
             f.page.open_section(section);
@@ -176,7 +209,14 @@ fn account_sync_options_are_saved_and_the_folder_list_is_offered() {
     let saved = accounts::load_all(&rig.store()).remove(0);
     assert_eq!(saved.sync.window_months, 6);
     assert_eq!(saved.sync.excluded_folders, ["Big archive"]);
-    assert_eq!((saved.sync.window_months, saved.sync.poll_seconds, saved.notify.enabled), (6, 120, false));
+    assert_eq!(
+        (
+            saved.sync.window_months,
+            saved.sync.poll_seconds,
+            saved.notify.enabled
+        ),
+        (6, 120, false)
+    );
     let filter = saved.sync.filter(2_000_000_000);
     assert_eq!(filter.since, Some(2_000_000_000 - 6 * 30 * 86_400));
     assert_eq!(saved.sync.poll().as_secs(), 120);
@@ -189,16 +229,35 @@ fn bodies_policy_persists_and_free_space_drops_old_bodies() {
     rig.h.get_by_label_contains("OLDER THAN");
     {
         let sink_store = rig.store();
-        assert_eq!(StoreSink::new(&sink_store, ACCOUNT, true).body_uids("INBOX").unwrap(), [1]);
+        assert_eq!(
+            StoreSink::new(&sink_store, ACCOUNT, true)
+                .body_uids("INBOX")
+                .unwrap(),
+            [1]
+        );
     }
-    rig.h.state_mut().1.settings_form().unwrap().panels.prefs.bodies = BodyPolicy::KeepDays(30);
+    rig.h
+        .state_mut()
+        .1
+        .settings_form()
+        .unwrap()
+        .panels
+        .prefs
+        .bodies = BodyPolicy::KeepDays(30);
     rig.settle();
     assert_eq!(prefs::load(&rig.store()).bodies, BodyPolicy::KeepDays(30));
     rig.click("free space");
     let store = rig.store();
     let sink = StoreSink::new(&store, ACCOUNT, true);
     assert!(sink.body_uids("INBOX").unwrap().is_empty());
-    assert_eq!(sink.summary("INBOX", 1).unwrap().unwrap().subject.as_deref(), Some("Ancient zebracorn budget"));
+    assert_eq!(
+        sink.summary("INBOX", 1)
+            .unwrap()
+            .unwrap()
+            .subject
+            .as_deref(),
+        Some("Ancient zebracorn budget")
+    );
     assert_eq!(sink.search("zebracorn").unwrap().len(), 1);
     assert!(sink.search("marmalade").unwrap().is_empty());
     rig.h.get_by_label_contains("Dropped 1 bodies");
@@ -212,17 +271,39 @@ fn store_section_shows_counts_reindexes_and_writes_an_encrypted_backup() {
     assert_eq!((stats.messages, stats.bodies), (1, 1));
     assert!(stats.bytes > 0);
     rig.click("re-index");
-    rig.h.get_by_label_contains("Search index rebuilt for 1 messages");
-    assert_eq!(StoreSink::new(&rig.store(), ACCOUNT, true).search("marmalade").unwrap().len(), 1);
+    rig.h
+        .get_by_label_contains("Search index rebuilt for 1 messages");
+    assert_eq!(
+        StoreSink::new(&rig.store(), ACCOUNT, true)
+            .search("marmalade")
+            .unwrap()
+            .len(),
+        1
+    );
 
     let backup = rig.dir.path().join("copy.db");
-    rig.h.state_mut().1.settings_form().unwrap().panels.backup_path = backup.display().to_string();
+    rig.h
+        .state_mut()
+        .1
+        .settings_form()
+        .unwrap()
+        .panels
+        .backup_path = backup.display().to_string();
     rig.click("export backup");
     rig.h.get_by_label_contains("Encrypted backup written");
     let raw = std::fs::read(&backup).unwrap();
-    assert!(!raw.windows(9).any(|w| w == b"zebracorn" || w == b"marmalade"));
+    assert!(
+        !raw.windows(9)
+            .any(|w| w == b"zebracorn" || w == b"marmalade")
+    );
     let copy = Store::open(&backup, &[Unlock::Keychain(&*rig.kc)]).unwrap();
-    assert_eq!(StoreSink::new(&copy, ACCOUNT, true).search("zebracorn").unwrap().len(), 1);
+    assert_eq!(
+        StoreSink::new(&copy, ACCOUNT, true)
+            .search("zebracorn")
+            .unwrap()
+            .len(),
+        1
+    );
     rig.click("export backup");
     rig.h.get_by_label_contains("already exists");
 }
@@ -263,14 +344,24 @@ fn theme_and_density_persist_and_apply() {
     }
     rig.settle();
     let saved = prefs::load(&rig.store());
-    assert_eq!((saved.theme, saved.density), (prefs::Theme::Light, prefs::Density::Compact));
-    assert_eq!(rig.h.state().1.app().unwrap().prefs.density.row_height(), 21.0);
-    assert_eq!(rig.h.ctx.options(|o| o.theme_preference), egui::ThemePreference::Light);
+    assert_eq!(
+        (saved.theme, saved.density),
+        (prefs::Theme::Light, prefs::Density::Compact)
+    );
+    assert_eq!(
+        rig.h.state().1.app().unwrap().prefs.density.row_height(),
+        21.0
+    );
+    assert_eq!(
+        rig.h.ctx.options(|o| o.theme_preference),
+        egui::ThemePreference::Light
+    );
 }
 
 #[test]
 fn renaming_a_nostr_account_in_settings_shows_everywhere_and_survives_a_restart() {
-    let mut old = accounts::nostr_config(&"0a".repeat(32), vec!["ws://127.0.0.1:1".into()]).unwrap();
+    let mut old =
+        accounts::nostr_config(&"0a".repeat(32), vec!["ws://127.0.0.1:1".into()]).unwrap();
     old.name = "nostr".into();
     let id = old.id.clone();
     let mut rig = boot_with(|s| accounts::save(s, &old).unwrap());
@@ -298,7 +389,10 @@ fn relay_with_profile(secret: &str, name: &str) -> String {
         client.add_relay(url.as_str()).await.unwrap();
         client.connect().await;
         let meta = nostr_sdk::Metadata::new().name(name);
-        client.send_event_builder(nostr_sdk::EventBuilder::metadata(&meta)).await.unwrap();
+        client
+            .send_event_builder(nostr_sdk::EventBuilder::metadata(&meta))
+            .await
+            .unwrap();
         std::mem::forget(relay);
         url
     })
@@ -313,7 +407,16 @@ fn old_nostr(secret: &str, url: &str, name: &str) -> AccountConfig {
 fn wait_for_offers(rig: &mut Rig, want: usize) {
     for _ in 0..100 {
         rig.settle();
-        if rig.h.state_mut().1.settings_form().unwrap().rename_offers.len() >= want {
+        if rig
+            .h
+            .state_mut()
+            .1
+            .settings_form()
+            .unwrap()
+            .rename_offers
+            .len()
+            >= want
+        {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
@@ -329,7 +432,14 @@ fn a_nostr_account_still_named_nostr_is_offered_its_profile_name() {
     rig.go(Section::Accounts, None);
     wait_for_offers(&mut rig, 1);
     rig.h.get_by_label_contains("Rename \"nostr\" to \"alice\"");
-    assert_eq!(accounts::load_all(&rig.store()).iter().find(|a| a.id == old.id).unwrap().name, "nostr");
+    assert_eq!(
+        accounts::load_all(&rig.store())
+            .iter()
+            .find(|a| a.id == old.id)
+            .unwrap()
+            .name,
+        "nostr"
+    );
 }
 
 #[test]
@@ -341,11 +451,26 @@ fn accepting_the_offered_rename_changes_the_name_everywhere_and_persists() {
     rig.go(Section::Accounts, None);
     wait_for_offers(&mut rig, 1);
     rig.click("rename to alice");
-    assert_eq!(accounts::load_all(&rig.store()).iter().find(|a| a.id == old.id).unwrap().name, "alice");
+    assert_eq!(
+        accounts::load_all(&rig.store())
+            .iter()
+            .find(|a| a.id == old.id)
+            .unwrap()
+            .name,
+        "alice"
+    );
     let app = rig.h.state().1.app().unwrap();
     assert!(app.store.accounts().iter().any(|a| a.name == "alice"));
     assert!(!app.store.accounts().iter().any(|a| a.name == "nostr"));
-    assert!(rig.h.state_mut().1.settings_form().unwrap().rename_offers.is_empty());
+    assert!(
+        rig.h
+            .state_mut()
+            .1
+            .settings_form()
+            .unwrap()
+            .rename_offers
+            .is_empty()
+    );
     assert!(!rig.h.state_mut().1.settings_form().unwrap().dirty());
 }
 
@@ -358,13 +483,36 @@ fn dismissing_the_offered_rename_is_remembered_across_restarts() {
     rig.go(Section::Accounts, None);
     wait_for_offers(&mut rig, 1);
     rig.click("dismiss rename alice");
-    assert!(rig.h.state_mut().1.settings_form().unwrap().rename_offers.is_empty());
-    assert_eq!(accounts::load_all(&rig.store()).iter().find(|a| a.id == old.id).unwrap().name, "nostr");
+    assert!(
+        rig.h
+            .state_mut()
+            .1
+            .settings_form()
+            .unwrap()
+            .rename_offers
+            .is_empty()
+    );
+    assert_eq!(
+        accounts::load_all(&rig.store())
+            .iter()
+            .find(|a| a.id == old.id)
+            .unwrap()
+            .name,
+        "nostr"
+    );
     rig.h.state_mut().1.open_settings();
     rig.go(Section::Accounts, None);
     std::thread::sleep(std::time::Duration::from_millis(500));
     rig.settle();
-    assert!(rig.h.state_mut().1.settings_form().unwrap().rename_offers.is_empty());
+    assert!(
+        rig.h
+            .state_mut()
+            .1
+            .settings_form()
+            .unwrap()
+            .rename_offers
+            .is_empty()
+    );
 }
 
 #[test]
@@ -376,14 +524,33 @@ fn a_manually_renamed_nostr_account_is_never_offered_a_rename() {
     rig.go(Section::Accounts, None);
     std::thread::sleep(std::time::Duration::from_millis(500));
     rig.settle();
-    assert!(rig.h.state_mut().1.settings_form().unwrap().rename_offers.is_empty());
-    assert_eq!(accounts::load_all(&rig.store()).iter().find(|a| a.id == old.id).unwrap().name, "work dm");
+    assert!(
+        rig.h
+            .state_mut()
+            .1
+            .settings_form()
+            .unwrap()
+            .rename_offers
+            .is_empty()
+    );
+    assert_eq!(
+        accounts::load_all(&rig.store())
+            .iter()
+            .find(|a| a.id == old.id)
+            .unwrap()
+            .name,
+        "work dm"
+    );
 }
 
 #[test]
 fn nostr_accounts_are_recognised_so_server_sync_options_are_hidden() {
     let mut nostr = account();
-    nostr.credential = Credential::Nostr { secret: "x".into(), relays: vec![], publish_inbox: false };
+    nostr.credential = Credential::Nostr {
+        secret: "x".into(),
+        relays: vec![],
+        publish_inbox: false,
+    };
     assert!(nostr.is_nostr());
     assert!(!account().is_nostr());
 }
@@ -398,7 +565,10 @@ fn keyboard_list_rebinds_and_persists() {
     rig.h.key_press(egui::Key::B);
     rig.settle();
     assert_eq!(rig.store_keys().key_for("archive"), egui::Key::B);
-    assert_eq!(rig.h.state().1.app().unwrap().prefs.keys.key_for("archive"), egui::Key::B);
+    assert_eq!(
+        rig.h.state().1.app().unwrap().prefs.keys.key_for("archive"),
+        egui::Key::B
+    );
     rig.click("rebind reply");
     rig.h.key_press(egui::Key::B);
     rig.settle();
@@ -430,38 +600,69 @@ async fn folder_filter_stops_an_excluded_folder_from_syncing_and_the_window_limi
     }
     let name = greenmail_user();
     common::create_greenmail_user(&name);
-    let auth = Auth::Password { user: name.clone(), password: "secret".into() };
+    let auth = Auth::Password {
+        user: name.clone(),
+        password: "secret".into(),
+    };
     let mut imap = ImapBackend::new(ImapConfig::new("127.0.0.1", 3143, Security::Plain, auth));
     imap.create_folder("Big archive").await.unwrap();
     let raw = |subject: &str, date: &str| {
         format!("From: a@localhost\r\nTo: {name}@localhost\r\nSubject: {subject}\r\nDate: {date}\r\nMessage-ID: <{subject}@x>\r\n\r\nbody\r\n").into_bytes()
     };
-    imap.append("INBOX", &raw("recent", &chrono::Utc::now().to_rfc2822())).await.unwrap();
-    imap.append("INBOX", &raw("ancient", "Mon, 05 Jan 2015 10:00:00 +0000")).await.unwrap();
-    imap.append("Big archive", &raw("archived", &chrono::Utc::now().to_rfc2822())).await.unwrap();
+    imap.append("INBOX", &raw("recent", &chrono::Utc::now().to_rfc2822()))
+        .await
+        .unwrap();
+    imap.append("INBOX", &raw("ancient", "Mon, 05 Jan 2015 10:00:00 +0000"))
+        .await
+        .unwrap();
+    imap.append(
+        "Big archive",
+        &raw("archived", &chrono::Utc::now().to_rfc2822()),
+    )
+    .await
+    .unwrap();
 
     let mut options = mailbench::accounts::SyncOptions::default();
     options.set_syncs("Big archive", false);
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     let mut sink = StoreSink::new(&store, "acct", true);
-    let report = sync_account_with(&mut imap, &mut sink, &options.filter(0)).await.unwrap();
+    let report = sync_account_with(&mut imap, &mut sink, &options.filter(0))
+        .await
+        .unwrap();
     assert_eq!(report.added, 2);
     assert_eq!(sink.messages("INBOX").unwrap().len(), 2);
     assert!(sink.messages("Big archive").unwrap().is_empty());
     assert!(sink.sync_token_for("Big archive").is_none());
 
     options.set_syncs("Big archive", true);
-    let report = sync_account_with(&mut imap, &mut sink, &options.filter(0)).await.unwrap();
+    let report = sync_account_with(&mut imap, &mut sink, &options.filter(0))
+        .await
+        .unwrap();
     assert_eq!(report.added, 1);
     assert_eq!(sink.messages("Big archive").unwrap().len(), 1);
 
-    let windowed = Store::create(&dir.path().join("w.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let windowed = Store::create(
+        &dir.path().join("w.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     let mut sink = StoreSink::new(&windowed, "acct", true);
-    let mut options = mailbench::accounts::SyncOptions { window_months: 12, ..Default::default() };
+    let mut options = mailbench::accounts::SyncOptions {
+        window_months: 12,
+        ..Default::default()
+    };
     options.set_syncs("Big archive", false);
     let filter = options.filter(chrono::Utc::now().timestamp());
-    let report = sync_account_with(&mut imap, &mut sink, &filter).await.unwrap();
+    let report = sync_account_with(&mut imap, &mut sink, &filter)
+        .await
+        .unwrap();
     assert_eq!(report.added, 1);
     let kept = sink.messages("INBOX").unwrap();
     assert_eq!(kept.len(), 1);

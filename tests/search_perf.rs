@@ -27,10 +27,19 @@ fn summary(uid: u32) -> MessageSummary {
     MessageSummary {
         uid,
         subject: Some(format!("Newsletter number {uid} about topic{}", uid % 97)),
-        from: vec![Address { name: Some(format!("Sender {}", uid % 300)), address: format!("s{}@example{}.test", uid % 300, uid % 17) }],
-        to: vec![Address { name: None, address: "me@example.test".into() }],
+        from: vec![Address {
+            name: Some(format!("Sender {}", uid % 300)),
+            address: format!("s{}@example{}.test", uid % 300, uid % 17),
+        }],
+        to: vec![Address {
+            name: None,
+            address: "me@example.test".into(),
+        }],
         date: Some(1_700_000_000 + uid as i64),
-        flags: Flags { seen: uid % 3 != 0, ..Default::default() },
+        flags: Flags {
+            seen: uid % 3 != 0,
+            ..Default::default()
+        },
         ..Default::default()
     }
 }
@@ -55,7 +64,13 @@ fn searching_100k_messages_with_bodies_stays_under_100ms() {
     {
         let store = Store::create(&path, None, Some(("pw", KdfParams::fast()))).unwrap();
         let mut sink = StoreSink::new(&store, "acct", true);
-        sink.put_folders(&[Folder { name: "INBOX".into(), delimiter: None, role: Some(FolderRole::Inbox), selectable: true }]).unwrap();
+        sink.put_folders(&[Folder {
+            name: "INBOX".into(),
+            delimiter: None,
+            role: Some(FolderRole::Inbox),
+            selectable: true,
+        }])
+        .unwrap();
         for batch in (1..=MESSAGES).collect::<Vec<_>>().chunks(5000) {
             let messages: Vec<_> = batch.iter().copied().map(summary).collect();
             sink.put_summaries("INBOX", &messages).unwrap();
@@ -63,12 +78,26 @@ fn searching_100k_messages_with_bodies_stays_under_100ms() {
                 sink.put_body("INBOX", *uid, &raw(*uid)).unwrap();
             }
         }
-        sink.put_token("INBOX", &SyncToken { uid_validity: 7, uid_next: MESSAGES + 1, highest_mod_seq: None }).unwrap();
+        sink.put_token(
+            "INBOX",
+            &SyncToken {
+                uid_validity: 7,
+                uid_next: MESSAGES + 1,
+                highest_mod_seq: None,
+            },
+        )
+        .unwrap();
     }
     let store = Store::open(&path, &[Unlock::Password("pw")]).unwrap();
     let real = RealStore::open(
         store,
-        vec![AccountSetup { id: "acct".into(), name: "test".into(), address: "me@example.test".into(), sender: String::new(), backend: Box::new(Offline) }],
+        vec![AccountSetup {
+            id: "acct".into(),
+            name: "test".into(),
+            address: "me@example.test".into(),
+            sender: String::new(),
+            backend: Box::new(Offline),
+        }],
     );
     let base = Query::new(ms::Folder::Inbox);
     wait_for("loaded", || real.counts(&base).all == MESSAGES as usize);
@@ -76,7 +105,9 @@ fn searching_100k_messages_with_bodies_stays_under_100ms() {
     let mut query = Query::new(ms::Folder::Inbox);
     query.text = "zebracorn".into();
     let started = Instant::now();
-    wait_for("found", || real.list(&query, 0, 20).total == (MESSAGES / 1000) as usize);
+    wait_for("found", || {
+        real.list(&query, 0, 20).total == (MESSAGES / 1000) as usize
+    });
     let first = started.elapsed();
     let frame = Instant::now();
     for _ in 0..10 {
@@ -87,7 +118,9 @@ fn searching_100k_messages_with_bodies_stays_under_100ms() {
 
     query.text = "common words message40".into();
     let started = Instant::now();
-    wait_for("body words found", || real.list(&query, 0, 20).total == (MESSAGES / 5000) as usize);
+    wait_for("body words found", || {
+        real.list(&query, 0, 20).total == (MESSAGES / 5000) as usize
+    });
     let second = started.elapsed();
 
     query.text = "from:sender is:unread topic5".into();
@@ -98,5 +131,8 @@ fn searching_100k_messages_with_bodies_stays_under_100ms() {
     assert!(first < budget(100), "body search took {first:?}");
     assert!(second < budget(100), "multi-term search took {second:?}");
     assert!(third < budget(100), "operator search took {third:?}");
-    assert!(per_frame < budget(30), "a frame of search list queries took {per_frame:?}");
+    assert!(
+        per_frame < budget(30),
+        "a frame of search list queries took {per_frame:?}"
+    );
 }

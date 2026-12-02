@@ -36,7 +36,10 @@ pub struct NotifyPrefs {
 
 impl Default for NotifyPrefs {
     fn default() -> Self {
-        NotifyPrefs { enabled: true, quiet: None }
+        NotifyPrefs {
+            enabled: true,
+            quiet: None,
+        }
     }
 }
 
@@ -102,13 +105,28 @@ impl Batcher {
 pub fn compose(batch: &[Incoming]) -> Notice {
     let newest = batch.last().expect("a batch has a message");
     if batch.len() == 1 {
-        return Notice { title: newest.from.clone(), body: newest.subject.clone(), focus: newest.id, account: 0 };
+        return Notice {
+            title: newest.from.clone(),
+            body: newest.subject.clone(),
+            focus: newest.id,
+            account: 0,
+        };
     }
-    let mut lines: Vec<String> = batch.iter().rev().take(LISTED).map(|m| format!("{}: {}", m.from, m.subject)).collect();
+    let mut lines: Vec<String> = batch
+        .iter()
+        .rev()
+        .take(LISTED)
+        .map(|m| format!("{}: {}", m.from, m.subject))
+        .collect();
     if batch.len() > LISTED {
         lines.push(format!("and {} more", batch.len() - LISTED));
     }
-    Notice { title: format!("{} new messages", batch.len()), body: lines.join("\n"), focus: newest.id, account: 0 }
+    Notice {
+        title: format!("{} new messages", batch.len()),
+        body: lines.join("\n"),
+        focus: newest.id,
+        account: 0,
+    }
 }
 
 pub struct DesktopNotifier;
@@ -118,14 +136,21 @@ impl Notifier for DesktopNotifier {
         #[cfg(target_os = "android")]
         {
             let _ = on_click;
-            if let Err(e) = crate::android_bridge::post_notification(notice.account, &notice.title, &notice.body, notice.focus) {
+            if let Err(e) = crate::android_bridge::post_notification(
+                notice.account,
+                &notice.title,
+                &notice.body,
+                notice.focus,
+            ) {
                 log::warn!("notification failed: {e}");
             }
         }
         #[cfg(not(target_os = "android"))]
         std::thread::spawn(move || {
             let mut n = notify_rust::Notification::new();
-            n.appname("mailbench").summary(&notice.title).body(&notice.body);
+            n.appname("mailbench")
+                .summary(&notice.title)
+                .body(&notice.body);
             #[cfg(target_os = "macos")]
             {
                 let _ = (n.show(), on_click);
@@ -149,7 +174,11 @@ mod tests {
     use super::*;
 
     fn mail(id: u64, from: &str, subject: &str) -> Incoming {
-        Incoming { id, from: from.into(), subject: subject.into() }
+        Incoming {
+            id,
+            from: from.into(),
+            subject: subject.into(),
+        }
     }
 
     #[test]
@@ -168,7 +197,10 @@ mod tests {
         b.arm();
         b.note([mail(7, "Ana", "Lunch?")]);
         let n = b.take(&NotifyPrefs::default(), 0).unwrap();
-        assert_eq!((n.title.as_str(), n.body.as_str(), n.focus), ("Ana", "Lunch?", 7));
+        assert_eq!(
+            (n.title.as_str(), n.body.as_str(), n.focus),
+            ("Ana", "Lunch?", 7)
+        );
         assert_eq!(b.take(&NotifyPrefs::default(), 0), None);
     }
 
@@ -189,8 +221,23 @@ mod tests {
         let mut b = Batcher::default();
         b.arm();
         b.note([mail(1, "a", "x")]);
-        assert_eq!(b.take(&NotifyPrefs { enabled: false, quiet: None }, 0), None);
-        let quiet = NotifyPrefs { enabled: true, quiet: Some(QuietHours { start: 22 * 60, end: 7 * 60 }) };
+        assert_eq!(
+            b.take(
+                &NotifyPrefs {
+                    enabled: false,
+                    quiet: None
+                },
+                0
+            ),
+            None
+        );
+        let quiet = NotifyPrefs {
+            enabled: true,
+            quiet: Some(QuietHours {
+                start: 22 * 60,
+                end: 7 * 60,
+            }),
+        };
         b.note([mail(2, "a", "y")]);
         assert_eq!(b.take(&quiet, 23 * 60), None);
         b.note([mail(3, "a", "z")]);
@@ -201,7 +248,10 @@ mod tests {
     fn turning_an_account_off_then_on_only_notifies_for_mail_after_the_switch() {
         let mut b = Batcher::default();
         b.arm();
-        let off = NotifyPrefs { enabled: false, quiet: None };
+        let off = NotifyPrefs {
+            enabled: false,
+            quiet: None,
+        };
         b.note([mail(1, "a", "while off")]);
         assert_eq!(b.take(&off, 600), None);
         b.note([mail(2, "a", "after on")]);
@@ -211,17 +261,26 @@ mod tests {
 
     #[test]
     fn each_account_gets_its_own_notice_slot() {
-        let notice = Notice { account: 2, ..compose(&[mail(9, "p", "s")]) };
+        let notice = Notice {
+            account: 2,
+            ..compose(&[mail(9, "p", "s")])
+        };
         assert_eq!(notice.account, 2);
         assert_eq!(compose(&[mail(9, "p", "s")]).account, 0);
     }
 
     #[test]
     fn quiet_hours_wrap_past_midnight() {
-        let q = QuietHours { start: 22 * 60, end: 7 * 60 };
+        let q = QuietHours {
+            start: 22 * 60,
+            end: 7 * 60,
+        };
         assert!(q.contains(23 * 60) && q.contains(0) && q.contains(6 * 60 + 59));
         assert!(!q.contains(7 * 60) && !q.contains(12 * 60) && !q.contains(21 * 60 + 59));
-        let day = QuietHours { start: 9 * 60, end: 17 * 60 };
+        let day = QuietHours {
+            start: 9 * 60,
+            end: 17 * 60,
+        };
         assert!(day.contains(9 * 60) && !day.contains(17 * 60));
         assert!(!QuietHours { start: 5, end: 5 }.contains(5));
     }

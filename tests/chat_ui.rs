@@ -13,7 +13,11 @@ struct Rig {
     crew: RoomId,
 }
 
-fn rig_with(size: egui::Vec2, caps: Option<Capabilities>, seed: impl FnOnce(&FakeHandle, &RoomId)) -> Rig {
+fn rig_with(
+    size: egui::Vec2,
+    caps: Option<Capabilities>,
+    seed: impl FnOnce(&FakeHandle, &RoomId),
+) -> Rig {
     let (chat, handle) = FakeChat::with_contacts();
     if let Some(c) = caps {
         handle.set_capabilities(c);
@@ -26,25 +30,35 @@ fn rig_with(size: egui::Vec2, caps: Option<Capabilities>, seed: impl FnOnce(&Fak
     app.prefs.developer_chat = true;
     app.chats = Some(view);
     app.open_chats();
-    let mut h = Harness::builder().with_size(size).with_pixels_per_point(1.0).build_ui_state(
-        |ui, (ready, app): &mut (bool, App)| {
-            if !*ready {
-                mailbench::kit::setup(ui.ctx());
-                *ready = true;
-                ui.ctx().request_repaint();
-                return;
-            }
-            app.show(ui);
-        },
-        (false, app),
-    );
-    let mut r = Rig { h: std::mem::replace(&mut h, dummy()), handle, crew };
+    let mut h = Harness::builder()
+        .with_size(size)
+        .with_pixels_per_point(1.0)
+        .build_ui_state(
+            |ui, (ready, app): &mut (bool, App)| {
+                if !*ready {
+                    mailbench::kit::setup(ui.ctx());
+                    *ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                app.show(ui);
+            },
+            (false, app),
+        );
+    let mut r = Rig {
+        h: std::mem::replace(&mut h, dummy()),
+        handle,
+        crew,
+    };
     settle(&mut r.h);
     r
 }
 
 fn dummy() -> H {
-    Harness::builder().build_ui_state(|_, _: &mut (bool, App)| {}, (false, App::with_store(Box::new(FakeStore::concept()))))
+    Harness::builder().build_ui_state(
+        |_, _: &mut (bool, App)| {},
+        (false, App::with_store(Box::new(FakeStore::concept()))),
+    )
 }
 
 fn settle(h: &mut H) {
@@ -118,16 +132,37 @@ fn sending_adds_a_sending_message_then_sent() {
     view(&mut r).draft = "On my way".into();
     view(&mut r).submit();
     r.h.run_steps(2);
-    let sending = view(&mut r).ctrl.state.thread(&crew()).last().unwrap().clone();
+    let sending = view(&mut r)
+        .ctrl
+        .state
+        .thread(&crew())
+        .last()
+        .unwrap()
+        .clone();
     assert_eq!(sending.delivery, Delivery::Sending);
     assert!(sending.is_local());
     std::thread::sleep(Duration::from_millis(400));
     settle(&mut r.h);
-    let last = view(&mut r).ctrl.state.thread(&crew()).last().unwrap().clone();
+    let last = view(&mut r)
+        .ctrl
+        .state
+        .thread(&crew())
+        .last()
+        .unwrap()
+        .clone();
     assert_eq!(last.delivery, Delivery::Sent);
     assert!(!last.is_local());
     assert_eq!(last.body, "On my way");
-    assert_eq!(view(&mut r).ctrl.state.thread(&crew()).iter().filter(|m| m.body == "On my way").count(), 1);
+    assert_eq!(
+        view(&mut r)
+            .ctrl
+            .state
+            .thread(&crew())
+            .iter()
+            .filter(|m| m.body == "On my way")
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -139,14 +174,37 @@ fn a_rejected_send_shows_failed_and_retry_delivers_it() {
     view(&mut r).submit();
     settle(&mut r.h);
     settle(&mut r.h);
-    let m = view(&mut r).ctrl.state.thread(&crew()).last().unwrap().clone();
-    assert!(matches!(m.delivery, Delivery::Failed(_)), "{:?}", m.delivery);
+    let m = view(&mut r)
+        .ctrl
+        .state
+        .thread(&crew())
+        .last()
+        .unwrap()
+        .clone();
+    assert!(
+        matches!(m.delivery, Delivery::Failed(_)),
+        "{:?}",
+        m.delivery
+    );
     r.h.get_by_label("retry").click();
     settle(&mut r.h);
     settle(&mut r.h);
-    let m = view(&mut r).ctrl.state.thread(&crew()).last().unwrap().clone();
+    let m = view(&mut r)
+        .ctrl
+        .state
+        .thread(&crew())
+        .last()
+        .unwrap()
+        .clone();
     assert_eq!(m.delivery, Delivery::Sent);
-    assert_eq!(r.handle.log(&r.crew).iter().filter(|m| m.body == "Will fail").count(), 1);
+    assert_eq!(
+        r.handle
+            .log(&r.crew)
+            .iter()
+            .filter(|m| m.body == "Will fail")
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -160,7 +218,14 @@ fn failed_messages_can_be_deleted_without_sending() {
     settle(&mut r.h);
     r.h.get_by_label("delete").click();
     settle(&mut r.h);
-    assert!(view(&mut r).ctrl.state.thread(&crew()).iter().all(|m| m.body != "Drop me"));
+    assert!(
+        view(&mut r)
+            .ctrl
+            .state
+            .thread(&crew())
+            .iter()
+            .all(|m| m.body != "Drop me")
+    );
     assert!(r.handle.log(&r.crew).iter().all(|m| m.body != "Drop me"));
 }
 
@@ -174,18 +239,40 @@ fn offline_sends_wait_in_the_outbox_and_go_out_when_the_backend_returns() {
     view(&mut r).draft = "Sent from a tunnel".into();
     view(&mut r).submit();
     settle(&mut r.h);
-    let m = view(&mut r).ctrl.state.thread(&crew()).last().unwrap().clone();
+    let m = view(&mut r)
+        .ctrl
+        .state
+        .thread(&crew())
+        .last()
+        .unwrap()
+        .clone();
     assert_eq!(m.delivery, Delivery::Sending);
     assert_eq!(view(&mut r).ctrl.pending(), 1);
-    assert!(r.h.query_all_by_label_contains("Offline").count() > 0, "Offline");
+    assert!(
+        r.h.query_all_by_label_contains("Offline").count() > 0,
+        "Offline"
+    );
     r.handle.set_offline(false);
     for _ in 0..8 {
         settle(&mut r.h);
     }
-    let m = view(&mut r).ctrl.state.thread(&crew()).last().unwrap().clone();
+    let m = view(&mut r)
+        .ctrl
+        .state
+        .thread(&crew())
+        .last()
+        .unwrap()
+        .clone();
     assert_eq!(m.delivery, Delivery::Sent);
     assert_eq!(view(&mut r).ctrl.pending(), 0);
-    assert_eq!(r.handle.log(&r.crew).iter().filter(|m| m.body == "Sent from a tunnel").count(), 1);
+    assert_eq!(
+        r.handle
+            .log(&r.crew)
+            .iter()
+            .filter(|m| m.body == "Sent from a tunnel")
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -199,7 +286,13 @@ fn repeated_offline_failures_end_in_failed_after_the_cap() {
     for _ in 0..6 {
         settle(&mut r.h);
     }
-    let m = view(&mut r).ctrl.state.thread(&crew()).last().unwrap().clone();
+    let m = view(&mut r)
+        .ctrl
+        .state
+        .thread(&crew())
+        .last()
+        .unwrap()
+        .clone();
     assert!(matches!(m.delivery, Delivery::Failed(_)));
 }
 
@@ -217,7 +310,10 @@ fn an_incoming_message_appends_and_stays_at_the_bottom() {
     settle(&mut r.h);
     settle(&mut r.h);
     assert!(view(&mut r).at_bottom);
-    assert!(r.h.query_all_by_label_contains("fresh arrival").count() > 0, "fresh arrival");
+    assert!(
+        r.h.query_all_by_label_contains("fresh arrival").count() > 0,
+        "fresh arrival"
+    );
 }
 
 #[test]
@@ -231,7 +327,10 @@ fn an_incoming_message_does_not_jump_a_reader_who_scrolled_up() {
     settle(&mut r.h);
     view(&mut r).force_offset = Some(0.0);
     settle(&mut r.h);
-    let (o, c, b, t) = { let v = view(&mut r); (v.offset, v.content_h, v.at_bottom, v.to_bottom) };
+    let (o, c, b, t) = {
+        let v = view(&mut r);
+        (v.offset, v.content_h, v.at_bottom, v.to_bottom)
+    };
     eprintln!("off {o} content {c} bottom {b} tb {t}");
     assert!(!view(&mut r).at_bottom);
     let before = view(&mut r).offset;
@@ -239,7 +338,11 @@ fn an_incoming_message_does_not_jump_a_reader_who_scrolled_up() {
     settle(&mut r.h);
     settle(&mut r.h);
     assert!(!view(&mut r).at_bottom);
-    assert!((view(&mut r).offset - before).abs() < 2.0, "{} vs {before}", view(&mut r).offset);
+    assert!(
+        (view(&mut r).offset - before).abs() < 2.0,
+        "{} vs {before}",
+        view(&mut r).offset
+    );
     r.h.get_by_label("jump to latest");
 }
 
@@ -263,7 +366,10 @@ fn older_history_pages_in_without_moving_the_view() {
     }
     let after = view(&mut r).ctrl.state.thread(&crew()).len();
     assert!(after > before, "{after} vs {before}");
-    assert!(view(&mut r).offset > 0.0, "the view kept its place below the new page");
+    assert!(
+        view(&mut r).offset > 0.0,
+        "the view kept its place below the new page"
+    );
 }
 
 #[test]
@@ -275,18 +381,36 @@ fn reply_quotes_reactions_edits_and_deletes_reflect_backend_events() {
         h.say_message(reply);
     });
     open_crew(&mut r);
-    assert!(r.h.query_all_by_label_contains("Ann Byrne: Original words").count() > 0, "Ann Byrne: Original words");
+    assert!(
+        r.h.query_all_by_label_contains("Ann Byrne: Original words")
+            .count()
+            > 0,
+        "Ann Byrne: Original words"
+    );
     let first = MessageId::new("m1");
     r.handle.react_as(&r.crew, &first, "bo", "+1", true);
     settle(&mut r.h);
     r.h.get_by_label_contains("reaction +1 1");
     r.handle.edit_as(&r.crew, &first, "Rewritten words");
     settle(&mut r.h);
-    assert!(r.h.query_all_by_label_contains("Rewritten words").count() > 0, "Rewritten words");
-    assert!(view(&mut r).ctrl.state.message(&crew(), &first).unwrap().edited);
+    assert!(
+        r.h.query_all_by_label_contains("Rewritten words").count() > 0,
+        "Rewritten words"
+    );
+    assert!(
+        view(&mut r)
+            .ctrl
+            .state
+            .message(&crew(), &first)
+            .unwrap()
+            .edited
+    );
     r.handle.delete_as(&r.crew, &first);
     settle(&mut r.h);
-    assert!(r.h.query_all_by_label_contains("message deleted").count() > 0, "message deleted");
+    assert!(
+        r.h.query_all_by_label_contains("message deleted").count() > 0,
+        "message deleted"
+    );
 }
 
 #[test]
@@ -297,10 +421,25 @@ fn reacting_toggles_through_the_backend() {
     view(&mut r).ctrl.react(&crew(), &id, "\u{2713}");
     settle(&mut r.h);
     let me = MemberId::new("me");
-    assert!(view(&mut r).ctrl.state.message(&crew(), &id).unwrap().reacted("\u{2713}", &me));
+    assert!(
+        view(&mut r)
+            .ctrl
+            .state
+            .message(&crew(), &id)
+            .unwrap()
+            .reacted("\u{2713}", &me)
+    );
     view(&mut r).ctrl.react(&crew(), &id, "\u{2713}");
     settle(&mut r.h);
-    assert!(view(&mut r).ctrl.state.message(&crew(), &id).unwrap().reactions.is_empty());
+    assert!(
+        view(&mut r)
+            .ctrl
+            .state
+            .message(&crew(), &id)
+            .unwrap()
+            .reactions
+            .is_empty()
+    );
 }
 
 #[test]
@@ -309,13 +448,19 @@ fn adding_a_member_and_leaving_update_the_members_panel_and_list() {
     open_crew(&mut r);
     r.h.get_by_label("members").click();
     settle(&mut r.h);
-    assert!(r.h.query_all_by_label_contains("4 members").count() > 0, "4 members");
+    assert!(
+        r.h.query_all_by_label_contains("4 members").count() > 0,
+        "4 members"
+    );
     r.h.get_by_label("add Di Marsh").click();
     settle(&mut r.h);
     r.h.get_by_label("add selected").click();
     settle(&mut r.h);
     settle(&mut r.h);
-    assert!(r.h.query_all_by_label_contains("5 members").count() > 0, "5 members");
+    assert!(
+        r.h.query_all_by_label_contains("5 members").count() > 0,
+        "5 members"
+    );
     r.h.get_by_label("leave room").click();
     settle(&mut r.h);
     r.h.get_by_label("confirm leave").click();
@@ -332,12 +477,18 @@ fn setting_a_topic_shows_it_in_the_header() {
     view(&mut r).ctrl.set_topic(&crew(), "Deliveries only");
     settle(&mut r.h);
     settle(&mut r.h);
-    assert!(r.h.query_all_by_label_contains("Deliveries only").count() > 0, "Deliveries only");
+    assert!(
+        r.h.query_all_by_label_contains("Deliveries only").count() > 0,
+        "Deliveries only"
+    );
 }
 
 #[test]
 fn a_backend_without_reactions_edit_or_attachments_hides_those_controls() {
-    let caps = Capabilities { paged_history: true, ..Default::default() };
+    let caps = Capabilities {
+        paged_history: true,
+        ..Default::default()
+    };
     let mut r = rig_with(wide(), Some(caps), seed_basic);
     open_crew(&mut r);
     assert!(r.h.query_by_label("attach").is_none());
@@ -358,13 +509,27 @@ fn enter_sends_and_shift_enter_keeps_writing() {
     r.h.run_steps(2);
     r.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Enter);
     r.h.run_steps(2);
-    assert!(view(&mut r).ctrl.state.thread(&crew()).iter().all(|m| m.body != "line one"));
+    assert!(
+        view(&mut r)
+            .ctrl
+            .state
+            .thread(&crew())
+            .iter()
+            .all(|m| m.body != "line one")
+    );
     assert!(!view(&mut r).draft.is_empty());
     r.h.key_press(egui::Key::Enter);
     settle(&mut r.h);
     settle(&mut r.h);
     assert!(view(&mut r).draft.is_empty());
-    assert_eq!(r.handle.log(&r.crew).iter().filter(|m| m.body.starts_with("line one")).count(), 1);
+    assert_eq!(
+        r.handle
+            .log(&r.crew)
+            .iter()
+            .filter(|m| m.body.starts_with("line one"))
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -397,7 +562,12 @@ fn search_finds_messages_by_text_and_sender_and_jumps_to_the_room() {
     let mut r = rig_with(wide(), None, seed_basic);
     view(&mut r).search = "ladder".into();
     settle(&mut r.h);
-    assert!(r.h.query_all_by_label_contains("result in Field crew").count() > 0, "result in Field crew");
+    assert!(
+        r.h.query_all_by_label_contains("result in Field crew")
+            .count()
+            > 0,
+        "result in Field crew"
+    );
     assert_eq!(view(&mut r).ctrl.search("ann").len(), 1);
     r.h.get_by_label_contains("result in Field crew").click();
     settle(&mut r.h);
@@ -427,7 +597,13 @@ fn new_chat_creates_a_direct_room_or_a_named_group() {
     r.h.get_by_label("create group").click();
     settle(&mut r.h);
     settle(&mut r.h);
-    let names: Vec<String> = view(&mut r).ctrl.state.rooms.iter().map(|x| x.name.clone()).collect();
+    let names: Vec<String> = view(&mut r)
+        .ctrl
+        .state
+        .rooms
+        .iter()
+        .map(|x| x.name.clone())
+        .collect();
     assert!(names.contains(&"Weekend".to_string()), "{names:?}");
 }
 
@@ -505,7 +681,11 @@ fn notifications_fire_for_unmuted_rooms_that_are_not_open() {
     r.handle.say(&r.crew, "ann", "ping");
     settle(&mut r.h);
     assert_eq!(view(&mut r).ctrl.notices.len(), 1);
-    assert!(view(&mut r).ctrl.notices[0].body.contains("Ann Byrne: ping"));
+    assert!(
+        view(&mut r).ctrl.notices[0]
+            .body
+            .contains("Ann Byrne: ping")
+    );
     view(&mut r).ctrl.notices.clear();
     open_crew(&mut r);
     r.handle.say(&r.crew, "ann", "pong");
@@ -550,7 +730,10 @@ fn the_sidebar_chats_entry_opens_chats_at_phone_width_and_back_returns_to_mail()
 
 #[test]
 fn the_replying_to_preview_shows_in_a_picture_at_both_widths() {
-    for (size, name) in [(wide(), "chat-reply.png"), (phone(), "chat-reply-phone.png")] {
+    for (size, name) in [
+        (wide(), "chat-reply.png"),
+        (phone(), "chat-reply-phone.png"),
+    ] {
         let mut r = rig_with(size, None, seed_basic);
         if size.x < 700.0 {
             r.h.get_by_label_contains("room Field crew").click();
@@ -561,7 +744,11 @@ fn the_replying_to_preview_shows_in_a_picture_at_both_widths() {
         view(&mut r).reply = Some(MessageId::new("m1"));
         view(&mut r).draft = "Count me in".into();
         settle(&mut r.h);
-        assert!(r.h.query_all_by_label_contains("Replying to Ann Byrne").count() > 0);
+        assert!(
+            r.h.query_all_by_label_contains("Replying to Ann Byrne")
+                .count()
+                > 0
+        );
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/screens");
         r.h.render().expect("render").save(dir.join(name)).unwrap();
     }
@@ -575,8 +762,12 @@ fn own_messages_sit_on_the_right_and_others_on_the_left() {
     });
     open_crew(&mut r);
     settle(&mut r.h);
-    let ann = r.h.get_by_label_contains("actions for message from Ann Byrne").rect();
-    let me = r.h.get_by_label_contains("actions for message from you").rect();
+    let ann =
+        r.h.get_by_label_contains("actions for message from Ann Byrne")
+            .rect();
+    let me =
+        r.h.get_by_label_contains("actions for message from you")
+            .rect();
     assert!(me.right() > ann.right() + 100.0, "{me:?} {ann:?}");
     assert!(me.left() > ann.left() + 100.0);
 }
@@ -586,8 +777,12 @@ fn messages_do_not_carry_a_loose_button_each() {
     let mut r = rig_with(wide(), None, seed_basic);
     open_crew(&mut r);
     settle(&mut r.h);
-    let a = r.h.get_by_label_contains("actions for message from Ann Byrne").rect();
-    let b = r.h.get_by_label_contains("actions for message from Bo Lind").rect();
+    let a =
+        r.h.get_by_label_contains("actions for message from Ann Byrne")
+            .rect();
+    let b =
+        r.h.get_by_label_contains("actions for message from Bo Lind")
+            .rect();
     assert!(b.top() - a.bottom() < 40.0, "{a:?} {b:?}");
 }
 
@@ -596,21 +791,41 @@ fn shots(size: egui::Vec2, name: &str) {
         h.backlog(crew, "ann", 3);
     });
     let crew = r.crew.clone();
-    r.handle.add_room("lunch", "", RoomKind::Group, &["bo", "cy", "di", "ed"]);
-    let first = r.handle.say(&crew, "ann", "Van is loaded, leaving at nine.");
-    let mut reply = ChatMessage::new("", &crew, &MemberId::new("bo"), 0, "I will meet you at the depot.");
+    r.handle
+        .add_room("lunch", "", RoomKind::Group, &["bo", "cy", "di", "ed"]);
+    let first = r
+        .handle
+        .say(&crew, "ann", "Van is loaded, leaving at nine.");
+    let mut reply = ChatMessage::new(
+        "",
+        &crew,
+        &MemberId::new("bo"),
+        0,
+        "I will meet you at the depot.",
+    );
     reply.reply_to = Some(first.clone());
     let second = r.handle.say_message(reply);
     r.handle.say(&crew, "bo", "Bring the long ladder.");
     r.handle.say(&crew, "me", "On it, ladder is in the shed.");
-    let mut file = ChatMessage::new("", &crew, &MemberId::new("cy"), 0, "Route for today attached.");
-    file.attachments.push(ChatAttachment { name: "route.pdf".into(), size: 48_200, mime: "application/pdf".into() });
+    let mut file = ChatMessage::new(
+        "",
+        &crew,
+        &MemberId::new("cy"),
+        0,
+        "Route for today attached.",
+    );
+    file.attachments.push(ChatAttachment {
+        name: "route.pdf".into(),
+        size: 48_200,
+        mime: "application/pdf".into(),
+    });
     r.handle.say_message(file);
     r.handle.react_as(&crew, &first, "bo", "+1", true);
     r.handle.react_as(&crew, &first, "cy", "+1", true);
     r.handle.react_as(&crew, &second, "me", "\u{2713}", true);
     let typo = r.handle.say(&crew, "cy", "Weather looks fine tomorow.");
-    r.handle.edit_as(&crew, &typo, "Weather looks fine tomorrow.");
+    r.handle
+        .edit_as(&crew, &typo, "Weather looks fine tomorrow.");
     let gone = r.handle.say(&crew, "ann", "Wrong chat, sorry.");
     r.handle.delete_as(&crew, &gone);
     settle(&mut r.h);

@@ -1,15 +1,15 @@
+use super::Backend;
 use super::error::{BackendError, Result};
 use super::types::*;
-use super::Backend;
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
 use async_trait::async_trait;
 use base64::Engine;
-use nostr_sdk::prelude::*;
+use nostr_connect::prelude::NostrConnectURI;
 use nostr_sdk::Event as NostrEvent;
+use nostr_sdk::prelude::*;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use nostr_connect::prelude::NostrConnectURI;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -43,7 +43,12 @@ pub const BUNKER_TIMEOUT: Duration = Duration::from_secs(30);
 
 impl NostrConfig {
     pub fn new(secret: &str, relays: Vec<String>) -> Self {
-        Self { secret: secret.trim().to_string(), relays, publish_inbox: false, bunker: None }
+        Self {
+            secret: secret.trim().to_string(),
+            relays,
+            publish_inbox: false,
+            bunker: None,
+        }
     }
 
     pub fn bunker(url: &str, app_key: &str, user: PublicKey, relays: Vec<String>) -> Self {
@@ -51,7 +56,11 @@ impl NostrConfig {
             secret: String::new(),
             relays,
             publish_inbox: false,
-            bunker: Some(BunkerConfig { url: url.trim().to_string(), app_key: app_key.trim().to_string(), user }),
+            bunker: Some(BunkerConfig {
+                url: url.trim().to_string(),
+                app_key: app_key.trim().to_string(),
+                user,
+            }),
         }
     }
 }
@@ -61,14 +70,20 @@ pub fn new_app_key() -> String {
 }
 
 fn bunker_signer(url: &str, app_key: &str) -> Result<nostr_connect::client::NostrConnect> {
-    let uri = NostrConnectURI::parse(url.trim()).map_err(|e| BackendError::Auth(format!("bad bunker url: {e}")))?;
-    let keys = Keys::parse(app_key.trim()).map_err(|e| BackendError::Auth(format!("bad app key: {e}")))?;
-    nostr_connect::client::NostrConnect::new(uri, keys, BUNKER_TIMEOUT, None).map_err(|e| BackendError::Auth(e.to_string()))
+    let uri = NostrConnectURI::parse(url.trim())
+        .map_err(|e| BackendError::Auth(format!("bad bunker url: {e}")))?;
+    let keys =
+        Keys::parse(app_key.trim()).map_err(|e| BackendError::Auth(format!("bad app key: {e}")))?;
+    nostr_connect::client::NostrConnect::new(uri, keys, BUNKER_TIMEOUT, None)
+        .map_err(|e| BackendError::Auth(e.to_string()))
 }
 
 pub async fn bunker_user(url: &str, app_key: &str) -> Result<PublicKey> {
     let signer = bunker_signer(url, app_key)?;
-    signer.get_public_key().await.map_err(|e| BackendError::Auth(format!("bunker refused: {e}")))
+    signer
+        .get_public_key()
+        .await
+        .map_err(|e| BackendError::Auth(format!("bunker refused: {e}")))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,7 +115,10 @@ pub enum Rejected {
 }
 
 pub fn address_of(key: &PublicKey) -> String {
-    format!("{}@{DOMAIN}", key.to_bech32().unwrap_or_else(|_| key.to_hex()))
+    format!(
+        "{}@{DOMAIN}",
+        key.to_bech32().unwrap_or_else(|_| key.to_hex())
+    )
 }
 
 pub fn parse_key(text: &str) -> Option<PublicKey> {
@@ -133,7 +151,9 @@ pub fn uid_of(id: &EventId) -> u32 {
 }
 
 pub fn tag_value(tags: &Tags, name: &str) -> Option<String> {
-    tags.iter().find(|t| t.as_slice().first().map(String::as_str) == Some(name)).and_then(|t| t.as_slice().get(1).cloned())
+    tags.iter()
+        .find(|t| t.as_slice().first().map(String::as_str) == Some(name))
+        .and_then(|t| t.as_slice().get(1).cloned())
 }
 
 fn file_ref(content: &str, tags: &Tags) -> Option<FileRef> {
@@ -151,7 +171,10 @@ fn hex_decode(s: &str) -> Option<Vec<u8>> {
     if s.len() % 2 != 0 || !s.is_ascii() {
         return None;
     }
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
+        .collect()
 }
 
 pub fn hex_encode(b: &[u8]) -> String {
@@ -159,19 +182,25 @@ pub fn hex_encode(b: &[u8]) -> String {
 }
 
 pub fn decrypt_file(file: &FileRef, cipher: &[u8]) -> Result<Vec<u8>> {
-    let aes = Aes256Gcm::new_from_slice(&file.key).map_err(|e| BackendError::Protocol(format!("file key: {e}")))?;
+    let aes = Aes256Gcm::new_from_slice(&file.key)
+        .map_err(|e| BackendError::Protocol(format!("file key: {e}")))?;
     if file.nonce.len() != 12 {
         return Err(BackendError::Protocol("file nonce must be 12 bytes".into()));
     }
-    aes.decrypt(Nonce::from_slice(&file.nonce), cipher).map_err(|_| BackendError::Protocol("file did not decrypt".into()))
+    aes.decrypt(Nonce::from_slice(&file.nonce), cipher)
+        .map_err(|_| BackendError::Protocol("file did not decrypt".into()))
 }
 
 pub fn encrypt_file(key: &[u8; 32], nonce: &[u8; 12], plain: &[u8]) -> Result<Vec<u8>> {
     let aes = Aes256Gcm::new_from_slice(key).map_err(|e| BackendError::Protocol(e.to_string()))?;
-    aes.encrypt(Nonce::from_slice(nonce), plain).map_err(|_| BackendError::Protocol("file did not encrypt".into()))
+    aes.encrypt(Nonce::from_slice(nonce), plain)
+        .map_err(|_| BackendError::Protocol("file did not encrypt".into()))
 }
 
-pub async fn open_wrap<T: NostrSigner>(keys: &T, wrap: &NostrEvent) -> std::result::Result<Dm, Rejected> {
+pub async fn open_wrap<T: NostrSigner>(
+    keys: &T,
+    wrap: &NostrEvent,
+) -> std::result::Result<Dm, Rejected> {
     if wrap.kind != Kind::GiftWrap {
         return Err(Rejected::NotGiftWrap);
     }
@@ -199,19 +228,34 @@ pub async fn open_wrap<T: NostrSigner>(keys: &T, wrap: &NostrEvent) -> std::resu
         to,
         created_at: rumor.created_at.as_secs() as i64,
         subject: tag_value(&rumor.tags, "subject").filter(|s| !s.trim().is_empty()),
-        file: if is_file { file_ref(&rumor.content, &rumor.tags) } else { None },
+        file: if is_file {
+            file_ref(&rumor.content, &rumor.tags)
+        } else {
+            None
+        },
         content: rumor.content,
         reply_to,
     })
 }
 
-pub async fn open_legacy<T: NostrSigner>(keys: &T, me: &PublicKey, event: &NostrEvent) -> std::result::Result<Dm, Rejected> {
+pub async fn open_legacy<T: NostrSigner>(
+    keys: &T,
+    me: &PublicKey,
+    event: &NostrEvent,
+) -> std::result::Result<Dm, Rejected> {
     if event.kind != Kind::EncryptedDirectMessage {
         return Err(Rejected::WrongKind);
     }
     let to: Vec<PublicKey> = event.tags.public_keys().copied().take(1).collect();
-    let other = if event.pubkey == *me { *to.first().ok_or(Rejected::Undecryptable)? } else { event.pubkey };
-    let content = keys.nip04_decrypt(&other, &event.content).await.map_err(|_| Rejected::Undecryptable)?;
+    let other = if event.pubkey == *me {
+        *to.first().ok_or(Rejected::Undecryptable)?
+    } else {
+        event.pubkey
+    };
+    let content = keys
+        .nip04_decrypt(&other, &event.content)
+        .await
+        .map_err(|_| Rejected::Undecryptable)?;
     Ok(Dm {
         id: event.id,
         sender: event.pubkey,
@@ -269,7 +313,10 @@ pub struct Names {
 
 impl Names {
     fn fresh(&self, key: &PublicKey) -> Option<&Profile> {
-        self.map.get(key).filter(|(_, at)| at.elapsed() < PROFILE_TTL).map(|(p, _)| p)
+        self.map
+            .get(key)
+            .filter(|(_, at)| at.elapsed() < PROFILE_TTL)
+            .map(|(p, _)| p)
     }
 
     fn get(&self, key: &PublicKey) -> Option<Option<String>> {
@@ -282,17 +329,36 @@ impl Names {
 }
 
 pub fn nip05_matches(body: &[u8], identifier: &str, key: &PublicKey) -> bool {
-    let Some((name, _)) = identifier.trim().split_once('@') else { return false };
-    let Ok(json) = serde_json::from_slice::<serde_json::Value>(body) else { return false };
-    json.get("names").and_then(|n| n.get(name)).and_then(|v| v.as_str()).and_then(|v| PublicKey::parse(v).ok()) == Some(*key)
+    let Some((name, _)) = identifier.trim().split_once('@') else {
+        return false;
+    };
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(body) else {
+        return false;
+    };
+    json.get("names")
+        .and_then(|n| n.get(name))
+        .and_then(|v| v.as_str())
+        .and_then(|v| PublicKey::parse(v).ok())
+        == Some(*key)
 }
 
 fn summary_of(dm: &Dm, me: &PublicKey, names: &Names) -> MessageSummary {
-    let name = |k: &PublicKey| Address { name: names.get(k).flatten(), address: address_of(k) };
-    let to: Vec<Address> = dm.to.iter().filter(|k| **k != dm.sender || dm.to.len() == 1).map(name).collect();
+    let name = |k: &PublicKey| Address {
+        name: names.get(k).flatten(),
+        address: address_of(k),
+    };
+    let to: Vec<Address> = dm
+        .to
+        .iter()
+        .filter(|k| **k != dm.sender || dm.to.len() == 1)
+        .map(name)
+        .collect();
     MessageSummary {
         uid: uid_of(&dm.id),
-        flags: Flags { seen: dm.sender == *me, ..Default::default() },
+        flags: Flags {
+            seen: dm.sender == *me,
+            ..Default::default()
+        },
         subject: Some(dm.display_subject()),
         from: vec![name(&dm.sender)],
         to,
@@ -311,12 +377,19 @@ fn q_encode(text: &str) -> String {
         return text.to_string();
     }
     let flat = text.replace(['\r', '\n'], " ");
-    format!("=?UTF-8?B?{}?=", base64::engine::general_purpose::STANDARD.encode(flat))
+    format!(
+        "=?UTF-8?B?{}?=",
+        base64::engine::general_purpose::STANDARD.encode(flat)
+    )
 }
 
 fn wrap_base64(data: &[u8]) -> String {
     let all = base64::engine::general_purpose::STANDARD.encode(data);
-    all.as_bytes().chunks(76).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join("\r\n")
+    all.as_bytes()
+        .chunks(76)
+        .map(|c| String::from_utf8_lossy(c).into_owned())
+        .collect::<Vec<_>>()
+        .join("\r\n")
 }
 
 fn civil(days: i64) -> (i64, i64, i64) {
@@ -333,7 +406,9 @@ fn civil(days: i64) -> (i64, i64, i64) {
 
 pub fn rfc2822(ts: i64) -> String {
     const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
     let days = ts.div_euclid(86400);
     let secs = ts.rem_euclid(86400);
     let (y, m, d) = civil(days);
@@ -354,25 +429,50 @@ pub(crate) fn render(dm: &Dm, names: &Names, file: Option<(&FileRef, Vec<u8>)>) 
         None => format!("<{}>", a.address),
     };
     let mut h = String::new();
-    h.push_str(&format!("From: {}\r\n", summary.from.iter().map(addr).collect::<Vec<_>>().join(", ")));
-    h.push_str(&format!("To: {}\r\n", summary.to.iter().map(addr).collect::<Vec<_>>().join(", ")));
+    h.push_str(&format!(
+        "From: {}\r\n",
+        summary.from.iter().map(addr).collect::<Vec<_>>().join(", ")
+    ));
+    h.push_str(&format!(
+        "To: {}\r\n",
+        summary.to.iter().map(addr).collect::<Vec<_>>().join(", ")
+    ));
     h.push_str(&format!("Subject: {}\r\n", q_encode(&dm.display_subject())));
     h.push_str(&format!("Date: {}\r\n", rfc2822(dm.created_at)));
     h.push_str(&format!("Message-ID: <{}>\r\n", message_id_of(&dm.id)));
     if let Some(r) = &dm.reply_to {
         h.push_str(&format!("In-Reply-To: <{}>\r\n", message_id_of(r)));
     }
-    h.push_str(&format!("References: {}\r\n", dm.references().iter().map(|r| format!("<{r}>")).collect::<Vec<_>>().join(" ")));
+    h.push_str(&format!(
+        "References: {}\r\n",
+        dm.references()
+            .iter()
+            .map(|r| format!("<{r}>"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    ));
     if let Some(profile) = names.fresh(&dm.sender) {
-        if let Some(pic) = profile.picture.as_deref().filter(|p| p.starts_with("https://") && !p.contains(['\r', '\n', ' '])) {
+        if let Some(pic) = profile
+            .picture
+            .as_deref()
+            .filter(|p| p.starts_with("https://") && !p.contains(['\r', '\n', ' ']))
+        {
             h.push_str(&format!("X-Nostr-Picture: {pic}\r\n"));
         }
-        if let Some(id) = profile.nip05.as_deref().filter(|p| !p.contains(['\r', '\n'])) {
+        if let Some(id) = profile
+            .nip05
+            .as_deref()
+            .filter(|p| !p.contains(['\r', '\n']))
+        {
             h.push_str(&format!("X-Nostr-Nip05: {id}\r\n"));
         }
     }
     h.push_str("MIME-Version: 1.0\r\n");
-    let text = if dm.file.is_some() { String::new() } else { dm.content.clone() };
+    let text = if dm.file.is_some() {
+        String::new()
+    } else {
+        dm.content.clone()
+    };
     match file {
         None => {
             h.push_str("Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n");
@@ -381,10 +481,20 @@ pub(crate) fn render(dm: &Dm, names: &Names, file: Option<(&FileRef, Vec<u8>)>) 
         }
         Some((f, data)) => {
             let boundary = format!("nostr-{}", &dm.id.to_hex()[..16]);
-            h.push_str(&format!("Content-Type: multipart/mixed; boundary=\"{boundary}\"\r\n\r\n"));
+            h.push_str(&format!(
+                "Content-Type: multipart/mixed; boundary=\"{boundary}\"\r\n\r\n"
+            ));
             h.push_str(&format!("--{boundary}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"));
             h.push_str(&wrap_base64(text.as_bytes()));
-            let name = f.url.rsplit('/').next().filter(|n| !n.is_empty()).unwrap_or("file").split(['?', '#']).next().unwrap_or("file");
+            let name = f
+                .url
+                .rsplit('/')
+                .next()
+                .filter(|n| !n.is_empty())
+                .unwrap_or("file")
+                .split(['?', '#'])
+                .next()
+                .unwrap_or("file");
             h.push_str(&format!(
                 "\r\n--{boundary}\r\nContent-Type: {}; name=\"{name}\"\r\nContent-Disposition: attachment; filename=\"{name}\"\r\nContent-Transfer-Encoding: base64\r\n\r\n",
                 f.mime
@@ -401,18 +511,27 @@ fn q_encode_phrase(name: &str) -> String {
         return name.to_string();
     }
     let encoded = q_encode(&name.replace('"', ""));
-    if encoded.starts_with("=?") { encoded } else { format!("\"{encoded}\"") }
+    if encoded.starts_with("=?") {
+        encoded
+    } else {
+        format!("\"{encoded}\"")
+    }
 }
 
 fn fetch_url(url: &str) -> Result<Vec<u8>> {
     if !url.starts_with("https://") {
-        return Err(BackendError::Connection("only https addresses are fetched".into()));
+        return Err(BackendError::Connection(
+            "only https addresses are fetched".into(),
+        ));
     }
-    crate::net::get_public(url, MAX_FILE_BYTES, Duration::from_secs(30), 3, true).map_err(BackendError::Connection)
+    crate::net::get_public(url, MAX_FILE_BYTES, Duration::from_secs(30), 3, true)
+        .map_err(BackendError::Connection)
 }
 
 pub async fn verify_nip05(identifier: &str, key: &PublicKey) -> bool {
-    let Some((name, domain)) = identifier.trim().split_once('@') else { return false };
+    let Some((name, domain)) = identifier.trim().split_once('@') else {
+        return false;
+    };
     let url = format!("https://{domain}/.well-known/nostr.json?name={name}");
     match tokio::task::spawn_blocking(move || fetch_url(&url)).await {
         Ok(Ok(body)) => nip05_matches(&body, identifier, key),
@@ -423,7 +542,10 @@ pub async fn verify_nip05(identifier: &str, key: &PublicKey) -> bool {
 pub async fn resolve_nip05(identifier: &str) -> Option<PublicKey> {
     let (name, domain) = identifier.trim().split_once('@')?;
     let url = format!("https://{domain}/.well-known/nostr.json?name={name}");
-    let body = tokio::task::spawn_blocking(move || fetch_url(&url)).await.ok()?.ok()?;
+    let body = tokio::task::spawn_blocking(move || fetch_url(&url))
+        .await
+        .ok()?
+        .ok()?;
     let json: serde_json::Value = serde_json::from_slice(&body).ok()?;
     PublicKey::parse(json.get("names")?.get(name)?.as_str()?).ok()
 }
@@ -454,13 +576,29 @@ impl NostrBackend {
         let (signer, me): (Arc<dyn NostrSigner>, PublicKey) = match &cfg.bunker {
             Some(b) => (Arc::new(bunker_signer(&b.url, &b.app_key)?), b.user),
             None => {
-                let keys = Keys::parse(&cfg.secret).map_err(|e| BackendError::Auth(format!("bad nostr key: {e}")))?;
+                let keys = Keys::parse(&cfg.secret)
+                    .map_err(|e| BackendError::Auth(format!("bad nostr key: {e}")))?;
                 let me = keys.public_key();
                 (Arc::new(keys), me)
             }
         };
-        let relays = if cfg.relays.is_empty() { DEFAULT_RELAYS.iter().map(|s| s.to_string()).collect() } else { cfg.relays.clone() };
-        Ok(Self { cfg, signer, me, client: None, msgs: BTreeMap::new(), seen_wraps: HashSet::new(), newest_wrap: None, newest_legacy: None, names: Names::default(), relays })
+        let relays = if cfg.relays.is_empty() {
+            DEFAULT_RELAYS.iter().map(|s| s.to_string()).collect()
+        } else {
+            cfg.relays.clone()
+        };
+        Ok(Self {
+            cfg,
+            signer,
+            me,
+            client: None,
+            msgs: BTreeMap::new(),
+            seen_wraps: HashSet::new(),
+            newest_wrap: None,
+            newest_legacy: None,
+            names: Names::default(),
+            relays,
+        })
     }
 
     pub fn public_key(&self) -> PublicKey {
@@ -496,14 +634,32 @@ impl NostrBackend {
     }
 
     async fn has_inbox_list(&self, client: &Client) -> bool {
-        let filter = Filter::new().author(self.public_key()).kind(Kind::InboxRelays).limit(1);
-        client.fetch_events_from(self.relays.clone(), filter, FETCH_TIMEOUT).await.map(|e| !e.is_empty()).unwrap_or(false)
+        let filter = Filter::new()
+            .author(self.public_key())
+            .kind(Kind::InboxRelays)
+            .limit(1);
+        client
+            .fetch_events_from(self.relays.clone(), filter, FETCH_TIMEOUT)
+            .await
+            .map(|e| !e.is_empty())
+            .unwrap_or(false)
     }
 
     async fn publish_inbox_list(&self, client: &Client) -> Result<()> {
-        let tags: Vec<Tag> = self.relays.iter().filter_map(|r| Tag::parse(["relay", r.as_str()]).ok()).collect();
-        let event = EventBuilder::new(Kind::InboxRelays, "").tags(tags).sign(&self.signer).await.map_err(proto)?;
-        client.send_event_to(self.relays.clone(), &event).await.map_err(conn)?;
+        let tags: Vec<Tag> = self
+            .relays
+            .iter()
+            .filter_map(|r| Tag::parse(["relay", r.as_str()]).ok())
+            .collect();
+        let event = EventBuilder::new(Kind::InboxRelays, "")
+            .tags(tags)
+            .sign(&self.signer)
+            .await
+            .map_err(proto)?;
+        client
+            .send_event_to(self.relays.clone(), &event)
+            .await
+            .map_err(conn)?;
         Ok(())
     }
 
@@ -519,14 +675,22 @@ impl NostrBackend {
 
     async fn lookup_relays(&self, client: &Client, who: &PublicKey) -> Result<Vec<String>> {
         let ask = |kind: Kind| Filter::new().author(*who).kind(kind).limit(1);
-        let found = client.fetch_events_from(self.relays.clone(), ask(Kind::InboxRelays), FETCH_TIMEOUT).await.map_err(conn)?;
+        let found = client
+            .fetch_events_from(self.relays.clone(), ask(Kind::InboxRelays), FETCH_TIMEOUT)
+            .await
+            .map_err(conn)?;
         if let Some(ev) = found.first() {
-            let list: Vec<String> = nostr_sdk::nips::nip17::extract_relay_list(ev).map(|u| u.to_string()).collect();
+            let list: Vec<String> = nostr_sdk::nips::nip17::extract_relay_list(ev)
+                .map(|u| u.to_string())
+                .collect();
             if !list.is_empty() {
                 return Ok(list);
             }
         }
-        let found = client.fetch_events_from(self.relays.clone(), ask(Kind::RelayList), FETCH_TIMEOUT).await.map_err(conn)?;
+        let found = client
+            .fetch_events_from(self.relays.clone(), ask(Kind::RelayList), FETCH_TIMEOUT)
+            .await
+            .map_err(conn)?;
         if let Some(ev) = found.first() {
             let list: Vec<String> = nostr_sdk::nips::nip65::extract_relay_list(ev)
                 .filter(|(_, m)| !matches!(m, Some(RelayMetadata::Write)))
@@ -541,14 +705,24 @@ impl NostrBackend {
 
     async fn own_metadata(&mut self) -> Result<Option<Metadata>> {
         let client = self.client().await?;
-        let filter = Filter::new().author(self.public_key()).kind(Kind::Metadata).limit(1);
-        let events = client.fetch_events_from(self.relays.clone(), filter, FETCH_TIMEOUT).await.map_err(conn)?;
-        let Some(ev) = events.iter().max_by_key(|e| e.created_at) else { return Ok(None) };
+        let filter = Filter::new()
+            .author(self.public_key())
+            .kind(Kind::Metadata)
+            .limit(1);
+        let events = client
+            .fetch_events_from(self.relays.clone(), filter, FETCH_TIMEOUT)
+            .await
+            .map_err(conn)?;
+        let Some(ev) = events.iter().max_by_key(|e| e.created_at) else {
+            return Ok(None);
+        };
         Ok(Metadata::from_json(&ev.content).ok())
     }
 
     pub async fn own_profile(&mut self) -> Result<Option<(String, String)>> {
-        let Some(meta) = self.own_metadata().await? else { return Ok(None) };
+        let Some(meta) = self.own_metadata().await? else {
+            return Ok(None);
+        };
         let clean = |s: Option<String>| s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         let display = clean(meta.display_name);
         let name = clean(meta.name);
@@ -561,16 +735,23 @@ impl NostrBackend {
     }
 
     async fn refresh_names(&mut self, client: &Client, keys: Vec<PublicKey>) {
-        let stale: Vec<PublicKey> = keys.into_iter().filter(|k| self.names.get(k).is_none()).collect();
+        let stale: Vec<PublicKey> = keys
+            .into_iter()
+            .filter(|k| self.names.get(k).is_none())
+            .collect();
         if stale.is_empty() {
             return;
         }
         let filter = Filter::new().authors(stale.clone()).kind(Kind::Metadata);
-        let events = client.fetch_events_from(self.relays.clone(), filter, FETCH_TIMEOUT).await;
+        let events = client
+            .fetch_events_from(self.relays.clone(), filter, FETCH_TIMEOUT)
+            .await;
         let mut found: HashMap<PublicKey, Profile> = HashMap::new();
         if let Ok(events) = events {
             for ev in events.iter() {
-                let Ok(meta) = Metadata::from_json(&ev.content) else { continue };
+                let Ok(meta) = Metadata::from_json(&ev.content) else {
+                    continue;
+                };
                 let non_empty = |s: Option<String>| s.filter(|s| !s.trim().is_empty());
                 let mut profile = Profile {
                     name: non_empty(meta.display_name).or(non_empty(meta.name)),
@@ -592,11 +773,17 @@ impl NostrBackend {
 
     pub async fn refresh(&mut self) -> Result<usize> {
         let client = self.client().await?;
-        let mut filter = Filter::new().kind(Kind::GiftWrap).pubkey(self.public_key()).limit(BACKFILL_CAP);
+        let mut filter = Filter::new()
+            .kind(Kind::GiftWrap)
+            .pubkey(self.public_key())
+            .limit(BACKFILL_CAP);
         if let Some(newest) = self.newest_wrap {
             filter = filter.since(Timestamp::from_secs(newest.saturating_sub(WRAP_SKEW_SECS)));
         }
-        let events = client.fetch_events_from(self.relays.clone(), filter, FETCH_TIMEOUT).await.map_err(conn)?;
+        let events = client
+            .fetch_events_from(self.relays.clone(), filter, FETCH_TIMEOUT)
+            .await
+            .map_err(conn)?;
         let mut added = 0;
         let mut people = Vec::new();
         for wrap in events.iter() {
@@ -618,17 +805,34 @@ impl NostrBackend {
         Ok(added)
     }
 
-    async fn refresh_legacy(&mut self, client: &Client, people: &mut Vec<PublicKey>) -> Result<usize> {
+    async fn refresh_legacy(
+        &mut self,
+        client: &Client,
+        people: &mut Vec<PublicKey>,
+    ) -> Result<usize> {
         let me = self.public_key();
         let since = |f: Filter| match self.newest_legacy {
             Some(t) => f.since(Timestamp::from_secs(t)),
             None => f,
         };
-        let received = since(Filter::new().kind(Kind::EncryptedDirectMessage).pubkey(me).limit(BACKFILL_CAP));
-        let sent = since(Filter::new().kind(Kind::EncryptedDirectMessage).author(me).limit(BACKFILL_CAP));
+        let received = since(
+            Filter::new()
+                .kind(Kind::EncryptedDirectMessage)
+                .pubkey(me)
+                .limit(BACKFILL_CAP),
+        );
+        let sent = since(
+            Filter::new()
+                .kind(Kind::EncryptedDirectMessage)
+                .author(me)
+                .limit(BACKFILL_CAP),
+        );
         let mut events = Vec::new();
         for filter in [received, sent] {
-            let found = client.fetch_events_from(self.relays.clone(), filter, FETCH_TIMEOUT).await.map_err(conn)?;
+            let found = client
+                .fetch_events_from(self.relays.clone(), filter, FETCH_TIMEOUT)
+                .await
+                .map_err(conn)?;
             events.extend(found.into_iter());
         }
         let mut added = 0;
@@ -636,7 +840,11 @@ impl NostrBackend {
             if !self.seen_wraps.insert(event.id) {
                 continue;
             }
-            self.newest_legacy = Some(self.newest_legacy.unwrap_or(0).max(event.created_at.as_secs()));
+            self.newest_legacy = Some(
+                self.newest_legacy
+                    .unwrap_or(0)
+                    .max(event.created_at.as_secs()),
+            );
             if let Ok(dm) = open_legacy(&self.signer, &me, &event).await {
                 if self.insert(dm.clone()) {
                     added += 1;
@@ -656,19 +864,33 @@ impl NostrBackend {
     }
 
     fn folder_of(&self, dm: &Dm) -> &'static str {
-        if dm.sender == self.public_key() { SENT } else { INBOX }
+        if dm.sender == self.public_key() {
+            SENT
+        } else {
+            INBOX
+        }
     }
 
     fn uids_in(&self, folder: &str) -> Vec<u32> {
-        self.msgs.iter().filter(|(_, m)| self.folder_of(m) == folder).map(|(u, _)| *u).collect()
+        self.msgs
+            .iter()
+            .filter(|(_, m)| self.folder_of(m) == folder)
+            .map(|(u, _)| *u)
+            .collect()
     }
 
     pub async fn resolve(&self, text: &str) -> Result<PublicKey> {
         if let Some(k) = parse_key(text) {
             return Ok(k);
         }
-        let bare = text.trim().strip_suffix(&format!("@{DOMAIN}")).unwrap_or(text.trim()).to_string();
-        resolve_nip05(&bare).await.ok_or_else(|| BackendError::Protocol(format!("cannot find a nostr key for {text}")))
+        let bare = text
+            .trim()
+            .strip_suffix(&format!("@{DOMAIN}"))
+            .unwrap_or(text.trim())
+            .to_string();
+        resolve_nip05(&bare)
+            .await
+            .ok_or_else(|| BackendError::Protocol(format!("cannot find a nostr key for {text}")))
     }
 }
 
@@ -679,27 +901,48 @@ impl Backend for NostrBackend {
     }
 
     fn fork(&self) -> Option<Box<dyn Backend>> {
-        NostrBackend::new(self.cfg.clone()).ok().map(|b| Box::new(b) as Box<dyn Backend>)
+        NostrBackend::new(self.cfg.clone())
+            .ok()
+            .map(|b| Box::new(b) as Box<dyn Backend>)
     }
 
     async fn capabilities(&mut self) -> Result<Capabilities> {
-        Ok(Capabilities { send: true, ..Default::default() })
+        Ok(Capabilities {
+            send: true,
+            ..Default::default()
+        })
     }
 
     async fn own_picture(&mut self) -> Result<Option<String>> {
         let meta = self.own_metadata().await?;
-        Ok(meta.and_then(|m| m.picture).map(|p| p.trim().to_string()).filter(|p| !p.is_empty()))
+        Ok(meta
+            .and_then(|m| m.picture)
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty()))
     }
 
     async fn check(&mut self) -> Result<()> {
         let client = self.client().await?;
         let connected = client.relays().await.values().any(|r| r.is_connected());
-        if connected { Ok(()) } else { Err(BackendError::Connection("no relay reachable".into())) }
+        if connected {
+            Ok(())
+        } else {
+            Err(BackendError::Connection("no relay reachable".into()))
+        }
     }
 
     async fn list_folders(&mut self) -> Result<Vec<Folder>> {
-        let folder = |name: &str, role| Folder { name: name.into(), delimiter: None, role: Some(role), selectable: true };
-        Ok(vec![folder(INBOX, FolderRole::Inbox), folder(SENT, FolderRole::Sent), folder(ARCHIVE, FolderRole::Archive)])
+        let folder = |name: &str, role| Folder {
+            name: name.into(),
+            delimiter: None,
+            role: Some(role),
+            selectable: true,
+        };
+        Ok(vec![
+            folder(INBOX, FolderRole::Inbox),
+            folder(SENT, FolderRole::Sent),
+            folder(ARCHIVE, FolderRole::Archive),
+        ])
     }
 
     async fn open_folder(&mut self, folder: &str) -> Result<FolderState> {
@@ -708,15 +951,35 @@ impl Backend for NostrBackend {
         }
         let uids = self.uids_in(folder);
         let next = uids.iter().max().map_or(1, |m| m + 1);
-        Ok(FolderState { token: SyncToken { uid_validity: 1, uid_next: next, highest_mod_seq: None }, uids })
+        Ok(FolderState {
+            token: SyncToken {
+                uid_validity: 1,
+                uid_next: next,
+                highest_mod_seq: None,
+            },
+            uids,
+        })
     }
 
-    async fn fetch_summaries(&mut self, _folder: &str, uids: &[u32]) -> Result<Vec<MessageSummary>> {
+    async fn fetch_summaries(
+        &mut self,
+        _folder: &str,
+        uids: &[u32],
+    ) -> Result<Vec<MessageSummary>> {
         let me = self.public_key();
-        Ok(uids.iter().filter_map(|u| self.msgs.get(u)).map(|m| summary_of(m, &me, &self.names)).collect())
+        Ok(uids
+            .iter()
+            .filter_map(|u| self.msgs.get(u))
+            .map(|m| summary_of(m, &me, &self.names))
+            .collect())
     }
 
-    async fn changed_flags(&mut self, _folder: &str, _below: u32, _since: Option<u64>) -> Result<Vec<(u32, Flags)>> {
+    async fn changed_flags(
+        &mut self,
+        _folder: &str,
+        _below: u32,
+        _since: Option<u64>,
+    ) -> Result<Vec<(u32, Flags)>> {
         Ok(Vec::new())
     }
 
@@ -724,16 +987,26 @@ impl Backend for NostrBackend {
         if !self.msgs.contains_key(&uid) {
             self.refresh().await?;
         }
-        let dm = self.msgs.get(&uid).cloned().ok_or_else(|| BackendError::Protocol("message not found".into()))?;
+        let dm = self
+            .msgs
+            .get(&uid)
+            .cloned()
+            .ok_or_else(|| BackendError::Protocol("message not found".into()))?;
         let file = match &dm.file {
             Some(f) => {
                 let (url, f2) = (f.url.clone(), f.clone());
-                let cipher = tokio::task::spawn_blocking(move || fetch_url(&url)).await.map_err(conn)??;
+                let cipher = tokio::task::spawn_blocking(move || fetch_url(&url))
+                    .await
+                    .map_err(conn)??;
                 Some((f2.clone(), decrypt_file(&f2, &cipher)?))
             }
             None => None,
         };
-        Ok(render(&dm, &self.names, file.as_ref().map(|(f, d)| (f, d.clone()))))
+        Ok(render(
+            &dm,
+            &self.names,
+            file.as_ref().map(|(f, d)| (f, d.clone())),
+        ))
     }
 
     async fn append(&mut self, _folder: &str, _raw: &[u8]) -> Result<()> {
@@ -746,7 +1019,9 @@ impl Backend for NostrBackend {
 
     async fn send(&mut self, message: &OutgoingMessage) -> Result<()> {
         if !message.attachments.is_empty() {
-            return Err(BackendError::Protocol("nostr messages cannot carry attachments yet".into()));
+            return Err(BackendError::Protocol(
+                "nostr messages cannot carry attachments yet".into(),
+            ));
         }
         let client = self.client().await?;
         let me = self.public_key();
@@ -771,7 +1046,9 @@ impl Backend for NostrBackend {
         if let Some(p) = parent {
             tags.push(Tag::event(p));
         }
-        let mut rumor = EventBuilder::new(Kind::PrivateDirectMessage, message.body.clone()).tags(tags).build(me);
+        let mut rumor = EventBuilder::new(Kind::PrivateDirectMessage, message.body.clone())
+            .tags(tags)
+            .build(me);
         rumor.ensure_id();
         let mut targets: Vec<(PublicKey, Vec<String>)> = Vec::new();
         for r in recipients.iter().filter(|r| **r != me) {
@@ -779,10 +1056,14 @@ impl Backend for NostrBackend {
         }
         targets.push((me, self.relays.clone()));
         for (who, relays) in targets {
-            let wrap = EventBuilder::gift_wrap(&self.signer, &who, rumor.clone(), []).await.map_err(proto)?;
+            let wrap = EventBuilder::gift_wrap(&self.signer, &who, rumor.clone(), [])
+                .await
+                .map_err(proto)?;
             let out = client.send_event_to(relays, &wrap).await.map_err(conn)?;
             if out.success.is_empty() {
-                return Err(BackendError::Connection("no relay accepted the message".into()));
+                return Err(BackendError::Connection(
+                    "no relay accepted the message".into(),
+                ));
             }
         }
         if let Some(id) = rumor.id {
@@ -821,15 +1102,20 @@ mod tests {
     }
 
     async fn wrap(from: &Keys, to: &Keys, rumor: EventBuilder) -> NostrEvent {
-        EventBuilder::gift_wrap(from, &to.public_key(), rumor.build(from.public_key()), []).await.unwrap()
+        EventBuilder::gift_wrap(from, &to.public_key(), rumor.build(from.public_key()), [])
+            .await
+            .unwrap()
     }
 
     #[tokio::test]
     async fn wrap_round_trips_and_carries_subject_and_reply() {
         let (a, b) = (keys(1), keys(2));
         let parent = EventId::all_zeros();
-        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "hello")
-            .tags([Tag::public_key(b.public_key()), Tag::parse(["subject", "Plans"]).unwrap(), Tag::event(parent)]);
+        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "hello").tags([
+            Tag::public_key(b.public_key()),
+            Tag::parse(["subject", "Plans"]).unwrap(),
+            Tag::event(parent),
+        ]);
         let w = wrap(&a, &b, rumor).await;
         assert_eq!(w.kind, Kind::GiftWrap);
         assert_ne!(w.pubkey, a.public_key());
@@ -839,16 +1125,28 @@ mod tests {
         assert_eq!(dm.subject.as_deref(), Some("Plans"));
         assert_eq!(dm.reply_to, Some(parent));
         assert_eq!(dm.to, vec![b.public_key()]);
-        assert_eq!(open_wrap(&a, &w).await.unwrap_err(), Rejected::Undecryptable);
+        assert_eq!(
+            open_wrap(&a, &w).await.unwrap_err(),
+            Rejected::Undecryptable
+        );
     }
 
     #[tokio::test]
     async fn seal_pubkey_mismatch_is_rejected() {
         let (a, b, c) = (keys(1), keys(2), keys(3));
-        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "forged").tags([Tag::public_key(b.public_key())]).build(c.public_key());
-        let seal = EventBuilder::seal(&a, &b.public_key(), rumor).await.unwrap().sign_with_keys(&a).unwrap();
+        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "forged")
+            .tags([Tag::public_key(b.public_key())])
+            .build(c.public_key());
+        let seal = EventBuilder::seal(&a, &b.public_key(), rumor)
+            .await
+            .unwrap()
+            .sign_with_keys(&a)
+            .unwrap();
         let w = EventBuilder::gift_wrap_from_seal(&b.public_key(), &seal, []).unwrap();
-        assert_eq!(open_wrap(&b, &w).await.unwrap_err(), Rejected::SenderMismatch);
+        assert_eq!(
+            open_wrap(&b, &w).await.unwrap_err(),
+            Rejected::SenderMismatch
+        );
     }
 
     #[tokio::test]
@@ -857,18 +1155,28 @@ mod tests {
         let w = wrap(&a, &b, EventBuilder::text_note("note")).await;
         assert_eq!(open_wrap(&b, &w).await.unwrap_err(), Rejected::WrongKind);
         let plain = EventBuilder::text_note("x").sign_with_keys(&a).unwrap();
-        assert_eq!(open_wrap(&b, &plain).await.unwrap_err(), Rejected::NotGiftWrap);
+        assert_eq!(
+            open_wrap(&b, &plain).await.unwrap_err(),
+            Rejected::NotGiftWrap
+        );
     }
 
     #[tokio::test]
     async fn two_wraps_of_one_rumor_dedupe_by_rumor_id() {
         let (a, b) = (keys(1), keys(2));
-        let mut rumor = EventBuilder::new(Kind::PrivateDirectMessage, "once").tags([Tag::public_key(b.public_key())]).build(a.public_key());
+        let mut rumor = EventBuilder::new(Kind::PrivateDirectMessage, "once")
+            .tags([Tag::public_key(b.public_key())])
+            .build(a.public_key());
         rumor.ensure_id();
-        let w1 = EventBuilder::gift_wrap(&a, &b.public_key(), rumor.clone(), []).await.unwrap();
-        let w2 = EventBuilder::gift_wrap(&a, &b.public_key(), rumor, []).await.unwrap();
+        let w1 = EventBuilder::gift_wrap(&a, &b.public_key(), rumor.clone(), [])
+            .await
+            .unwrap();
+        let w2 = EventBuilder::gift_wrap(&a, &b.public_key(), rumor, [])
+            .await
+            .unwrap();
         assert_ne!(w1.id, w2.id);
-        let mut backend = NostrBackend::new(NostrConfig::new(&b.secret_key().to_secret_hex(), vec![])).unwrap();
+        let mut backend =
+            NostrBackend::new(NostrConfig::new(&b.secret_key().to_secret_hex(), vec![])).unwrap();
         assert!(backend.insert(open_wrap(&b, &w1).await.unwrap()));
         assert!(!backend.insert(open_wrap(&b, &w2).await.unwrap()));
         assert_eq!(backend.msgs.len(), 1);
@@ -876,18 +1184,39 @@ mod tests {
 
     #[test]
     fn thread_key_ignores_order_and_reply_prefixes_but_not_people() {
-        let (a, b, c) = (keys(1).public_key(), keys(2).public_key(), keys(3).public_key());
-        assert_eq!(thread_key(&[a, b], Some("Plans")), thread_key(&[b, a, a], Some("Re: plans")));
-        assert_ne!(thread_key(&[a, b], Some("Plans")), thread_key(&[a, c], Some("Plans")));
-        assert_ne!(thread_key(&[a, b], Some("Plans")), thread_key(&[a, b], Some("Other")));
-        assert_ne!(thread_key(&[a, b], None), thread_key(&[a, b], Some("Plans")));
+        let (a, b, c) = (
+            keys(1).public_key(),
+            keys(2).public_key(),
+            keys(3).public_key(),
+        );
+        assert_eq!(
+            thread_key(&[a, b], Some("Plans")),
+            thread_key(&[b, a, a], Some("Re: plans"))
+        );
+        assert_ne!(
+            thread_key(&[a, b], Some("Plans")),
+            thread_key(&[a, c], Some("Plans"))
+        );
+        assert_ne!(
+            thread_key(&[a, b], Some("Plans")),
+            thread_key(&[a, b], Some("Other"))
+        );
+        assert_ne!(
+            thread_key(&[a, b], None),
+            thread_key(&[a, b], Some("Plans"))
+        );
     }
 
     #[test]
     fn file_encryption_round_trips_and_rejects_tampering() {
         let (key, nonce) = ([7u8; 32], [9u8; 12]);
         let cipher = encrypt_file(&key, &nonce, b"secret bytes").unwrap();
-        let file = FileRef { url: "http://x/f.txt".into(), mime: "text/plain".into(), key: key.to_vec(), nonce: nonce.to_vec() };
+        let file = FileRef {
+            url: "http://x/f.txt".into(),
+            mime: "text/plain".into(),
+            key: key.to_vec(),
+            nonce: nonce.to_vec(),
+        };
         assert_eq!(decrypt_file(&file, &cipher).unwrap(), b"secret bytes");
         let mut bad = cipher.clone();
         bad[0] ^= 1;
@@ -899,7 +1228,10 @@ mod tests {
         let k = keys(5).public_key();
         assert_eq!(parse_key(&address_of(&k)), Some(k));
         assert_eq!(parse_key(&k.to_hex()), Some(k));
-        assert_eq!(parse_key(&format!("nostr:{}", k.to_bech32().unwrap())), Some(k));
+        assert_eq!(
+            parse_key(&format!("nostr:{}", k.to_bech32().unwrap())),
+            Some(k)
+        );
         assert_eq!(parse_key("alice@example.com"), None);
     }
 
@@ -916,10 +1248,18 @@ mod tests {
     #[tokio::test]
     async fn profile_picture_and_verified_nip05_become_headers() {
         let (a, b) = (keys(1), keys(2));
-        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "hi").tags([Tag::public_key(b.public_key())]);
+        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "hi")
+            .tags([Tag::public_key(b.public_key())]);
         let dm = open_wrap(&b, &wrap(&a, &b, rumor).await).await.unwrap();
         let mut names = Names::default();
-        names.set(a.public_key(), Profile { name: Some("Alice".into()), picture: Some("https://img.example/a.png".into()), nip05: Some("alice@example.com".into()) });
+        names.set(
+            a.public_key(),
+            Profile {
+                name: Some("Alice".into()),
+                picture: Some("https://img.example/a.png".into()),
+                nip05: Some("alice@example.com".into()),
+            },
+        );
         let raw = String::from_utf8(render(&dm, &names, None)).unwrap();
         assert!(raw.contains("X-Nostr-Picture: https://img.example/a.png\r\n"));
         assert!(raw.contains("X-Nostr-Nip05: alice@example.com\r\n"));
@@ -936,12 +1276,21 @@ mod tests {
     #[tokio::test]
     async fn rendered_message_parses_with_thread_references() {
         let (a, b) = (keys(1), keys(2));
-        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "héllo there").tags([Tag::public_key(b.public_key()), Tag::parse(["subject", "Plans"]).unwrap()]);
+        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "héllo there").tags([
+            Tag::public_key(b.public_key()),
+            Tag::parse(["subject", "Plans"]).unwrap(),
+        ]);
         let dm = open_wrap(&b, &wrap(&a, &b, rumor).await).await.unwrap();
         let raw = render(&dm, &Names::default(), None);
         let parsed = mail_parser::MessageParser::default().parse(&raw).unwrap();
         assert_eq!(parsed.subject(), Some("Plans"));
         assert_eq!(parsed.body_text(0).unwrap().trim(), "héllo there");
-        assert!(parsed.references().unwrap().iter().any(|r| r == dm.thread()));
+        assert!(
+            parsed
+                .references()
+                .unwrap()
+                .iter()
+                .any(|r| r == dm.thread())
+        );
     }
 }

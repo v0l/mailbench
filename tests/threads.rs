@@ -17,21 +17,39 @@ impl Backend for Offline {
     }
 }
 
-fn message(uid: u32, id: &str, refs: &[&str], subject: &str, from: &str, date: i64) -> MessageSummary {
+fn message(
+    uid: u32,
+    id: &str,
+    refs: &[&str],
+    subject: &str,
+    from: &str,
+    date: i64,
+) -> MessageSummary {
     MessageSummary {
         uid,
         subject: Some(subject.into()),
-        from: vec![Address { name: None, address: from.into() }],
+        from: vec![Address {
+            name: None,
+            address: from.into(),
+        }],
         date: Some(date),
         message_id: Some(id.into()),
         references: refs.iter().map(|r| r.to_string()).collect(),
-        flags: Flags { seen: uid != 2, ..Default::default() },
+        flags: Flags {
+            seen: uid != 2,
+            ..Default::default()
+        },
         ..Default::default()
     }
 }
 
 fn folder(name: &str, role: FolderRole) -> Folder {
-    Folder { name: name.into(), delimiter: None, role: Some(role), selectable: true }
+    Folder {
+        name: name.into(),
+        delimiter: None,
+        role: Some(role),
+        selectable: true,
+    }
 }
 
 #[test]
@@ -41,7 +59,11 @@ fn a_reply_in_sent_joins_the_inbox_thread_as_one_row() {
     {
         let store = Store::create(&path, None, Some(("pw", KdfParams::fast()))).unwrap();
         let mut sink = StoreSink::new(&store, "acct", true);
-        sink.put_folders(&[folder("INBOX", FolderRole::Inbox), folder("Sent", FolderRole::Sent)]).unwrap();
+        sink.put_folders(&[
+            folder("INBOX", FolderRole::Inbox),
+            folder("Sent", FolderRole::Sent),
+        ])
+        .unwrap();
         sink.put_summaries(
             "INBOX",
             &[
@@ -51,14 +73,40 @@ fn a_reply_in_sent_joins_the_inbox_thread_as_one_row() {
             ],
         )
         .unwrap();
-        sink.put_summaries("Sent", &[message(1, "<b@x>", &["<a@x>"], "Re: Plan", "me@x", 2000)]).unwrap();
-        sink.put_token("INBOX", &SyncToken { uid_validity: 1, uid_next: 4, highest_mod_seq: None }).unwrap();
-        sink.put_token("Sent", &SyncToken { uid_validity: 1, uid_next: 2, highest_mod_seq: None }).unwrap();
+        sink.put_summaries(
+            "Sent",
+            &[message(1, "<b@x>", &["<a@x>"], "Re: Plan", "me@x", 2000)],
+        )
+        .unwrap();
+        sink.put_token(
+            "INBOX",
+            &SyncToken {
+                uid_validity: 1,
+                uid_next: 4,
+                highest_mod_seq: None,
+            },
+        )
+        .unwrap();
+        sink.put_token(
+            "Sent",
+            &SyncToken {
+                uid_validity: 1,
+                uid_next: 2,
+                highest_mod_seq: None,
+            },
+        )
+        .unwrap();
     }
     let store = Store::open(&path, &[Unlock::Password("pw")]).unwrap();
     let real = RealStore::open(
         store,
-        vec![AccountSetup { id: "acct".into(), name: "t".into(), address: "me@x".into(), sender: String::new(), backend: Box::new(Offline) }],
+        vec![AccountSetup {
+            id: "acct".into(),
+            name: "t".into(),
+            address: "me@x".into(),
+            sender: String::new(),
+            backend: Box::new(Offline),
+        }],
     );
     let inbox = Query::new(ms::Folder::Inbox);
     let started = Instant::now();
@@ -74,5 +122,8 @@ fn a_reply_in_sent_joins_the_inbox_thread_as_one_row() {
     let thread = real.thread(page.items[0].id);
     assert_eq!(thread.len(), 3);
     let folders: Vec<_> = thread.iter().map(|t| t.folder.clone()).collect();
-    assert_eq!(folders, vec![ms::Folder::Inbox, ms::Folder::Sent, ms::Folder::Inbox]);
+    assert_eq!(
+        folders,
+        vec![ms::Folder::Inbox, ms::Folder::Sent, ms::Folder::Inbox]
+    );
 }

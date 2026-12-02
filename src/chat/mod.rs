@@ -11,5 +11,5 @@ pub use controller::ChatController;
 pub use events::{ChatState, Outcome, Touched};
 pub use fake::{FakeChat, FakeHandle};
 pub use model::*;
-pub use ui::{ChatExit, ChatView};
 pub use store::{ChatStore, Queued};
+pub use ui::{ChatExit, ChatView};

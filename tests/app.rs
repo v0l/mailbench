@@ -25,7 +25,8 @@ fn harness(store: FakeStore) -> Harness<'static, (bool, App)> {
 fn harness_sized(store: FakeStore, size: egui::Vec2) -> Harness<'static, (bool, App)> {
     let mut app = App::with_store(Box::new(store));
     app.selected = 0;
-    let mut h = Harness::builder().renderer(quiet_renderer())
+    let mut h = Harness::builder()
+        .renderer(quiet_renderer())
         .with_size(size)
         .with_pixels_per_point(1.0)
         .build_ui_state(
@@ -74,7 +75,8 @@ fn phone_width_shows_one_pane_at_a_time() {
 fn tapping_a_row_once_opens_the_reader_at_phone_width() {
     let mut h = harness_sized(FakeStore::concept(), egui::vec2(390.0, 844.0));
     assert!(!h.state().1.reader_focus);
-    h.get_by_label_contains("Tomás Rivera Rev C stencil quote").click();
+    h.get_by_label_contains("Tomás Rivera Rev C stencil quote")
+        .click();
     h.run();
     h.run();
     assert!(h.state().1.reader_focus);
@@ -103,15 +105,22 @@ fn picking_a_folder_at_phone_width_closes_the_folder_view() {
 #[test]
 fn composer_fits_at_phone_width() {
     let mut h = harness_sized(FakeStore::concept(), egui::vec2(390.0, 844.0));
-    h.get_by_label_contains("Tomás Rivera Rev C stencil quote").click();
+    h.get_by_label_contains("Tomás Rivera Rev C stencil quote")
+        .click();
     h.run();
     h.key_press(egui::Key::R);
     h.run();
     h.run();
     let send = h.get_by_label("send").rect();
     let discard = h.get_by_label("discard").rect();
-    assert!(send.right() <= 390.0 && send.bottom() <= 844.0, "send at {send:?}");
-    assert!(discard.right() <= 390.0 && discard.bottom() <= 844.0, "discard at {discard:?}");
+    assert!(
+        send.right() <= 390.0 && send.bottom() <= 844.0,
+        "send at {send:?}"
+    );
+    assert!(
+        discard.right() <= 390.0 && discard.bottom() <= 844.0,
+        "discard at {discard:?}"
+    );
     let img = h.render().expect("render");
     img.save(out_dir().join("phone-composer.png")).unwrap();
 }
@@ -130,7 +139,10 @@ fn focus_body(h: &mut Harness<'static, (bool, App)>) {
 
 #[test]
 fn formatted_composer_renders_at_desktop_and_phone_width() {
-    for (size, name) in [(egui::vec2(1280.0, 800.0), "composer-formatted"), (egui::vec2(390.0, 844.0), "phone-composer-formatted")] {
+    for (size, name) in [
+        (egui::vec2(1280.0, 800.0), "composer-formatted"),
+        (egui::vec2(390.0, 844.0), "phone-composer-formatted"),
+    ] {
         let mut h = harness_sized(FakeStore::concept(), size);
         open_blank_composer(&mut h);
         {
@@ -142,7 +154,10 @@ fn formatted_composer_renders_at_desktop_and_phone_width() {
         h.run();
         h.run();
         let send = h.get_by_label("send").rect();
-        assert!(send.right() <= size.x && send.bottom() <= size.y, "send at {send:?}");
+        assert!(
+            send.right() <= size.x && send.bottom() <= size.y,
+            "send at {send:?}"
+        );
         let img = h.render().expect("render");
         img.save(out_dir().join(format!("{name}.png"))).unwrap();
     }
@@ -175,7 +190,10 @@ fn ctrl_enter_sends_and_does_not_insert_a_newline() {
     h.run();
     let app = &h.state().1;
     assert!(app.draft.is_none());
-    assert_eq!(app.store.list(&Query::new(Folder::Sent), 0, 10).items.len(), 1);
+    assert_eq!(
+        app.store.list(&Query::new(Folder::Sent), 0, 10).items.len(),
+        1
+    );
 }
 
 #[test]
@@ -233,7 +251,12 @@ fn the_list_button_prefixes_the_line() {
 }
 
 fn inbox_ids(app: &App) -> Vec<MessageId> {
-    app.store.list(&Query::new(Folder::Inbox), 0, 100_000).items.iter().map(|s| s.id).collect()
+    app.store
+        .list(&Query::new(Folder::Inbox), 0, 100_000)
+        .items
+        .iter()
+        .map(|s| s.id)
+        .collect()
 }
 
 #[test]
@@ -241,7 +264,11 @@ fn list_shows_rows_and_counts() {
     let h = harness(FakeStore::concept());
     let app = &h.state().1;
     assert_eq!(app.store.counts(&Query::new(Folder::Inbox)).all, 30);
-    assert!(app.rendered_rows >= 20 && app.rendered_rows <= 30, "{}", app.rendered_rows);
+    assert!(
+        app.rendered_rows >= 20 && app.rendered_rows <= 30,
+        "{}",
+        app.rendered_rows
+    );
     h.get_by_label_contains("Tomás Rivera Rev C stencil quote");
 }
 
@@ -250,7 +277,11 @@ fn ten_thousand_messages_paint_only_the_viewport() {
     let h = harness(FakeStore::bulk(10_000));
     let app = &h.state().1;
     assert_eq!(app.store.counts(&Query::new(Folder::Inbox)).all, 10_000);
-    assert!(app.rendered_rows > 10 && app.rendered_rows <= 40, "{}", app.rendered_rows);
+    assert!(
+        app.rendered_rows > 10 && app.rendered_rows <= 40,
+        "{}",
+        app.rendered_rows
+    );
 }
 
 #[test]
@@ -344,7 +375,10 @@ fn sending_a_reply_files_it_in_sent() {
     h.run();
     let app = &h.state().1;
     assert!(app.draft.is_none());
-    assert_eq!(app.store.list(&Query::new(Folder::Sent), 0, 10).items.len(), 1);
+    assert_eq!(
+        app.store.list(&Query::new(Folder::Sent), 0, 10).items.len(),
+        1
+    );
 }
 
 #[test]
@@ -353,7 +387,8 @@ fn slash_focuses_search_and_filters() {
     h.key_press(egui::Key::Slash);
     h.run();
     h.run();
-    h.get_by_role(egui::accesskit::Role::TextInput).type_text("partsbin");
+    h.get_by_role(egui::accesskit::Role::TextInput)
+        .type_text("partsbin");
     h.run();
     h.run();
     let app = &h.state().1;
@@ -378,7 +413,9 @@ fn go_archive_chord_and_unread_filter() {
 }
 
 fn out_dir() -> PathBuf {
-    let d = std::env::var_os("SCREENS_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens"));
+    let d = std::env::var_os("SCREENS_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens"));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
@@ -388,7 +425,10 @@ fn spoof_headers() -> Headers {
     Headers {
         spoof: vec![
             NameHasOtherAddress("support@paypal.com".into()),
-            Lookalike { domain: "xn--ypal-43d9g.com".into(), resembles: "paypal.com".into() },
+            Lookalike {
+                domain: "xn--ypal-43d9g.com".into(),
+                resembles: "paypal.com".into(),
+            },
             FirstTimeSender,
         ],
         ..Default::default()
@@ -409,14 +449,18 @@ fn spoof_reader(size: egui::Vec2, name: &str) {
 fn crypt_headers() -> Headers {
     use mailbench::crypt::{SignerCert, SmimeState, SmimeVerdict};
     Headers {
-        decrypt_note: Some((false, "could not decrypt: no imported key can open this message".into())),
+        decrypt_note: Some((
+            false,
+            "could not decrypt: no imported key can open this message".into(),
+        )),
         smime: Some(SmimeVerdict {
             state: SmimeState::Untrusted("unable to get local issuer certificate".into()),
             signer: Some(SignerCert {
                 subject: "CN=Ada Lovelace".into(),
                 issuer: "CN=Example Root CA".into(),
                 emails: vec!["ada@example.com".into()],
-                fingerprint: "ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12".into(),
+                fingerprint: "ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12"
+                    .into(),
                 not_before: "Jan  1 00:00:00 2026 GMT".into(),
                 not_after: "Jan  1 00:00:00 2027 GMT".into(),
                 expired: false,
@@ -475,8 +519,16 @@ fn crypt_chips_and_certificate_render_on_phone() {
 fn pgp_chips_render_on_desktop_and_phone() {
     use mailbench::openpgp::PgpState::*;
     for (state, label) in [(Good, "good"), (Bad, "bad"), (UnknownKey, "unknown")] {
-        pgp_reader(egui::vec2(1280.0, 800.0), &format!("pgp-{label}.png"), state.clone());
-        pgp_reader(egui::vec2(390.0, 844.0), &format!("phone-pgp-{label}.png"), state);
+        pgp_reader(
+            egui::vec2(1280.0, 800.0),
+            &format!("pgp-{label}.png"),
+            state.clone(),
+        );
+        pgp_reader(
+            egui::vec2(390.0, 844.0),
+            &format!("phone-pgp-{label}.png"),
+            state,
+        );
     }
 }
 
@@ -498,7 +550,12 @@ fn save(h: &mut Harness<'static, (bool, App)>, name: &str) {
 }
 
 fn head_of(h: &Harness<'static, (bool, App)>) -> MessageId {
-    h.state().1.store.list(&Query::new(Folder::Inbox), 0, 1).items[0].id
+    h.state()
+        .1
+        .store
+        .list(&Query::new(Folder::Inbox), 0, 1)
+        .items[0]
+        .id
 }
 
 #[test]
@@ -545,14 +602,24 @@ fn copy_has_no_em_or_en_dashes() {
         "src/mailstore.rs",
         "docs/design.md",
     ] {
-        let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(f)).unwrap();
-        assert!(!text.contains('\u{2014}') && !text.contains('\u{2013}'), "{f}");
+        let text =
+            std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(f)).unwrap();
+        assert!(
+            !text.contains('\u{2014}') && !text.contains('\u{2013}'),
+            "{f}"
+        );
     }
 }
 
 fn unread_row(app: &App) -> (usize, MessageId, String) {
     let items = app.store.list(&Query::new(Folder::Inbox), 0, 100).items;
-    let i = items.iter().enumerate().skip(1).find(|(_, s)| s.unread && s.thread == 1).map(|(i, _)| i).unwrap();
+    let i = items
+        .iter()
+        .enumerate()
+        .skip(1)
+        .find(|(_, s)| s.unread && s.thread == 1)
+        .map(|(i, _)| i)
+        .unwrap();
     (i, items[i].id, items[i].subject.clone())
 }
 
@@ -634,9 +701,20 @@ fn a_three_message_thread_opens_collapsed_and_expands_an_older_message() {
     let mut h = harness(FakeStore::concept());
     let head = inbox_ids(&h.state().1)[0];
     assert_eq!(h.state().1.store.thread(head).len(), 3);
-    assert_eq!(h.state().1.store.list(&Query::new(Folder::Inbox), 0, 1).items[0].thread, 3);
+    assert_eq!(
+        h.state()
+            .1
+            .store
+            .list(&Query::new(Folder::Inbox), 0, 1)
+            .items[0]
+            .thread,
+        3
+    );
     h.get_by_label_contains("Quote attached");
-    assert!(h.query_by_label_contains("I can fix both on our side").is_none());
+    assert!(
+        h.query_by_label_contains("I can fix both on our side")
+            .is_none()
+    );
     let older = h.state().1.store.thread(head)[0].summary.id;
     h.get_by_label_contains("Wed 15 Nov 16:20").click();
     h.run();
@@ -649,7 +727,14 @@ fn a_three_message_thread_opens_collapsed_and_expands_an_older_message() {
 fn archiving_from_the_list_takes_the_whole_thread_and_the_reader_takes_one() {
     let mut h = harness(FakeStore::concept());
     let head = inbox_ids(&h.state().1)[0];
-    let ids: Vec<_> = h.state().1.store.thread(head).iter().map(|t| t.summary.id).collect();
+    let ids: Vec<_> = h
+        .state()
+        .1
+        .store
+        .thread(head)
+        .iter()
+        .map(|t| t.summary.id)
+        .collect();
     h.key_press(egui::Key::E);
     h.run();
     for id in &ids {
@@ -691,7 +776,10 @@ fn save_as_writes_the_attachment_bytes_to_the_chosen_path() {
     h.run();
     h.get_by_label("save as").click();
     h.run();
-    assert_eq!(std::fs::read(&target).unwrap(), b"fake content of stencil-quote-revc.pdf");
+    assert_eq!(
+        std::fs::read(&target).unwrap(),
+        b"fake content of stencil-quote-revc.pdf"
+    );
 }
 
 const TINY_PDF: &str = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<<>>>>endobj\n4 0 obj<</Length 30>>stream\n1 0 0 rg 0 0 100 100 re f\nendstream\nendobj\ntrailer<</Root 1 0 R/Size 5>>\n";
@@ -700,7 +788,10 @@ const TINY_PDF: &str = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 
 fn a_pdf_attachment_shows_a_preview_image_in_the_reader() {
     let mut h = harness(FakeStore::concept());
     assert!(h.query_by_role(egui::accesskit::Role::Image).is_none());
-    let mut h = harness(FakeStore::concept().with_attachment_bytes("stencil-quote-revc.pdf", TINY_PDF.as_bytes().to_vec()));
+    let mut h = harness(
+        FakeStore::concept()
+            .with_attachment_bytes("stencil-quote-revc.pdf", TINY_PDF.as_bytes().to_vec()),
+    );
     h.run();
     assert!(h.query_by_role(egui::accesskit::Role::Image).is_some());
 }
@@ -716,7 +807,8 @@ fn shift_s_saves_every_attachment_as_a_zip() {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(&target).unwrap()).unwrap();
     assert_eq!(zip.len(), 2);
     let mut text = String::new();
-    std::io::Read::read_to_string(&mut zip.by_name("revc-paste-layer.zip").unwrap(), &mut text).unwrap();
+    std::io::Read::read_to_string(&mut zip.by_name("revc-paste-layer.zip").unwrap(), &mut text)
+        .unwrap();
     assert_eq!(text, "fake content of revc-paste-layer.zip");
 }
 
@@ -739,7 +831,10 @@ fn o_writes_a_private_copy_and_says_so() {
     h.run();
     let paths = opened.lock().unwrap().clone();
     assert_eq!(paths.len(), 1);
-    assert_eq!(std::fs::read(&paths[0]).unwrap(), b"fake content of stencil-quote-revc.pdf");
+    assert_eq!(
+        std::fs::read(&paths[0]).unwrap(),
+        b"fake content of stencil-quote-revc.pdf"
+    );
     assert!(h.state().1.notice.as_ref().unwrap().contains("plain copy"));
 }
 
@@ -750,7 +845,9 @@ fn o_and_shift_s_act_on_the_focused_older_message_while_the_newest_is_shown() {
     let opened = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let store = FakeStore::concept();
     let head = store.list(&Query::new(Folder::Inbox), 0, 1).items[0].id;
-    let store = store.without_attachments(head).with_older_attachment(head, 0, "older-notes.pdf");
+    let store = store
+        .without_attachments(head)
+        .with_older_attachment(head, 0, "older-notes.pdf");
     let mut h = harness(store);
     let older = h.state().1.store.thread(head)[0].summary.id;
     {
@@ -778,7 +875,10 @@ fn o_and_shift_s_act_on_the_focused_older_message_while_the_newest_is_shown() {
     h.run();
     let paths = opened.lock().unwrap().clone();
     assert_eq!(paths.len(), 1);
-    assert_eq!(std::fs::read(&paths[0]).unwrap(), b"fake content of older-notes.pdf");
+    assert_eq!(
+        std::fs::read(&paths[0]).unwrap(),
+        b"fake content of older-notes.pdf"
+    );
     h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::S);
     h.run();
     let mut zip = zip::ZipArchive::new(std::fs::File::open(&target).unwrap()).unwrap();
@@ -838,12 +938,18 @@ fn o_and_save_as_act_on_the_expanded_older_message() {
     h.run();
     let paths = opened.lock().unwrap().clone();
     assert_eq!(paths.len(), 1);
-    assert_eq!(std::fs::read(&paths[0]).unwrap(), b"fake content of older-notes.pdf");
+    assert_eq!(
+        std::fs::read(&paths[0]).unwrap(),
+        b"fake content of older-notes.pdf"
+    );
     h.get_by_label_contains("older-notes.pdf").click();
     h.run();
     h.get_by_label("save as").click();
     h.run();
-    assert_eq!(std::fs::read(&target).unwrap(), b"fake content of older-notes.pdf");
+    assert_eq!(
+        std::fs::read(&target).unwrap(),
+        b"fake content of older-notes.pdf"
+    );
 }
 
 #[test]
@@ -865,11 +971,28 @@ fn open_disabled_writes_nothing() {
 #[test]
 fn reply_quotes_the_original_with_an_attribution_line() {
     let h = harness(FakeStore::concept());
-    let m = h.state().1.store.get(h.state().1.store.list(&Query::new(Folder::Inbox), 0, 1).items[0].id).unwrap();
+    let m = h
+        .state()
+        .1
+        .store
+        .get(
+            h.state()
+                .1
+                .store
+                .list(&Query::new(Folder::Inbox), 0, 1)
+                .items[0]
+                .id,
+        )
+        .unwrap();
     let d = mailbench::app::Draft::reply(&m, mailbench::app::Reply::One, "", &[], Vec::new(), None);
     assert!(d.body.contains(&format!("On {}, ", m.sent)));
     assert!(d.body.contains(" wrote:\n> "));
-    for line in d.body.lines().skip_while(|l| !l.ends_with("wrote:")).skip(1) {
+    for line in d
+        .body
+        .lines()
+        .skip_while(|l| !l.ends_with("wrote:"))
+        .skip(1)
+    {
         assert!(line.starts_with('>'), "{line}");
     }
 }
@@ -877,18 +1000,52 @@ fn reply_quotes_the_original_with_an_attribution_line() {
 #[test]
 fn reply_with_a_selection_quotes_only_the_selection() {
     let h = harness(FakeStore::concept());
-    let m = h.state().1.store.get(h.state().1.store.list(&Query::new(Folder::Inbox), 0, 1).items[0].id).unwrap();
-    let d = mailbench::app::Draft::reply(&m, mailbench::app::Reply::One, "", &[], Vec::new(), Some("just this line"));
+    let m = h
+        .state()
+        .1
+        .store
+        .get(
+            h.state()
+                .1
+                .store
+                .list(&Query::new(Folder::Inbox), 0, 1)
+                .items[0]
+                .id,
+        )
+        .unwrap();
+    let d = mailbench::app::Draft::reply(
+        &m,
+        mailbench::app::Reply::One,
+        "",
+        &[],
+        Vec::new(),
+        Some("just this line"),
+    );
     assert!(d.body.ends_with("wrote:\n> just this line"), "{}", d.body);
-    let f = mailbench::app::Draft::reply(&m, mailbench::app::Reply::Forward, "", &[], Vec::new(), Some("just this line"));
-    assert!(f.body.contains(&m.paragraphs[0]), "forward keeps the whole message");
+    let f = mailbench::app::Draft::reply(
+        &m,
+        mailbench::app::Reply::Forward,
+        "",
+        &[],
+        Vec::new(),
+        Some("just this line"),
+    );
+    assert!(
+        f.body.contains(&m.paragraphs[0]),
+        "forward keeps the whole message"
+    );
 }
 
 fn select_in_body(h: &mut Harness<'static, (bool, App)>, from: usize, to: usize) {
     let id = egui::Id::new(mailbench::kit::PLAIN_BODY);
     h.ctx.memory_mut(|m| m.request_focus(id));
     let mut state = egui::text_edit::TextEditState::load(&h.ctx, id).unwrap_or_default();
-    state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(from), egui::text::CCursor::new(to))));
+    state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::new(from),
+            egui::text::CCursor::new(to),
+        )));
     state.store(&h.ctx, id);
     h.run();
     h.run();
@@ -900,22 +1057,42 @@ fn pressing_r_with_text_selected_in_the_reader_quotes_only_that_text() {
     h.key_press(egui::Key::Enter);
     h.run();
     h.run();
-    let id = h.state().1.store.list(&Query::new(Folder::Inbox), 0, 1).items[0].id;
+    let id = h
+        .state()
+        .1
+        .store
+        .list(&Query::new(Folder::Inbox), 0, 1)
+        .items[0]
+        .id;
     let first = h.state().1.store.get(id).unwrap().paragraphs[0].clone();
     let picked: String = first.chars().take(12).collect();
     select_in_body(&mut h, 0, 12);
     h.key_press(egui::Key::R);
     h.run();
     h.run();
-    let d = h.state().1.draft.clone().expect("r opens a reply while the body has focus");
-    assert!(d.body.ends_with(&format!("wrote:\n> {}", picked.trim())), "{}", d.body);
-    assert!(!d.body.contains(&first[12..]), "the rest of the message was quoted");
+    let d = h
+        .state()
+        .1
+        .draft
+        .clone()
+        .expect("r opens a reply while the body has focus");
+    assert!(
+        d.body.ends_with(&format!("wrote:\n> {}", picked.trim())),
+        "{}",
+        d.body
+    );
+    assert!(
+        !d.body.contains(&first[12..]),
+        "the rest of the message was quoted"
+    );
 }
 
 #[test]
 fn the_reply_window_fits_the_screen_with_a_long_quote() {
     let mut store = FakeStore::concept();
-    let long = (0..400).map(|n| format!("line {n} of a very long message")).collect::<Vec<_>>();
+    let long = (0..400)
+        .map(|n| format!("line {n} of a very long message"))
+        .collect::<Vec<_>>();
     store.set_paragraphs(0, long);
     let mut h = harness(store);
     h.key_press(egui::Key::R);
@@ -923,8 +1100,14 @@ fn the_reply_window_fits_the_screen_with_a_long_quote() {
     h.run();
     let send = h.get_by_label("send").rect();
     let discard = h.get_by_label("discard").rect();
-    assert!(send.bottom() <= 800.0 && send.top() > 300.0, "send is at {send:?}");
-    assert!(discard.bottom() <= 800.0, "discard is off screen at {discard:?}");
+    assert!(
+        send.bottom() <= 800.0 && send.top() > 300.0,
+        "send is at {send:?}"
+    );
+    assert!(
+        discard.bottom() <= 800.0,
+        "discard is off screen at {discard:?}"
+    );
     let img = h.render().expect("render");
     img.save(out_dir().join("composer-long.png")).unwrap();
 }
@@ -944,13 +1127,32 @@ fn chinese_punctuation_and_emoji_render_with_a_fallback_font() {
 #[test]
 fn reply_sets_threading_headers_and_forward_does_not() {
     let h = harness(FakeStore::concept());
-    let mut m = h.state().1.store.get(h.state().1.store.list(&Query::new(Folder::Inbox), 0, 1).items[0].id).unwrap();
+    let mut m = h
+        .state()
+        .1
+        .store
+        .get(
+            h.state()
+                .1
+                .store
+                .list(&Query::new(Folder::Inbox), 0, 1)
+                .items[0]
+                .id,
+        )
+        .unwrap();
     m.message_id = Some("orig@x.test".into());
     m.references = vec!["root@x.test".into()];
     let r = mailbench::app::Draft::reply(&m, mailbench::app::Reply::One, "", &[], Vec::new(), None);
     assert_eq!(r.in_reply_to.as_deref(), Some("orig@x.test"));
     assert_eq!(r.references, vec!["root@x.test", "orig@x.test"]);
-    let f = mailbench::app::Draft::reply(&m, mailbench::app::Reply::Forward, "", &[], Vec::new(), None);
+    let f = mailbench::app::Draft::reply(
+        &m,
+        mailbench::app::Reply::Forward,
+        "",
+        &[],
+        Vec::new(),
+        None,
+    );
     assert!(f.in_reply_to.is_none());
     assert!(f.body.contains("---------- Forwarded message ----------"));
     assert!(f.body.contains("Subject: "));
@@ -990,7 +1192,10 @@ fn recipients_become_chips_and_autocomplete_fills_from_seen_addresses() {
     h.run();
     h.get_by_label_contains("a@x.test");
     h.get_by_label_contains("Rivera, Tomás");
-    assert_eq!(split_recipients("a@x.test, \"Rivera, Tomás\" <t@x.test>").len(), 2);
+    assert_eq!(
+        split_recipients("a@x.test, \"Rivera, Tomás\" <t@x.test>").len(),
+        2
+    );
     assert!(!h.state().1.store.suggest("rivera", 5).is_empty());
 }
 
@@ -1000,7 +1205,12 @@ fn attachments_are_listed_with_sizes_and_can_be_removed() {
     h.key_press(egui::Key::C);
     h.run();
     h.run();
-    h.state_mut().1.draft.as_mut().unwrap().attach_bytes("board.pdf", vec![1; 2500]);
+    h.state_mut()
+        .1
+        .draft
+        .as_mut()
+        .unwrap()
+        .attach_bytes("board.pdf", vec![1; 2500]);
     h.run();
     h.run();
     h.get_by_label_contains("board.pdf");
@@ -1023,13 +1233,19 @@ fn autosave_files_a_draft_and_resaves_in_place() {
     h.run();
     h.run();
     h.run();
-    assert_eq!(h.state().1.store.counts(&Query::new(Folder::Drafts)).all, before + 1);
+    assert_eq!(
+        h.state().1.store.counts(&Query::new(Folder::Drafts)).all,
+        before + 1
+    );
     assert!(h.state().1.draft.as_ref().unwrap().saved);
     h.state_mut().1.draft.as_mut().unwrap().subject = "autosaved again".into();
     h.run();
     h.run();
     h.run();
-    assert_eq!(h.state().1.store.counts(&Query::new(Folder::Drafts)).all, before + 1);
+    assert_eq!(
+        h.state().1.store.counts(&Query::new(Folder::Drafts)).all,
+        before + 1
+    );
 }
 
 #[test]
@@ -1043,11 +1259,17 @@ fn discarding_a_saved_draft_removes_it() {
     h.get_by_label("save draft").click();
     h.run();
     h.run();
-    assert_eq!(h.state().1.store.counts(&Query::new(Folder::Drafts)).all, before + 1);
+    assert_eq!(
+        h.state().1.store.counts(&Query::new(Folder::Drafts)).all,
+        before + 1
+    );
     h.get_by_label("discard").click();
     h.run();
     h.run();
-    assert_eq!(h.state().1.store.counts(&Query::new(Folder::Drafts)).all, before);
+    assert_eq!(
+        h.state().1.store.counts(&Query::new(Folder::Drafts)).all,
+        before
+    );
 }
 
 #[test]
@@ -1066,7 +1288,10 @@ fn undo_send_brings_the_message_back_into_the_composer() {
     h.run();
     let app = &h.state().1;
     assert!(app.draft.is_some());
-    assert_eq!(app.store.list(&Query::new(Folder::Sent), 0, 10).items.len(), 0);
+    assert_eq!(
+        app.store.list(&Query::new(Folder::Sent), 0, 10).items.len(),
+        0
+    );
 }
 
 #[test]
@@ -1086,8 +1311,19 @@ fn reply_from_a_thread_quotes_the_focused_message() {
     h.run();
     h.run();
     let d = h.state().1.draft.clone().unwrap();
-    assert!(d.body.contains(&format!("On {}, ", older.sent)), "{}", d.body);
-    assert!(d.body.contains(&format!("> {}", older.paragraphs[0].lines().next().unwrap())), "{}", d.body);
+    assert!(
+        d.body.contains(&format!("On {}, ", older.sent)),
+        "{}",
+        d.body
+    );
+    assert!(
+        d.body.contains(&format!(
+            "> {}",
+            older.paragraphs[0].lines().next().unwrap()
+        )),
+        "{}",
+        d.body
+    );
 }
 
 #[test]
@@ -1109,7 +1345,9 @@ fn dropped_files_are_attached_with_their_size_and_sent() {
     h.key_press(egui::Key::R);
     h.run();
     h.run();
-    h.input_mut().dropped_files.push(std::sync::Arc::new(Dropped(path)));
+    h.input_mut()
+        .dropped_files
+        .push(std::sync::Arc::new(Dropped(path)));
     h.run();
     h.run();
     h.get_by_label_contains("coupon.bin");
@@ -1119,8 +1357,17 @@ fn dropped_files_are_attached_with_their_size_and_sent() {
     h.get_by_label("send").click();
     h.run();
     h.run();
-    let sent = h.state().1.store.list(&Query::new(Folder::Sent), 0, 10).items[0].id;
-    assert_eq!(h.state().1.store.get(sent).unwrap().attachments[0].name, "coupon.bin");
+    let sent = h
+        .state()
+        .1
+        .store
+        .list(&Query::new(Folder::Sent), 0, 10)
+        .items[0]
+        .id;
+    assert_eq!(
+        h.state().1.store.get(sent).unwrap().attachments[0].name,
+        "coupon.bin"
+    );
 }
 
 #[test]
@@ -1132,7 +1379,8 @@ fn tab_completes_an_address_from_suggestions() {
     let to = h.get_by_role_and_label(egui::accesskit::Role::TextInput, "name or address");
     to.click();
     h.run();
-    h.get_by_role_and_label(egui::accesskit::Role::TextInput, "name or address").type_text("rivera");
+    h.get_by_role_and_label(egui::accesskit::Role::TextInput, "name or address")
+        .type_text("rivera");
     h.run();
     h.run();
     h.key_press(egui::Key::Tab);
@@ -1156,9 +1404,15 @@ fn shift_j_extends_the_marked_range_and_star_a_n_select_all_and_none() {
     let mut h = harness(FakeStore::concept());
     press(&mut h, egui::Key::J, egui::Modifiers::SHIFT);
     press(&mut h, egui::Key::J, egui::Modifiers::SHIFT);
-    assert_eq!(h.state().1.marked.iter().copied().collect::<Vec<_>>(), vec![0, 1, 2]);
+    assert_eq!(
+        h.state().1.marked.iter().copied().collect::<Vec<_>>(),
+        vec![0, 1, 2]
+    );
     press(&mut h, egui::Key::K, egui::Modifiers::SHIFT);
-    assert_eq!(h.state().1.marked.iter().copied().collect::<Vec<_>>(), vec![0, 1]);
+    assert_eq!(
+        h.state().1.marked.iter().copied().collect::<Vec<_>>(),
+        vec![0, 1]
+    );
     h.key_press(egui::Key::Escape);
     h.state_mut().1.marked.clear();
     h.event(egui::Event::Text("*".into()));
@@ -1203,7 +1457,10 @@ fn flagging_marked_rows_is_undone_by_z() {
     assert_ne!(before, after);
     h.key_press(egui::Key::Z);
     h.run();
-    assert_eq!(h.state().1.store.counts(&Query::new(Folder::Inbox)).flagged, before);
+    assert_eq!(
+        h.state().1.store.counts(&Query::new(Folder::Inbox)).flagged,
+        before
+    );
 }
 
 #[test]
@@ -1212,10 +1469,16 @@ fn shift_i_marks_every_message_in_the_folder_read_and_z_restores() {
     let before = h.state().1.store.counts(&Query::new(Folder::Inbox)).unread;
     assert!(before > 1);
     press(&mut h, egui::Key::I, egui::Modifiers::SHIFT);
-    assert_eq!(h.state().1.store.counts(&Query::new(Folder::Inbox)).unread, 0);
+    assert_eq!(
+        h.state().1.store.counts(&Query::new(Folder::Inbox)).unread,
+        0
+    );
     h.key_press(egui::Key::Z);
     h.run();
-    assert_eq!(h.state().1.store.counts(&Query::new(Folder::Inbox)).unread, before);
+    assert_eq!(
+        h.state().1.store.counts(&Query::new(Folder::Inbox)).unread,
+        before
+    );
 }
 
 #[test]
@@ -1228,7 +1491,10 @@ fn the_folder_context_menu_has_mark_all_as_read() {
     h.get_by_label("mark all as read").click();
     h.run();
     h.run();
-    assert_eq!(h.state().1.store.counts(&Query::new(Folder::Inbox)).unread, 0);
+    assert_eq!(
+        h.state().1.store.counts(&Query::new(Folder::Inbox)).unread,
+        0
+    );
 }
 
 #[test]
@@ -1240,7 +1506,10 @@ fn snoozing_marked_rows_uses_the_picker_and_moves_them_together() {
     h.get_by_label("snooze tomorrow 08:00").click();
     h.run();
     h.run();
-    assert_eq!(h.state().1.store.counts(&Query::new(Folder::Snoozed)).all, 3);
+    assert_eq!(
+        h.state().1.store.counts(&Query::new(Folder::Snoozed)).all,
+        3
+    );
     assert_eq!(h.state().1.store.counts(&Query::new(Folder::Inbox)).all, 27);
 }
 
@@ -1265,7 +1534,10 @@ fn clicking_a_label_with_spaces_quotes_it_in_the_query() {
     h.run();
     let app = &h.state().1;
     assert_eq!(app.search, "label:\"bench night\"");
-    assert_eq!(Parsed::parse(&app.search).label.as_deref(), Some("bench night"));
+    assert_eq!(
+        Parsed::parse(&app.search).label.as_deref(),
+        Some("bench night")
+    );
 }
 
 #[test]
@@ -1288,10 +1560,14 @@ fn html_harness(html: &str) -> Harness<'static, (bool, App)> {
 }
 
 fn copied(h: &Harness<'static, (bool, App)>) -> Option<String> {
-    h.output().platform_output.commands.iter().find_map(|c| match c {
-        egui::OutputCommand::CopyText(t) => Some(t.clone()),
-        _ => None,
-    })
+    h.output()
+        .platform_output
+        .commands
+        .iter()
+        .find_map(|c| match c {
+            egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        })
 }
 
 #[test]
@@ -1299,24 +1575,39 @@ fn copy_with_no_selection_copies_the_html_text() {
     let mut h = html_harness("<p>First paragraph here</p><p>Second paragraph</p>");
     h.event(egui::Event::Copy);
     h.step();
-    assert_eq!(copied(&h).as_deref(), Some("First paragraph here\nSecond paragraph"));
+    assert_eq!(
+        copied(&h).as_deref(),
+        Some("First paragraph here\nSecond paragraph")
+    );
 }
 
 #[test]
 fn dragging_selects_text_and_copy_takes_only_that() {
-    let mut h = html_harness("<body style=\"margin:0\"><p style=\"margin:0\">Selectable words</p><p style=\"margin:0\">Other line below</p></body>");
+    let mut h = html_harness(
+        "<body style=\"margin:0\"><p style=\"margin:0\">Selectable words</p><p style=\"margin:0\">Other line below</p></body>",
+    );
     let body = h.get_by_label("message body");
     let rect = body.rect();
     let start = rect.left_top() + egui::vec2(1.0, 6.0);
     let end = rect.left_top() + egui::vec2(400.0, 8.0);
     h.hover_at(start);
-    h.event(egui::Event::PointerButton { pos: start, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.event(egui::Event::PointerButton {
+        pos: start,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
     h.run();
     for step in 1..=8 {
         h.hover_at(start + (end - start) * (step as f32 / 8.0));
         h.run();
     }
-    h.event(egui::Event::PointerButton { pos: end, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.event(egui::Event::PointerButton {
+        pos: end,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
     h.run();
     h.event(egui::Event::Copy);
     h.step();
@@ -1336,9 +1627,22 @@ fn trusting_a_sender_loads_images_without_asking_again() {
 #[test]
 fn rebound_archive_key_archives_and_the_hint_bar_shows_it() {
     let mut h = harness(FakeStore::concept());
-    h.state_mut().1.prefs.keys.set("archive", egui::Key::B).unwrap();
+    h.state_mut()
+        .1
+        .prefs
+        .keys
+        .set("archive", egui::Key::B)
+        .unwrap();
     h.run();
-    assert!(h.state().1.prefs.keys.hint_items().iter().any(|(k, a)| k == "b" && a == "archive"));
+    assert!(
+        h.state()
+            .1
+            .prefs
+            .keys
+            .hint_items()
+            .iter()
+            .any(|(k, a)| k == "b" && a == "archive")
+    );
     let first = inbox_ids(&h.state().1)[0];
     h.key_press(egui::Key::E);
     h.run();
@@ -1375,7 +1679,11 @@ fn compact_density_fits_more_rows_than_comfortable() {
     h.state_mut().1.prefs.density = mailbench::prefs::Density::Compact;
     h.run();
     h.run();
-    assert!(h.state().1.rendered_rows > comfortable, "{} vs {comfortable}", h.state().1.rendered_rows);
+    assert!(
+        h.state().1.rendered_rows > comfortable,
+        "{} vs {comfortable}",
+        h.state().1.rendered_rows
+    );
 }
 
 #[test]
@@ -1387,11 +1695,15 @@ fn default_reading_zoom_seeds_the_html_zoom() {
     assert!(h.state().1.html_state.zoom.values().all(|z| *z == 1500));
 }
 
-fn wide_harness(store: FakeStore, app_setup: impl FnOnce(&mut App)) -> Harness<'static, (bool, App)> {
+fn wide_harness(
+    store: FakeStore,
+    app_setup: impl FnOnce(&mut App),
+) -> Harness<'static, (bool, App)> {
     let mut app = App::with_store(Box::new(store));
     app.selected = 0;
     app_setup(&mut app);
-    let mut h = Harness::builder().renderer(quiet_renderer())
+    let mut h = Harness::builder()
+        .renderer(quiet_renderer())
         .with_size(egui::vec2(1920.0, 1080.0))
         .with_step_dt(0.02)
         .with_pixels_per_point(1.0)
@@ -1434,17 +1746,32 @@ fn full_width_reader_fills_the_pane_for_plain_and_html_mail() {
         let h = wide_harness(store, |_| {});
         let app = &h.state().1;
         assert!(app.reader_pane_w > 900.0, "{}", app.reader_pane_w);
-        assert!(app.reader_content_w >= app.reader_pane_w - 20.0, "{} of {}", app.reader_content_w, app.reader_pane_w);
+        assert!(
+            app.reader_content_w >= app.reader_pane_w - 20.0,
+            "{} of {}",
+            app.reader_content_w,
+            app.reader_pane_w
+        );
     }
 }
 
 #[test]
 fn comfortable_reader_width_keeps_the_old_cap() {
     for (store, cap) in [(plain_store(), 604.0), (html_store(), 820.0)] {
-        let h = wide_harness(store, |app| app.prefs.reading.reader_width = mailbench::prefs::ReaderWidth::Comfortable);
+        let h = wide_harness(store, |app| {
+            app.prefs.reading.reader_width = mailbench::prefs::ReaderWidth::Comfortable
+        });
         let app = &h.state().1;
-        assert!(app.reader_content_w <= cap + 0.5, "{}", app.reader_content_w);
-        assert!(app.reader_content_w > cap - 40.0, "{}", app.reader_content_w);
+        assert!(
+            app.reader_content_w <= cap + 0.5,
+            "{}",
+            app.reader_content_w
+        );
+        assert!(
+            app.reader_content_w > cap - 40.0,
+            "{}",
+            app.reader_content_w
+        );
     }
 }
 
@@ -1455,7 +1782,10 @@ fn w_toggles_the_reader_width() {
     h.run();
     h.run();
     let app = &h.state().1;
-    assert_eq!(app.prefs.reading.reader_width, mailbench::prefs::ReaderWidth::Comfortable);
+    assert_eq!(
+        app.prefs.reading.reader_width,
+        mailbench::prefs::ReaderWidth::Comfortable
+    );
     assert!(app.reader_content_w < 700.0);
 }
 
@@ -1515,8 +1845,18 @@ fn double_clicking_the_divider_resets_the_list_width() {
 fn a_wide_html_table_scrolls_instead_of_shrinking_below_legibility() {
     let mut store = FakeStore::concept();
     let id = store.list(&Query::new(Folder::Inbox), 0, 1).items[0].id;
-    store.set_html(id, "<body style=\"margin:0\"><table width=\"2400\"><tr><td>wide</td></tr></table></body>");
-    let h = wide_harness(store, |app| app.prefs.reading.reader_width = mailbench::prefs::ReaderWidth::Comfortable);
+    store.set_html(
+        id,
+        "<body style=\"margin:0\"><table width=\"2400\"><tr><td>wide</td></tr></table></body>",
+    );
+    let h = wide_harness(store, |app| {
+        app.prefs.reading.reader_width = mailbench::prefs::ReaderWidth::Comfortable
+    });
     let app = &h.state().1;
-    assert!(app.html_state.shown_width > app.reader_content_w + 100.0, "{} vs {}", app.html_state.shown_width, app.reader_content_w);
+    assert!(
+        app.html_state.shown_width > app.reader_content_w + 100.0,
+        "{} vs {}",
+        app.html_state.shown_width,
+        app.reader_content_w
+    );
 }

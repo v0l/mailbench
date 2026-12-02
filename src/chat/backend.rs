@@ -14,7 +14,12 @@ pub trait ChatBackend: Send {
 
     async fn rooms(&mut self) -> ChatResult<Vec<Room>>;
 
-    async fn history(&mut self, room: &RoomId, before: Option<&MessageId>, limit: usize) -> ChatResult<Vec<ChatMessage>>;
+    async fn history(
+        &mut self,
+        room: &RoomId,
+        before: Option<&MessageId>,
+        limit: usize,
+    ) -> ChatResult<Vec<ChatMessage>>;
 
     async fn send(&mut self, room: &RoomId, draft: &ChatDraft) -> ChatResult<ChatMessage>;
 
@@ -28,7 +33,13 @@ pub trait ChatBackend: Send {
         Err(ChatError::Unsupported("delete"))
     }
 
-    async fn react(&mut self, room: &RoomId, id: &MessageId, emoji: &str, on: bool) -> ChatResult<()> {
+    async fn react(
+        &mut self,
+        room: &RoomId,
+        id: &MessageId,
+        emoji: &str,
+        on: bool,
+    ) -> ChatResult<()> {
         let _ = (room, id, emoji, on);
         Err(ChatError::Unsupported("reactions"))
     }

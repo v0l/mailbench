@@ -20,10 +20,21 @@ impl Backend for Offline {
 
 fn open() -> (RealStore, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     let real = RealStore::open(
         store,
-        vec![AccountSetup { id: "acct".into(), name: "test".into(), address: "me@example.test".into(), sender: String::new(), backend: Box::new(Offline) }],
+        vec![AccountSetup {
+            id: "acct".into(),
+            name: "test".into(),
+            address: "me@example.test".into(),
+            sender: String::new(),
+            backend: Box::new(Offline),
+        }],
     );
     (real, dir)
 }
@@ -33,7 +44,10 @@ fn settle(real: &RealStore) -> u64 {
     let mut stable = Instant::now();
     let started = Instant::now();
     while stable.elapsed() < Duration::from_millis(1500) {
-        assert!(started.elapsed() < Duration::from_secs(30), "builds never settled");
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "builds never settled"
+        );
         std::thread::sleep(Duration::from_millis(20));
         let now = real.builds();
         if now != last {
@@ -53,7 +67,12 @@ fn a_burst_of_refreshes_causes_one_build() {
         std::thread::sleep(Duration::from_millis(2));
     }
     let after = settle(&real);
-    assert_eq!(after - before, 1, "100 refreshes in 200 ms made {} builds", after - before);
+    assert_eq!(
+        after - before,
+        1,
+        "100 refreshes in 200 ms made {} builds",
+        after - before
+    );
 }
 
 #[test]
@@ -70,7 +89,12 @@ fn a_user_change_during_a_build_causes_exactly_one_more_build() {
     }));
     real.request_rebuild();
     let after = settle(&real);
-    assert_eq!(after - after_plain, 2, "expected the build plus exactly one more, got {}", after - after_plain);
+    assert_eq!(
+        after - after_plain,
+        2,
+        "expected the build plus exactly one more, got {}",
+        after - after_plain
+    );
 }
 
 #[test]
@@ -89,13 +113,21 @@ fn a_refresh_during_a_running_build_causes_exactly_one_more_build() {
     real.request_rebuild();
     let started = Instant::now();
     while !entered.load(Ordering::SeqCst) {
-        assert!(started.elapsed() < Duration::from_secs(10), "build never started");
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "build never started"
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
     real.request_rebuild();
     release.store(true, Ordering::SeqCst);
     let after = settle(&real);
-    assert_eq!(after - before, 2, "expected the running build plus exactly one more, got {}", after - before);
+    assert_eq!(
+        after - before,
+        2,
+        "expected the running build plus exactly one more, got {}",
+        after - before
+    );
 }
 
 #[test]

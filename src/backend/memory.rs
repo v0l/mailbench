@@ -27,7 +27,11 @@ impl SyncSink for MemorySink {
     }
 
     fn known_uids(&mut self, folder: &str) -> Result<Vec<u32>> {
-        Ok(self.messages.get(folder).map(|m| m.keys().copied().collect()).unwrap_or_default())
+        Ok(self
+            .messages
+            .get(folder)
+            .map(|m| m.keys().copied().collect())
+            .unwrap_or_default())
     }
 
     fn put_summaries(&mut self, folder: &str, messages: &[MessageSummary]) -> Result<()> {

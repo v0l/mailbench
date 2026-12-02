@@ -1,4 +1,7 @@
-use super::{ALLOW_OPEN_KEY, Env, SETTINGS_KIND, TestRun, UPDATE_REPO, allow_open_setting, sec_summary, strength, strength_tint};
+use super::{
+    ALLOW_OPEN_KEY, Env, SETTINGS_KIND, TestRun, UPDATE_REPO, allow_open_setting, sec_summary,
+    strength, strength_tint,
+};
 use crate::accounts::{self, AccountConfig, Credential};
 use crate::backend::{Security, StoreSink};
 use crate::kit::{footer_frame, header_frame, pane_fill, selection};
@@ -12,8 +15,8 @@ use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
-mod view;
 mod agents;
+mod view;
 
 const MIN_PASSWORD: usize = 8;
 const NARROW_BELOW: f32 = 700.0;
@@ -63,7 +66,11 @@ pub const OLD_DEFAULT_NAME: &str = "nostr";
 const RENAME_DISMISSED_PREFIX: &str = "nostr-rename-dismissed.";
 
 fn rename_dismissed(store: &Store, id: &str) -> bool {
-    store.get(SETTINGS_KIND, &format!("{RENAME_DISMISSED_PREFIX}{id}")).ok().flatten().is_some()
+    store
+        .get(SETTINGS_KIND, &format!("{RENAME_DISMISSED_PREFIX}{id}"))
+        .ok()
+        .flatten()
+        .is_some()
 }
 
 fn offered_name(profile: Option<(String, String)>) -> Option<String> {
@@ -129,21 +136,38 @@ enum Field {
 fn problem_of(cfg: &AccountConfig, field: Field) -> Option<&'static str> {
     match field {
         Field::Name if cfg.name.trim().is_empty() => Some("Enter a name"),
-        Field::Address if !cfg.is_nostr() && !cfg.address.contains('@') => Some("Enter an email address"),
-        Field::ImapHost if !cfg.is_nostr() && !cfg.is_jmap() && cfg.imap.host.trim().is_empty() => Some("Enter the incoming server host"),
-        Field::SmtpHost if !cfg.is_nostr() && !cfg.is_jmap() && cfg.smtp.host.trim().is_empty() => Some("Enter the outgoing server host"),
+        Field::Address if !cfg.is_nostr() && !cfg.address.contains('@') => {
+            Some("Enter an email address")
+        }
+        Field::ImapHost if !cfg.is_nostr() && !cfg.is_jmap() && cfg.imap.host.trim().is_empty() => {
+            Some("Enter the incoming server host")
+        }
+        Field::SmtpHost if !cfg.is_nostr() && !cfg.is_jmap() && cfg.smtp.host.trim().is_empty() => {
+            Some("Enter the outgoing server host")
+        }
         Field::JmapUrl => match &cfg.credential {
-            Credential::Jmap { url, .. } if !url.trim().starts_with("http") => Some("Enter the JMAP URL, starting with https://"),
+            Credential::Jmap { url, .. } if !url.trim().starts_with("http") => {
+                Some("Enter the JMAP URL, starting with https://")
+            }
             _ => None,
         },
         _ => None,
     }
 }
 
-const FIELDS: [Field; 5] = [Field::Name, Field::Address, Field::ImapHost, Field::SmtpHost, Field::JmapUrl];
+const FIELDS: [Field; 5] = [
+    Field::Name,
+    Field::Address,
+    Field::ImapHost,
+    Field::SmtpHost,
+    Field::JmapUrl,
+];
 
 fn problems(cfg: &AccountConfig) -> usize {
-    FIELDS.iter().filter(|f| problem_of(cfg, **f).is_some()).count()
+    FIELDS
+        .iter()
+        .filter(|f| problem_of(cfg, **f).is_some())
+        .count()
 }
 
 fn issue(ui: &mut Ui, cfg: &AccountConfig, field: Field) {
@@ -163,7 +187,11 @@ pub fn kind_of(cfg: &AccountConfig) -> &'static str {
 }
 
 fn needs_sign_in(info: &AccountInfo) -> bool {
-    info.sync == SyncState::Failed && info.detail.as_deref().is_some_and(|d| d.starts_with("authentication failed"))
+    info.sync == SyncState::Failed
+        && info
+            .detail
+            .as_deref()
+            .is_some_and(|d| d.starts_with("authentication failed"))
 }
 
 fn state_of(info: Option<&AccountInfo>) -> (&'static str, egui::Color32) {
@@ -179,7 +207,10 @@ fn state_of(info: Option<&AccountInfo>) -> (&'static str, egui::Color32) {
 }
 
 fn methods_of(store: &Store) -> UnlockMethods {
-    UnlockMethods { keychain: store.has_keychain().unwrap_or(false), password: store.has_password().unwrap_or(false) }
+    UnlockMethods {
+        keychain: store.has_keychain().unwrap_or(false),
+        password: store.has_password().unwrap_or(false),
+    }
 }
 
 fn sec_label(s: &Security) -> String {
@@ -206,7 +237,8 @@ fn list_row(ui: &mut Ui, h: f32, on: bool, label: &str) -> (Rect, egui::Response
         p.rect_filled(rect, 2.0, BAND);
     }
     let label = label.to_string();
-    ui.ctx().accesskit_node_builder(resp.id, |n| n.set_label(label));
+    ui.ctx()
+        .accesskit_node_builder(resp.id, |n| n.set_label(label));
     (rect, resp)
 }
 
@@ -214,7 +246,11 @@ impl SettingsForm {
     pub fn new(store: &Store, dir: &std::path::Path) -> Self {
         let drafts = accounts::mail_accounts(store);
         let mut form = SettingsForm {
-            panels: crate::settings::Panels::new(store, &drafts, crate::settings::default_backup_path(dir)),
+            panels: crate::settings::Panels::new(
+                store,
+                &drafts,
+                crate::settings::default_backup_path(dir),
+            ),
             agents: agents::AgentsPanel::new(store),
             original: drafts.clone(),
             live_ids: drafts.iter().map(|d| d.id.clone()).collect(),
@@ -230,7 +266,10 @@ impl SettingsForm {
             retest: None,
             methods: methods_of(store),
             allow_open: allow_open_setting(store),
-            updater: egui_bench::update::Updater::new(UPDATE_REPO, Some(env!("CARGO_PKG_VERSION").to_string())),
+            updater: egui_bench::update::Updater::new(
+                UPDATE_REPO,
+                Some(env!("CARGO_PKG_VERSION").to_string()),
+            ),
             relay_text: HashMap::new(),
             exported: None,
             signing: None,
@@ -251,7 +290,9 @@ impl SettingsForm {
         let pending: Vec<AccountConfig> = self
             .drafts
             .iter()
-            .filter(|d| d.is_nostr() && d.name == OLD_DEFAULT_NAME && !rename_dismissed(store, &d.id))
+            .filter(|d| {
+                d.is_nostr() && d.name == OLD_DEFAULT_NAME && !rename_dismissed(store, &d.id)
+            })
             .cloned()
             .collect();
         if pending.is_empty() {
@@ -262,7 +303,10 @@ impl SettingsForm {
         std::thread::spawn(move || {
             for cfg in pending {
                 if let Some(name) = offered_name(accounts::nostr_profile(&cfg)) {
-                    let _ = tx.send(RenameOffer { id: cfg.id.clone(), name });
+                    let _ = tx.send(RenameOffer {
+                        id: cfg.id.clone(),
+                        name,
+                    });
                 }
             }
         });
@@ -273,7 +317,11 @@ impl SettingsForm {
         loop {
             match rx.try_recv() {
                 Ok(offer) => {
-                    if self.drafts.iter().any(|d| d.id == offer.id && d.name == OLD_DEFAULT_NAME) {
+                    if self
+                        .drafts
+                        .iter()
+                        .any(|d| d.id == offer.id && d.name == OLD_DEFAULT_NAME)
+                    {
                         self.rename_offers.retain(|o| o.id != offer.id);
                         self.rename_offers.push(offer);
                     }
@@ -291,9 +339,17 @@ impl SettingsForm {
     }
 
     fn accept_rename(&mut self, store: &Store, id: &str) -> bool {
-        let Some(pos) = self.rename_offers.iter().position(|o| o.id == id) else { return false };
+        let Some(pos) = self.rename_offers.iter().position(|o| o.id == id) else {
+            return false;
+        };
         let offer = self.rename_offers.remove(pos);
-        let Some(i) = self.drafts.iter().position(|d| d.id == id && d.name == OLD_DEFAULT_NAME) else { return false };
+        let Some(i) = self
+            .drafts
+            .iter()
+            .position(|d| d.id == id && d.name == OLD_DEFAULT_NAME)
+        else {
+            return false;
+        };
         let name = accounts::unique_name(&offer.name, id, &self.drafts);
         let mut renamed = self.drafts[i].clone();
         renamed.name = name.clone();
@@ -311,7 +367,11 @@ impl SettingsForm {
 
     fn dismiss_rename(&mut self, store: &Store, id: &str) {
         self.rename_offers.retain(|o| o.id != id);
-        let _ = store.put(SETTINGS_KIND, &format!("{RENAME_DISMISSED_PREFIX}{id}"), b"1");
+        let _ = store.put(
+            SETTINGS_KIND,
+            &format!("{RENAME_DISMISSED_PREFIX}{id}"),
+            b"1",
+        );
     }
 
     pub fn focus_account(&mut self, id: &str) {
@@ -323,7 +383,9 @@ impl SettingsForm {
     }
 
     pub fn dirty(&self) -> bool {
-        self.drafts.iter().any(|d| self.original.iter().find(|o| o.id == d.id) != Some(d))
+        self.drafts
+            .iter()
+            .any(|d| self.original.iter().find(|o| o.id == d.id) != Some(d))
     }
 
     fn problem_count(&self) -> usize {
@@ -351,7 +413,10 @@ impl SettingsForm {
     }
 
     fn info_of(&self, id: &str) -> Option<&AccountInfo> {
-        self.live_ids.iter().position(|x| x == id).and_then(|i| self.infos.get(i))
+        self.live_ids
+            .iter()
+            .position(|x| x == id)
+            .and_then(|i| self.infos.get(i))
     }
 
     fn poll_sign_in(&mut self, ctx: &egui::Context) {
@@ -390,11 +455,21 @@ impl SettingsForm {
         let repaint = ctx.clone();
         self.sign_error = None;
         std::thread::spawn(move || {
-            let result = oauth::sign_in(&oauth::endpoints(provider), &client, &email, &*opener, Duration::from_secs(300));
+            let result = oauth::sign_in(
+                &oauth::endpoints(provider),
+                &client,
+                &email,
+                &*opener,
+                Duration::from_secs(300),
+            );
             let _ = tx.send(result);
             repaint.request_repaint();
         });
-        self.signing = Some(Signing { id: draft.id.clone(), provider, rx });
+        self.signing = Some(Signing {
+            id: draft.id.clone(),
+            provider,
+            rx,
+        });
     }
 
     fn modal_open(&self) -> bool {
@@ -409,7 +484,12 @@ impl SettingsForm {
             self.acts.apply = true;
         }
         let (esc, up, down, enter) = ctx.input(|i| {
-            (i.key_pressed(egui::Key::Escape), i.key_pressed(egui::Key::ArrowUp), i.key_pressed(egui::Key::ArrowDown), i.key_pressed(egui::Key::Enter))
+            (
+                i.key_pressed(egui::Key::Escape),
+                i.key_pressed(egui::Key::ArrowUp),
+                i.key_pressed(egui::Key::ArrowDown),
+                i.key_pressed(egui::Key::Enter),
+            )
         });
         let typing = ctx.egui_wants_keyboard_input();
         let focused = ctx.memory(|m| m.focused().is_some());
@@ -433,7 +513,15 @@ impl SettingsForm {
         }
     }
 
-    pub fn show(&mut self, ui: &mut Ui, store: &Store, kc: &dyn Keychain, kdf: KdfParams, env: &Env, infos: &[AccountInfo]) -> SettingsEvent {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        store: &Store,
+        kc: &dyn Keychain,
+        kdf: KdfParams,
+        env: &Env,
+        infos: &[AccountInfo],
+    ) -> SettingsEvent {
         let ctx = ui.ctx().clone();
         if let Some((_, run)) = &mut self.retest {
             run.poll(&ctx);
@@ -571,7 +659,9 @@ impl SettingsForm {
     }
 
     fn relocate(&mut self, store: &Store, from: usize, delta: i32) -> bool {
-        let Some(to) = move_item(&mut self.drafts, from, delta) else { return false };
+        let Some(to) = move_item(&mut self.drafts, from, delta) else {
+            return false;
+        };
         move_item(&mut self.live_ids, from, delta);
         self.page.account = to;
         let ids: Vec<String> = self.drafts.iter().map(|d| d.id.clone()).collect();
@@ -583,12 +673,15 @@ impl SettingsForm {
         let mut changed = false;
         for i in 0..self.drafts.len() {
             if self.drafts[i].is_nostr() {
-                let unique = accounts::unique_name(&self.drafts[i].name, &self.drafts[i].id, &self.drafts);
+                let unique =
+                    accounts::unique_name(&self.drafts[i].name, &self.drafts[i].id, &self.drafts);
                 self.drafts[i].name = unique;
             }
         }
         for draft in &self.drafts {
-            if self.original.iter().find(|o| o.id == draft.id) != Some(draft) && accounts::save(store, draft).is_ok() {
+            if self.original.iter().find(|o| o.id == draft.id) != Some(draft)
+                && accounts::save(store, draft).is_ok()
+            {
                 changed = true;
             }
         }
@@ -681,14 +774,24 @@ impl SettingsForm {
                 .show(ctx, |ui| {
                     ui.set_width(400.0_f32.min(ctx.content_rect().width() - 48.0));
                     modal_title(ui, "Leave with unsaved changes?");
-                    note(ui, "Your edits to the accounts have not been applied yet.", LEGEND);
+                    note(
+                        ui,
+                        "Your edits to the accounts have not been applied yet.",
+                        LEGEND,
+                    );
                     crate::kit::form_footer(ui, |ui| {
-                        if ui.add(Key::new("discard and leave").solid(FAULT).min_width(100.0)).clicked() {
+                        if ui
+                            .add(Key::new("discard and leave").solid(FAULT).min_width(100.0))
+                            .clicked()
+                        {
                             self.drafts = self.original.clone();
                             self.leaving = None;
                             self.confirmed_leave = Some(leave);
                         }
-                        if ui.add(Key::new("keep editing").outline(VALUE).min_width(100.0)).clicked() {
+                        if ui
+                            .add(Key::new("keep editing").outline(VALUE).min_width(100.0))
+                            .clicked()
+                        {
                             keep = true;
                         }
                     });

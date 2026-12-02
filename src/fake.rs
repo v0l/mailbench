@@ -29,12 +29,29 @@ fn concept_message(id: u64, i: usize, m: &crate::data::Msg, suffix: &str) -> Mes
     } else {
         vec![m.snippet.to_string()]
     };
-    let quoted_lines = if first { THREAD[2].quoted_lines as usize } else { (m.count as usize - 1) * 3 };
-    let quoted = (0..quoted_lines).map(|n| format!("> earlier line {}", n + 1)).collect();
+    let quoted_lines = if first {
+        THREAD[2].quoted_lines as usize
+    } else {
+        (m.count as usize - 1) * 3
+    };
+    let quoted = (0..quoted_lines)
+        .map(|n| format!("> earlier line {}", n + 1))
+        .collect();
     let attachments = if first {
-        ATTACHMENTS.iter().map(|(n, s)| AttachmentInfo { name: n.to_string(), size: s.to_string(), mime: mime_of(n) }).collect()
+        ATTACHMENTS
+            .iter()
+            .map(|(n, s)| AttachmentInfo {
+                name: n.to_string(),
+                size: s.to_string(),
+                mime: mime_of(n),
+            })
+            .collect()
     } else if m.attach {
-        vec![AttachmentInfo { name: "attachment.pdf".into(), size: "120 KB".into(), mime: "application/pdf".into() }]
+        vec![AttachmentInfo {
+            name: "attachment.pdf".into(),
+            size: "120 KB".into(),
+            mime: "application/pdf".into(),
+        }]
     } else {
         Vec::new()
     };
@@ -56,15 +73,31 @@ fn concept_message(id: u64, i: usize, m: &crate::data::Msg, suffix: &str) -> Mes
         },
         folder: Folder::Inbox,
         from_address: format!("{}@example.test", m.from.to_lowercase().replace(' ', ".")),
-        to: if first { vec!["me".into(), "Wren Okafor".into()] } else { vec!["me".into()] },
+        to: if first {
+            vec!["me".into(), "Wren Okafor".into()]
+        } else {
+            vec!["me".into()]
+        },
         cc: Vec::new(),
-        sent: if first { "Fri 17 Nov 09:41".into() } else { m.when.to_string() },
+        sent: if first {
+            "Fri 17 Nov 09:41".into()
+        } else {
+            m.when.to_string()
+        },
         paragraphs,
         html: Default::default(),
         quoted,
         attachments,
-        remote_images: if first { Some(BLOCKED_HOST.to_string()) } else { None },
-        headers: if first { sample_headers() } else { Default::default() },
+        remote_images: if first {
+            Some(BLOCKED_HOST.to_string())
+        } else {
+            None
+        },
+        headers: if first {
+            sample_headers()
+        } else {
+            Default::default()
+        },
         body_state: Default::default(),
         message_id: None,
         references: Vec::new(),
@@ -83,10 +116,20 @@ fn mime_of(name: &str) -> String {
 
 fn sample_headers() -> Headers {
     Headers {
-        all: vec![("List-Id".into(), "<boards.kestrel-instruments.example>".into())],
+        all: vec![(
+            "List-Id".into(),
+            "<boards.kestrel-instruments.example>".into(),
+        )],
         list_id: Some("boards.kestrel-instruments.example".into()),
-        unsubscribe: Some(Unsubscribe { target: "https://kestrel-instruments.example/u".into(), one_click: true }),
-        auth: AuthResult { spf: Some("pass".into()), dkim: Some("pass".into()), dmarc: Some("pass".into()) },
+        unsubscribe: Some(Unsubscribe {
+            target: "https://kestrel-instruments.example/u".into(),
+            one_click: true,
+        }),
+        auth: AuthResult {
+            spf: Some("pass".into()),
+            dkim: Some("pass".into()),
+            dmarc: Some("pass".into()),
+        },
         ..Default::default()
     }
 }
@@ -171,7 +214,15 @@ impl FakeStore {
                 paragraphs: s.paragraphs.iter().map(|p| p.to_string()).collect(),
                 html: Default::default(),
                 quoted: s.quoted.iter().map(|q| q.to_string()).collect(),
-                attachments: if s.attach { vec![AttachmentInfo { name: "notes.pdf".into(), size: "84 KB".into(), mime: mime_of("notes.pdf") }] } else { Vec::new() },
+                attachments: if s.attach {
+                    vec![AttachmentInfo {
+                        name: "notes.pdf".into(),
+                        size: "84 KB".into(),
+                        mime: mime_of("notes.pdf"),
+                    }]
+                } else {
+                    Vec::new()
+                },
                 remote_images: None,
                 headers: Default::default(),
                 body_state: Default::default(),
@@ -203,7 +254,16 @@ impl FakeStore {
 
     pub fn from_messages(messages: Vec<Message>) -> FakeStore {
         let next = messages.iter().map(|m| m.summary.id.0).max().unwrap_or(0) + 1;
-        FakeStore { accounts: Self::base_accounts(), messages, next, older: Vec::new(), stash: Default::default(), blobs: Default::default(), faces: Default::default(), fetches: Default::default() }
+        FakeStore {
+            accounts: Self::base_accounts(),
+            messages,
+            next,
+            older: Vec::new(),
+            stash: Default::default(),
+            blobs: Default::default(),
+            faces: Default::default(),
+            fetches: Default::default(),
+        }
     }
 
     pub fn set_headers(&mut self, index: usize, headers: Headers) {
@@ -225,7 +285,11 @@ impl FakeStore {
         if let Some(m) = self.messages.get_mut(index) {
             m.folder = Folder::Drafts;
         }
-        let live = self.messages.iter().filter(|m| m.folder != Folder::Drafts).count() as u32;
+        let live = self
+            .messages
+            .iter()
+            .filter(|m| m.folder != Folder::Drafts)
+            .count() as u32;
         if let Some(head) = self.messages.last_mut() {
             head.summary.thread = live.max(1);
         }
@@ -239,9 +303,21 @@ impl FakeStore {
     }
 
     pub fn with_older_attachment(mut self, head: MessageId, index: usize, name: &str) -> FakeStore {
-        let id = self.older.iter().find(|(h, _)| *h == head.0).map(|(_, ids)| ids[index]);
-        if let Some(m) = self.messages.iter_mut().find(|m| Some(m.summary.id.0) == id) {
-            m.attachments = vec![AttachmentInfo { name: name.into(), size: "1 KB".into(), mime: mime_of(name) }];
+        let id = self
+            .older
+            .iter()
+            .find(|(h, _)| *h == head.0)
+            .map(|(_, ids)| ids[index]);
+        if let Some(m) = self
+            .messages
+            .iter_mut()
+            .find(|m| Some(m.summary.id.0) == id)
+        {
+            m.attachments = vec![AttachmentInfo {
+                name: name.into(),
+                size: "1 KB".into(),
+                mime: mime_of(name),
+            }];
         }
         self
     }
@@ -280,23 +356,43 @@ impl FakeStore {
 
     pub fn set_html(&mut self, id: MessageId, html: &str) {
         if let Some(m) = self.messages.iter_mut().find(|m| m.summary.id == id) {
-            m.html = crate::htmlview::HtmlBody { html: html.into(), inline: Vec::new() };
+            m.html = crate::htmlview::HtmlBody {
+                html: html.into(),
+                inline: Vec::new(),
+            };
         }
     }
 
     pub fn concept() -> FakeStore {
-        let mut messages: Vec<Message> =
-            inbox().iter().enumerate().map(|(i, m)| concept_message(i as u64 + 1, i, m, "")).collect();
+        let mut messages: Vec<Message> = inbox()
+            .iter()
+            .enumerate()
+            .map(|(i, m)| concept_message(i as u64 + 1, i, m, ""))
+            .collect();
         let n = messages.len() as u64;
         messages.push(draft(n + 1, "Re: Firmware release notes for 2.4", "Wed"));
         messages.push(draft(n + 2, "Bench night checklist", "Tue"));
-        let mut store = FakeStore { accounts: Self::base_accounts(), messages, next: n + 3, older: Vec::new(), stash: Default::default(), blobs: Default::default(), faces: Default::default(), fetches: Default::default() };
+        let mut store = FakeStore {
+            accounts: Self::base_accounts(),
+            messages,
+            next: n + 3,
+            older: Vec::new(),
+            stash: Default::default(),
+            blobs: Default::default(),
+            faces: Default::default(),
+            fetches: Default::default(),
+        };
         store.add_older(1, &[THREAD[0].clone(), THREAD[1].clone()]);
         store
     }
 
     fn add_older(&mut self, head: u64, turns: &[crate::data::Turn]) {
-        let base = self.messages.iter().find(|m| m.summary.id.0 == head).cloned().expect("head");
+        let base = self
+            .messages
+            .iter()
+            .find(|m| m.summary.id.0 == head)
+            .cloned()
+            .expect("head");
         let mut ids = Vec::new();
         for t in turns {
             let id = self.next;
@@ -325,7 +421,16 @@ impl FakeStore {
     }
 
     pub fn empty() -> FakeStore {
-        FakeStore { accounts: Self::base_accounts(), messages: Vec::new(), next: 1, older: Vec::new(), stash: Default::default(), blobs: Default::default(), faces: Default::default(), fetches: Default::default() }
+        FakeStore {
+            accounts: Self::base_accounts(),
+            messages: Vec::new(),
+            next: 1,
+            older: Vec::new(),
+            stash: Default::default(),
+            blobs: Default::default(),
+            faces: Default::default(),
+            fetches: Default::default(),
+        }
     }
 
     pub fn failed() -> FakeStore {
@@ -347,11 +452,23 @@ impl FakeStore {
                 m
             })
             .collect();
-        FakeStore { accounts: Self::base_accounts(), messages, next: count as u64 + 1, older: Vec::new(), stash: Default::default(), blobs: Default::default(), faces: Default::default(), fetches: Default::default() }
+        FakeStore {
+            accounts: Self::base_accounts(),
+            messages,
+            next: count as u64 + 1,
+            older: Vec::new(),
+            stash: Default::default(),
+            blobs: Default::default(),
+            faces: Default::default(),
+            fetches: Default::default(),
+        }
     }
 
     fn matches(&self, m: &Message, q: &Query) -> bool {
-        if m.folder != q.folder || self.is_older(m.summary.id) || q.account.is_some_and(|a| a != m.summary.account) {
+        if m.folder != q.folder
+            || self.is_older(m.summary.id)
+            || q.account.is_some_and(|a| a != m.summary.account)
+        {
             return false;
         }
         match q.filter {
@@ -364,18 +481,23 @@ impl FakeStore {
             return true;
         }
         let needle = q.text.to_lowercase();
-        m.summary.from.to_lowercase().contains(&needle) || m.summary.subject.to_lowercase().contains(&needle)
+        m.summary.from.to_lowercase().contains(&needle)
+            || m.summary.subject.to_lowercase().contains(&needle)
     }
 
     fn find(&mut self, id: MessageId) -> Result<&mut Message, StoreError> {
-        self.messages.iter_mut().find(|m| m.summary.id == id).ok_or(StoreError::NotFound)
+        self.messages
+            .iter_mut()
+            .find(|m| m.summary.id == id)
+            .ok_or(StoreError::NotFound)
     }
 }
 
 impl MailStore for FakeStore {
     fn avatar(&self, url: &str, fetch: bool) -> Option<std::sync::Arc<Vec<u8>>> {
         if fetch {
-            self.fetches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.fetches
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
         self.faces.get(url).map(|b| std::sync::Arc::new(b.clone()))
     }
@@ -392,19 +514,36 @@ impl MailStore for FakeStore {
     }
 
     fn edit_send(&mut self, id: MessageId) -> Result<Outgoing, StoreError> {
-        let at = self.messages.iter().position(|m| m.summary.id == id && m.summary.send_error.is_some()).ok_or(StoreError::NotFound)?;
+        let at = self
+            .messages
+            .iter()
+            .position(|m| m.summary.id == id && m.summary.send_error.is_some())
+            .ok_or(StoreError::NotFound)?;
         let m = self.messages.remove(at);
-        Ok(Outgoing { account: m.summary.account, to: m.to.join(", "), subject: m.summary.subject, body: m.paragraphs.join("\n\n"), ..Default::default() })
+        Ok(Outgoing {
+            account: m.summary.account,
+            to: m.to.join(", "),
+            subject: m.summary.subject,
+            body: m.paragraphs.join("\n\n"),
+            ..Default::default()
+        })
     }
 
     fn discard_send(&mut self, id: MessageId) -> Result<(), StoreError> {
-        let at = self.messages.iter().position(|m| m.summary.id == id && m.summary.send_error.is_some()).ok_or(StoreError::NotFound)?;
+        let at = self
+            .messages
+            .iter()
+            .position(|m| m.summary.id == id && m.summary.send_error.is_some())
+            .ok_or(StoreError::NotFound)?;
         self.messages.remove(at);
         Ok(())
     }
 
     fn failed_sends(&self) -> usize {
-        self.messages.iter().filter(|m| m.summary.send_error.is_some()).count()
+        self.messages
+            .iter()
+            .filter(|m| m.summary.send_error.is_some())
+            .count()
     }
 
     fn folders(&self) -> Vec<FolderInfo> {
@@ -422,11 +561,20 @@ impl MailStore for FakeStore {
     }
 
     fn labels(&self) -> Vec<LabelInfo> {
-        LABELS.iter().map(|(n, u)| LabelInfo { name: n.to_string(), unread: *u as usize }).collect()
+        LABELS
+            .iter()
+            .map(|(n, u)| LabelInfo {
+                name: n.to_string(),
+                unread: *u as usize,
+            })
+            .collect()
     }
 
     fn counts(&self, query: &Query) -> Counts {
-        let base = Query { filter: Filter::All, ..query.clone() };
+        let base = Query {
+            filter: Filter::All,
+            ..query.clone()
+        };
         let mut c = Counts::default();
         for m in self.messages.iter().filter(|m| self.matches(m, &base)) {
             c.all += 1;
@@ -445,11 +593,20 @@ impl MailStore for FakeStore {
             }
             total += 1;
         }
-        Page { offset, total, items }
+        Page {
+            offset,
+            total,
+            items,
+        }
     }
 
     fn thread(&self, id: MessageId) -> Vec<ThreadItem> {
-        let mut ids: Vec<u64> = self.older.iter().find(|(h, _)| *h == id.0).map(|(_, o)| o.clone()).unwrap_or_default();
+        let mut ids: Vec<u64> = self
+            .older
+            .iter()
+            .find(|(h, _)| *h == id.0)
+            .map(|(_, o)| o.clone())
+            .unwrap_or_default();
         ids.push(id.0);
         ids.iter()
             .filter_map(|i| self.messages.iter().find(|m| m.summary.id.0 == *i))
@@ -461,13 +618,22 @@ impl MailStore for FakeStore {
                 sent: m.sent.clone(),
                 draft: m.folder == Folder::Drafts,
                 send_error: m.summary.send_error.clone(),
-                mine: m.summary.from == "me" || m.folder == Folder::Sent || self.accounts.iter().any(|a| a.address.eq_ignore_ascii_case(&m.from_address)),
+                mine: m.summary.from == "me"
+                    || m.folder == Folder::Sent
+                    || self
+                        .accounts
+                        .iter()
+                        .any(|a| a.address.eq_ignore_ascii_case(&m.from_address)),
             })
             .collect()
     }
 
     fn get(&self, id: MessageId) -> Result<Message, StoreError> {
-        self.messages.iter().find(|m| m.summary.id == id).cloned().ok_or(StoreError::NotFound)
+        self.messages
+            .iter()
+            .find(|m| m.summary.id == id)
+            .cloned()
+            .ok_or(StoreError::NotFound)
     }
 
     fn set_flags(&mut self, id: MessageId, change: FlagChange) -> Result<(), StoreError> {
@@ -490,13 +656,22 @@ impl MailStore for FakeStore {
     }
 
     fn attachments(&self, id: MessageId) -> Result<Vec<AttachmentData>, StoreError> {
-        let m = self.messages.iter().find(|m| m.summary.id == id).ok_or(StoreError::NotFound)?;
+        let m = self
+            .messages
+            .iter()
+            .find(|m| m.summary.id == id)
+            .ok_or(StoreError::NotFound)?;
         Ok(m.attachments
             .iter()
             .map(|a| AttachmentData {
                 name: a.name.clone(),
                 mime: a.mime.clone(),
-                data: std::sync::Arc::new(self.blobs.get(&a.name).cloned().unwrap_or_else(|| format!("fake content of {}", a.name).into_bytes())),
+                data: std::sync::Arc::new(
+                    self.blobs
+                        .get(&a.name)
+                        .cloned()
+                        .unwrap_or_else(|| format!("fake content of {}", a.name).into_bytes()),
+                ),
             })
             .collect())
     }
@@ -508,17 +683,27 @@ impl MailStore for FakeStore {
         m.folder = folder;
         m.summary.account = message.account;
         m.to = vec![message.to.clone()];
-        m.cc = if message.cc.is_empty() { Vec::new() } else { vec![message.cc.clone()] };
+        m.cc = if message.cc.is_empty() {
+            Vec::new()
+        } else {
+            vec![message.cc.clone()]
+        };
         m.paragraphs = message.body.split("\n\n").map(|p| p.to_string()).collect();
         m.attachments = message
             .attachments
             .iter()
-            .map(|a| AttachmentInfo { name: a.name.clone(), size: human_size(a.data.len()), mime: a.mime.clone() })
+            .map(|a| AttachmentInfo {
+                name: a.name.clone(),
+                size: human_size(a.data.len()),
+                mime: a.mime.clone(),
+            })
             .collect();
         m.message_id = message.message_id.clone();
         m.references = message.references.clone();
         if message.agent {
-            m.headers.all.push((AGENT_HEADER.to_string(), "1".to_string()));
+            m.headers
+                .all
+                .push((AGENT_HEADER.to_string(), "1".to_string()));
         }
         self.stash.insert(id.0, message);
         self.messages.insert(0, m);
@@ -526,8 +711,13 @@ impl MailStore for FakeStore {
     }
 
     fn save_draft(&mut self, message: Outgoing) -> Result<String, StoreError> {
-        let mid = message.message_id.clone().unwrap_or_else(|| format!("draft-{}", self.next));
-        self.messages.retain(|m| !(m.folder == Folder::Drafts && m.message_id.as_deref() == Some(mid.as_str())));
+        let mid = message
+            .message_id
+            .clone()
+            .unwrap_or_else(|| format!("draft-{}", self.next));
+        self.messages.retain(|m| {
+            !(m.folder == Folder::Drafts && m.message_id.as_deref() == Some(mid.as_str()))
+        });
         let mut message = message;
         message.message_id = Some(mid.clone());
         self.append(Folder::Drafts, message)?;
@@ -539,11 +729,15 @@ impl MailStore for FakeStore {
     }
 
     fn discard_draft(&mut self, _account: usize, message_id: &str) {
-        self.messages.retain(|m| !(m.folder == Folder::Drafts && m.message_id.as_deref() == Some(message_id)));
+        self.messages.retain(|m| {
+            !(m.folder == Folder::Drafts && m.message_id.as_deref() == Some(message_id))
+        });
     }
 
     fn undo_send(&mut self, id: MessageId) -> Result<Option<Outgoing>, StoreError> {
-        let Some(out) = self.stash.remove(&id.0) else { return Ok(None) };
+        let Some(out) = self.stash.remove(&id.0) else {
+            return Ok(None);
+        };
         self.messages.retain(|m| m.summary.id != id);
         Ok(Some(out))
     }
@@ -552,11 +746,20 @@ impl MailStore for FakeStore {
         let needle = text.to_lowercase();
         let mut seen: Vec<Contact> = Vec::new();
         for m in &self.messages {
-            let c = Contact { name: m.summary.from.clone(), address: m.from_address.clone() };
+            let c = Contact {
+                name: m.summary.from.clone(),
+                address: m.from_address.clone(),
+            };
             if m.summary.from != "me" && !seen.iter().any(|s| s.address == c.address) {
                 seen.push(c);
             }
         }
-        seen.into_iter().filter(|c| c.name.to_lowercase().contains(&needle) || c.address.to_lowercase().contains(&needle)).take(limit).collect()
+        seen.into_iter()
+            .filter(|c| {
+                c.name.to_lowercase().contains(&needle)
+                    || c.address.to_lowercase().contains(&needle)
+            })
+            .take(limit)
+            .collect()
     }
 }

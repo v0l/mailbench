@@ -15,7 +15,12 @@ struct Gated {
 }
 
 fn folder(name: &str, role: Option<FolderRole>) -> Folder {
-    Folder { name: name.into(), delimiter: Some("/".into()), role, selectable: true }
+    Folder {
+        name: name.into(),
+        delimiter: Some("/".into()),
+        role,
+        selectable: true,
+    }
 }
 
 #[async_trait::async_trait]
@@ -25,7 +30,10 @@ impl Backend for Gated {
     }
 
     async fn capabilities(&mut self) -> Result<Capabilities> {
-        Ok(Capabilities { server_folders: true, ..Default::default() })
+        Ok(Capabilities {
+            server_folders: true,
+            ..Default::default()
+        })
     }
 
     async fn list_folders(&mut self) -> Result<Vec<Folder>> {
@@ -41,14 +49,23 @@ impl Backend for Gated {
     }
 
     async fn open_folder(&mut self, _folder: &str) -> Result<FolderState> {
-        Ok(FolderState { token: SyncToken { uid_validity: 1, uid_next: 1, highest_mod_seq: None }, uids: Vec::new() })
+        Ok(FolderState {
+            token: SyncToken {
+                uid_validity: 1,
+                uid_next: 1,
+                highest_mod_seq: None,
+            },
+            uids: Vec::new(),
+        })
     }
 }
 
 type State = (bool, App);
 
 fn out_dir() -> PathBuf {
-    let d = std::env::var_os("SCREENS_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("folders_syncing"));
+    let d = std::env::var_os("SCREENS_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("folders_syncing"));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
@@ -58,7 +75,11 @@ fn run(h: &mut Harness<'static, State>) {
     h.run();
 }
 
-fn until(h: &mut Harness<'static, State>, what: &str, cond: impl Fn(&Harness<'static, State>) -> bool) {
+fn until(
+    h: &mut Harness<'static, State>,
+    what: &str,
+    cond: impl Fn(&Harness<'static, State>) -> bool,
+) {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         run(h);
@@ -73,7 +94,12 @@ fn until(h: &mut Harness<'static, State>, what: &str, cond: impl Fn(&Harness<'st
 fn check(size: egui::Vec2, shot: &str) {
     let open = Arc::new(AtomicBool::new(false));
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     let setup = AccountSetup {
         id: "a".into(),
         name: "acct".into(),
@@ -82,18 +108,21 @@ fn check(size: egui::Vec2, shot: &str) {
         backend: Box::new(Gated { open: open.clone() }),
     };
     let app = App::with_store(Box::new(RealStore::open(store, vec![setup])));
-    let mut h = Harness::builder().with_size(size).with_pixels_per_point(1.0).build_ui_state(
-        |ui, (ready, app): &mut State| {
-            if !*ready {
-                mailbench::kit::setup(ui.ctx());
-                *ready = true;
-                ui.ctx().request_repaint();
-                return;
-            }
-            app.show(ui);
-        },
-        (false, app),
-    );
+    let mut h = Harness::builder()
+        .with_size(size)
+        .with_pixels_per_point(1.0)
+        .build_ui_state(
+            |ui, (ready, app): &mut State| {
+                if !*ready {
+                    mailbench::kit::setup(ui.ctx());
+                    *ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                app.show(ui);
+            },
+            (false, app),
+        );
     run(&mut h);
     let narrow = size.x < 500.0;
     if narrow {
@@ -109,10 +138,15 @@ fn check(size: egui::Vec2, shot: &str) {
     }
     h.get_by_label("acct syncing folders");
     assert!(h.query_by_label("new folder in acct").is_none());
-    h.render().expect("render").save(out_dir().join(format!("{shot}-waiting.png"))).unwrap();
+    h.render()
+        .expect("render")
+        .save(out_dir().join(format!("{shot}-waiting.png")))
+        .unwrap();
 
     open.store(true, Ordering::SeqCst);
-    until(&mut h, "real folder rows", |h| h.query_by_label("acct inbox").is_some());
+    until(&mut h, "real folder rows", |h| {
+        h.query_by_label("acct inbox").is_some()
+    });
     assert!(h.query_by_label("acct syncing folders").is_none());
     assert!(h.query_by_label("acct inbox waiting").is_none());
     h.get_by_label("acct archive");
@@ -122,9 +156,15 @@ fn check(size: egui::Vec2, shot: &str) {
     let add = h.get_by_label("new folder in acct").rect();
     for name in ["acct inbox", "acct sent", "acct archive"] {
         let r = h.get_by_label(name).rect();
-        assert!(add.top() >= r.bottom() - 1.0, "new folder {add:?} above {name} {r:?}");
+        assert!(
+            add.top() >= r.bottom() - 1.0,
+            "new folder {add:?} above {name} {r:?}"
+        );
     }
-    h.render().expect("render").save(out_dir().join(format!("{shot}-listed.png"))).unwrap();
+    h.render()
+        .expect("render")
+        .save(out_dir().join(format!("{shot}-listed.png")))
+        .unwrap();
 }
 
 #[test]

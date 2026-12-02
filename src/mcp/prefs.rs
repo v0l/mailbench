@@ -25,7 +25,14 @@ pub struct AgentPrefs {
 
 impl Default for AgentPrefs {
     fn default() -> Self {
-        AgentPrefs { enabled: false, port: super::DEFAULT_PORT, allowed: Vec::new(), send: Vec::new(), nostr_send: false, plain_text_only: false }
+        AgentPrefs {
+            enabled: false,
+            port: super::DEFAULT_PORT,
+            allowed: Vec::new(),
+            send: Vec::new(),
+            nostr_send: false,
+            plain_text_only: false,
+        }
     }
 }
 
@@ -56,13 +63,19 @@ impl AgentPrefs {
 }
 
 pub fn load(store: &Store) -> AgentPrefs {
-    let mut prefs: AgentPrefs =
-        store.get(super::token::KIND, PREFS_ID).ok().flatten().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default();
+    let mut prefs: AgentPrefs = store
+        .get(super::token::KIND, PREFS_ID)
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_slice(&raw).ok())
+        .unwrap_or_default();
     prefs.plain_text_only = crate::prefs::load(store).plain_text_only;
     prefs
 }
 
 pub fn save(store: &Store, prefs: &AgentPrefs) -> Result<(), String> {
     let raw = serde_json::to_vec(prefs).map_err(|e| e.to_string())?;
-    store.put(super::token::KIND, PREFS_ID, &raw).map_err(|e| e.to_string())
+    store
+        .put(super::token::KIND, PREFS_ID, &raw)
+        .map_err(|e| e.to_string())
 }

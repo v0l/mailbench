@@ -77,7 +77,10 @@ mod tests {
         let kc = FileKeychain::new(dir.path().join("kc"), Xor);
         assert_eq!(kc.get("a/b").unwrap(), None);
         kc.set("a/b", b"hunter2-secret").unwrap();
-        assert_eq!(kc.get("a/b").unwrap().as_deref(), Some(&b"hunter2-secret"[..]));
+        assert_eq!(
+            kc.get("a/b").unwrap().as_deref(),
+            Some(&b"hunter2-secret"[..])
+        );
         let raw = fs::read(kc.path("a/b")).unwrap();
         assert!(!raw.windows(7).any(|w| w == b"hunter2"));
         kc.delete("a/b").unwrap();

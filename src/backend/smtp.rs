@@ -1,10 +1,12 @@
+use super::Backend;
 use super::error::{BackendError, Result};
 use super::types::*;
-use super::Backend;
 use async_trait::async_trait;
-use lettre::message::header::{InReplyTo, MessageId, References};
-use lettre::message::{Attachment as MimeAttachment, Mailbox, MessageBuilder, MultiPart, SinglePart};
 use lettre::message::header::ContentType;
+use lettre::message::header::{InReplyTo, MessageId, References};
+use lettre::message::{
+    Attachment as MimeAttachment, Mailbox, MessageBuilder, MultiPart, SinglePart,
+};
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
@@ -52,9 +54,10 @@ impl SmtpBackend {
                 .build()
                 .map_err(|e| BackendError::Connection(e.to_string()))
         };
-        let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(cfg.host.as_str())
-            .port(cfg.port)
-            .timeout(Some(cfg.timeout));
+        let mut builder =
+            AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(cfg.host.as_str())
+                .port(cfg.port)
+                .timeout(Some(cfg.timeout));
         builder = match cfg.security {
             Security::Tls => builder.tls(Tls::Wrapper(tls()?)),
             Security::StartTls => builder.tls(Tls::Required(tls()?)),
@@ -119,25 +122,36 @@ fn build(m: &OutgoingMessage, keep_bcc: bool) -> Result<Message> {
     if keep_bcc {
         b = b.keep_bcc();
     }
-    let id = m.message_id.clone().unwrap_or_else(|| new_message_id(&m.from.address));
+    let id = m
+        .message_id
+        .clone()
+        .unwrap_or_else(|| new_message_id(&m.from.address));
     b = b.header(MessageId::from(bracket(&id)));
     if let Some(id) = &m.in_reply_to {
         b = b.header(InReplyTo::from(bracket(id)));
     }
     if !m.references.is_empty() {
-        b = b.header(References::from(m.references.iter().map(|r| bracket(r)).collect::<Vec<_>>().join(" ")));
+        b = b.header(References::from(
+            m.references
+                .iter()
+                .map(|r| bracket(r))
+                .collect::<Vec<_>>()
+                .join(" "),
+        ));
     }
     let mut b = b.subject(m.subject.clone());
     if m.agent {
         b = b.header(AgentMarker);
     }
     if m.to.is_empty() && m.cc.is_empty() && m.bcc.is_empty() {
-        let from: lettre::Address = m
-            .from
-            .address
-            .parse()
-            .map_err(|e| BackendError::Protocol(format!("bad address {}: {e}", m.from.address)))?;
-        b = b.envelope(lettre::address::Envelope::new(Some(from.clone()), vec![from]).map_err(|e| BackendError::Protocol(e.to_string()))?);
+        let from: lettre::Address =
+            m.from.address.parse().map_err(|e| {
+                BackendError::Protocol(format!("bad address {}: {e}", m.from.address))
+            })?;
+        b = b.envelope(
+            lettre::address::Envelope::new(Some(from.clone()), vec![from])
+                .map_err(|e| BackendError::Protocol(e.to_string()))?,
+        );
     }
     let (inline, regular) = split_attachments(m);
     let body_part = body_part(m, &inline);
@@ -152,8 +166,13 @@ fn build(m: &OutgoingMessage, keep_bcc: bool) -> Result<Message> {
             BodyPart::Alternative(a) => MultiPart::mixed().multipart(a),
         };
         for a in regular {
-            let mime = ContentType::parse(&a.mime).unwrap_or_else(|_| ContentType::parse("application/octet-stream").expect("valid"));
-            let data = if a.cid.is_some() { crate::inline::strip_metadata(&a.mime, &a.data) } else { a.data.clone() };
+            let mime = ContentType::parse(&a.mime)
+                .unwrap_or_else(|_| ContentType::parse("application/octet-stream").expect("valid"));
+            let data = if a.cid.is_some() {
+                crate::inline::strip_metadata(&a.mime, &a.data)
+            } else {
+                a.data.clone()
+            };
             mixed = mixed.singlepart(MimeAttachment::new(a.name.clone()).body(data, mime));
         }
         b.multipart(mixed)
@@ -162,8 +181,14 @@ fn build(m: &OutgoingMessage, keep_bcc: bool) -> Result<Message> {
 }
 
 fn split_attachments(m: &OutgoingMessage) -> (Vec<&Attachment>, Vec<&Attachment>) {
-    let wanted = if m.html_alternative { crate::inline::cids_in(&m.body) } else { Vec::new() };
-    m.attachments.iter().partition(|a| a.cid.as_ref().is_some_and(|c| wanted.contains(c)))
+    let wanted = if m.html_alternative {
+        crate::inline::cids_in(&m.body)
+    } else {
+        Vec::new()
+    };
+    m.attachments
+        .iter()
+        .partition(|a| a.cid.as_ref().is_some_and(|c| wanted.contains(c)))
 }
 
 enum BodyPart {
@@ -181,26 +206,42 @@ fn body_part(m: &OutgoingMessage, inline: &[&Attachment]) -> BodyPart {
         return BodyPart::Single(plain);
     }
     if inline.is_empty() {
-        return BodyPart::Alternative(MultiPart::alternative().singlepart(plain).singlepart(SinglePart::html(html)));
+        return BodyPart::Alternative(
+            MultiPart::alternative()
+                .singlepart(plain)
+                .singlepart(SinglePart::html(html)),
+        );
     }
     let mut related = MultiPart::related().singlepart(SinglePart::html(html));
     for a in inline {
-        let mime = ContentType::parse(&a.mime).unwrap_or_else(|_| ContentType::parse("application/octet-stream").expect("valid"));
+        let mime = ContentType::parse(&a.mime)
+            .unwrap_or_else(|_| ContentType::parse("application/octet-stream").expect("valid"));
         let data = crate::inline::strip_metadata(&a.mime, &a.data);
         let cid = a.cid.clone().unwrap_or_default();
-        related = related.singlepart(MimeAttachment::new_inline_with_name(cid, a.name.clone()).body(data, mime));
+        related = related
+            .singlepart(MimeAttachment::new_inline_with_name(cid, a.name.clone()).body(data, mime));
     }
-    BodyPart::Alternative(MultiPart::alternative().singlepart(plain).multipart(related))
+    BodyPart::Alternative(
+        MultiPart::alternative()
+            .singlepart(plain)
+            .multipart(related),
+    )
 }
 
 fn plain_part(body: &str) -> SinglePart {
     let kind = ContentType::parse("text/plain; charset=utf-8; format=flowed").expect("valid");
-    SinglePart::builder().header(kind).body(crate::flowed::flow(body))
+    SinglePart::builder()
+        .header(kind)
+        .body(crate::flowed::flow(body))
 }
 
 pub fn bracket(id: &str) -> String {
     let id = id.trim();
-    if id.starts_with('<') { id.to_string() } else { format!("<{id}>") }
+    if id.starts_with('<') {
+        id.to_string()
+    } else {
+        format!("<{id}>")
+    }
 }
 
 pub fn new_message_id_for(from: &str) -> String {
@@ -224,7 +265,9 @@ fn new_message_id(from: &str) -> String {
 
 fn smtp_error(e: lettre::transport::smtp::Error) -> BackendError {
     let text = e.to_string();
-    if e.is_permanent() && (text.contains("uthentication") || text.contains("535") || text.contains("534")) {
+    if e.is_permanent()
+        && (text.contains("uthentication") || text.contains("535") || text.contains("534"))
+    {
         BackendError::Auth(text)
     } else if e.is_permanent() || e.is_transient() {
         BackendError::Protocol(text)
@@ -262,7 +305,9 @@ impl Backend for SmtpBackend {
     async fn check(&mut self) -> Result<()> {
         match self.transport()?.test_connection().await {
             Ok(true) => Ok(()),
-            Ok(false) => Err(BackendError::Connection("the server closed the connection".into())),
+            Ok(false) => Err(BackendError::Connection(
+                "the server closed the connection".into(),
+            )),
             Err(e) => Err(smtp_error(e)),
         }
     }

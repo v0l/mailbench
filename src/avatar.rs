@@ -22,7 +22,9 @@ pub fn may_fetch(enabled: bool, remote_blocked: bool, offline: bool) -> bool {
 }
 
 pub fn valid_url(url: &str) -> bool {
-    url.len() <= MAX_URL && url.starts_with("https://") && !url.contains(|c: char| c.is_whitespace() || c.is_control())
+    url.len() <= MAX_URL
+        && url.starts_with("https://")
+        && !url.contains(|c: char| c.is_whitespace() || c.is_control())
 }
 
 pub use crate::net::is_public;
@@ -31,7 +33,13 @@ pub fn fetch_public(url: &str) -> Result<Vec<u8>, String> {
     if !valid_url(url) {
         return Err("only https picture addresses are fetched".into());
     }
-    crate::net::get_public(url, MAX_DOWNLOAD, TIMEOUT, 3, true).map_err(|e| if e.contains("larger") { "the picture is larger than 1 MB".into() } else { e })
+    crate::net::get_public(url, MAX_DOWNLOAD, TIMEOUT, 3, true).map_err(|e| {
+        if e.contains("larger") {
+            "the picture is larger than 1 MB".into()
+        } else {
+            e
+        }
+    })
 }
 
 pub fn thumbnail_png(data: &[u8]) -> Result<Vec<u8>, String> {
@@ -45,9 +53,13 @@ pub fn thumbnail_png(data: &[u8]) -> Result<Vec<u8>, String> {
     let reader = ImageReader::with_format(Cursor::new(data), format);
     let (w, h) = reader.into_dimensions().map_err(|e| e.to_string())?;
     if u64::from(w) * u64::from(h) > MAX_PIXELS {
-        return Err(format!("the picture is {w} by {h} pixels, over the 4 megapixel limit"));
+        return Err(format!(
+            "the picture is {w} by {h} pixels, over the 4 megapixel limit"
+        ));
     }
-    let mut decoder = ImageReader::with_format(Cursor::new(data), format).into_decoder().map_err(|e| e.to_string())?;
+    let mut decoder = ImageReader::with_format(Cursor::new(data), format)
+        .into_decoder()
+        .map_err(|e| e.to_string())?;
     let orientation = decoder.orientation().ok();
     let mut img = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     if let Some(o) = orientation {
@@ -55,7 +67,9 @@ pub fn thumbnail_png(data: &[u8]) -> Result<Vec<u8>, String> {
     }
     let small = DynamicImage::ImageRgba8(img.thumbnail(THUMB_EDGE, THUMB_EDGE).to_rgba8());
     let mut out = Vec::new();
-    small.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    small
+        .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
     Ok(out)
 }
 
@@ -64,7 +78,9 @@ pub fn key_of(url: &str) -> String {
 }
 
 fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 fn pack(png: &[u8]) -> Vec<u8> {
@@ -82,10 +98,19 @@ pub fn evict(store: &Store) {
     if count as usize <= MAX_CACHED {
         return;
     }
-    let Ok(all) = store.scan_prefix(KIND, "") else { return };
+    let Ok(all) = store.scan_prefix(KIND, "") else {
+        return;
+    };
     let mut stamped: Vec<(u64, String)> = all
         .into_iter()
-        .map(|(id, v)| (v.get(..8).and_then(|b| b.try_into().ok()).map_or(0, u64::from_be_bytes), id))
+        .map(|(id, v)| {
+            (
+                v.get(..8)
+                    .and_then(|b| b.try_into().ok())
+                    .map_or(0, u64::from_be_bytes),
+                id,
+            )
+        })
         .collect();
     stamped.sort();
     let drop = stamped.len().saturating_sub(KEEP_AFTER_EVICT);
@@ -118,7 +143,10 @@ pub struct Avatars {
 
 impl Default for Avatars {
     fn default() -> Self {
-        Avatars { inner: Arc::default(), fetcher: Mutex::new(Arc::new(fetch_public)) }
+        Avatars {
+            inner: Arc::default(),
+            fetcher: Mutex::new(Arc::new(fetch_public)),
+        }
     }
 }
 
@@ -142,7 +170,12 @@ impl Avatars {
             Some(Slot::Pending | Slot::Failed) => return None,
             None => {}
         }
-        if let Some(png) = store.get(KIND, &key).ok().flatten().and_then(|r| unpack(&r).map(<[u8]>::to_vec)) {
+        if let Some(png) = store
+            .get(KIND, &key)
+            .ok()
+            .flatten()
+            .and_then(|r| unpack(&r).map(<[u8]>::to_vec))
+        {
             let png = Arc::new(png);
             lock(&self.inner.slots).insert(key, Slot::Ready(png.clone()));
             return Some(png);

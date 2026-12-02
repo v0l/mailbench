@@ -3,13 +3,25 @@ use crate::mailstore::Folder;
 use serde::{Deserialize, Serialize};
 
 pub fn folder_from_name(name: &str) -> Option<Folder> {
-    [Folder::Inbox, Folder::Drafts, Folder::Sent, Folder::Archive, Folder::Junk, Folder::Trash, Folder::Snoozed]
-        .into_iter()
-        .find(|f| f.name() == name)
+    [
+        Folder::Inbox,
+        Folder::Drafts,
+        Folder::Sent,
+        Folder::Archive,
+        Folder::Junk,
+        Folder::Trash,
+        Folder::Snoozed,
+    ]
+    .into_iter()
+    .find(|f| f.name() == name)
 }
 
 fn by_name(name: &str) -> Option<Folder> {
-    let last = name.rsplit(['/', '.']).next().unwrap_or(name).to_lowercase();
+    let last = name
+        .rsplit(['/', '.'])
+        .next()
+        .unwrap_or(name)
+        .to_lowercase();
     match last.as_str() {
         "inbox" => Some(Folder::Inbox),
         "sent" | "sent items" | "sent mail" => Some(Folder::Sent),
@@ -52,7 +64,9 @@ pub fn default_name(folder: &Folder) -> &str {
 }
 
 pub fn server_folder(folders: &[Remote], target: &Folder) -> Option<String> {
-    let found = folders.iter().filter(|f| ui_folder(f).as_ref() == Some(target));
+    let found = folders
+        .iter()
+        .filter(|f| ui_folder(f).as_ref() == Some(target));
     let mut all: Vec<&Remote> = found.collect();
     all.sort_by_key(|f| f.role.is_none());
     all.first().map(|f| f.name.clone())
@@ -60,18 +74,77 @@ pub fn server_folder(folders: &[Remote], target: &Folder) -> Option<String> {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Op {
-    Flags { account: String, folder: String, uid: u32, uid_validity: u32, seen: Option<bool>, flagged: Option<bool>, base_seen: bool, base_flagged: bool },
-    Move { account: String, folder: String, uid: u32, uid_validity: u32, to: String },
-    Send { account: String, local: String },
-    CreateFolder { account: String, name: String },
-    RenameFolder { account: String, from: String, to: String },
-    DeleteFolder { account: String, name: String },
-    Wake { account: String, folder: String, uid: u32, uid_validity: u32, to: String, key: String },
-    Draft { account: String, local: String },
-    DropDraft { account: String, message_id: String },
-    MoveSet { account: String, folder: String, uids: Vec<u32>, uid_validity: u32, to: String },
-    FlagsSet { account: String, folder: String, uids: Vec<u32>, uid_validity: u32, seen: Option<bool>, flagged: Option<bool> },
-    DeleteSet { account: String, folder: String, uids: Vec<u32>, uid_validity: u32 },
+    Flags {
+        account: String,
+        folder: String,
+        uid: u32,
+        uid_validity: u32,
+        seen: Option<bool>,
+        flagged: Option<bool>,
+        base_seen: bool,
+        base_flagged: bool,
+    },
+    Move {
+        account: String,
+        folder: String,
+        uid: u32,
+        uid_validity: u32,
+        to: String,
+    },
+    Send {
+        account: String,
+        local: String,
+    },
+    CreateFolder {
+        account: String,
+        name: String,
+    },
+    RenameFolder {
+        account: String,
+        from: String,
+        to: String,
+    },
+    DeleteFolder {
+        account: String,
+        name: String,
+    },
+    Wake {
+        account: String,
+        folder: String,
+        uid: u32,
+        uid_validity: u32,
+        to: String,
+        key: String,
+    },
+    Draft {
+        account: String,
+        local: String,
+    },
+    DropDraft {
+        account: String,
+        message_id: String,
+    },
+    MoveSet {
+        account: String,
+        folder: String,
+        uids: Vec<u32>,
+        uid_validity: u32,
+        to: String,
+    },
+    FlagsSet {
+        account: String,
+        folder: String,
+        uids: Vec<u32>,
+        uid_validity: u32,
+        seen: Option<bool>,
+        flagged: Option<bool>,
+    },
+    DeleteSet {
+        account: String,
+        folder: String,
+        uids: Vec<u32>,
+        uid_validity: u32,
+    },
 }
 
 impl Op {
@@ -96,17 +169,34 @@ impl Op {
 pub const DEFAULT_DELIMITER: &str = "/";
 
 fn within(name: &str, root: &str, delimiter: &str) -> bool {
-    name == root || name.strip_prefix(root).is_some_and(|rest| rest.starts_with(delimiter))
+    name == root
+        || name
+            .strip_prefix(root)
+            .is_some_and(|rest| rest.starts_with(delimiter))
 }
 
 pub fn with_pending(folders: Vec<Remote>, ops: &[&Op]) -> Vec<(Option<String>, Remote)> {
-    let delimiter = folders.iter().find_map(|f| f.delimiter.clone()).unwrap_or_else(|| DEFAULT_DELIMITER.to_string());
-    let mut out: Vec<(Option<String>, Remote)> = folders.into_iter().map(|f| (Some(f.name.clone()), f)).collect();
+    let delimiter = folders
+        .iter()
+        .find_map(|f| f.delimiter.clone())
+        .unwrap_or_else(|| DEFAULT_DELIMITER.to_string());
+    let mut out: Vec<(Option<String>, Remote)> = folders
+        .into_iter()
+        .map(|f| (Some(f.name.clone()), f))
+        .collect();
     for op in ops {
         match op {
             Op::CreateFolder { name, .. } => {
                 if !out.iter().any(|(_, f)| f.name == *name) {
-                    out.push((None, Remote { name: name.clone(), delimiter: Some(delimiter.clone()), role: None, selectable: true }));
+                    out.push((
+                        None,
+                        Remote {
+                            name: name.clone(),
+                            delimiter: Some(delimiter.clone()),
+                            role: None,
+                            selectable: true,
+                        },
+                    ));
                 }
             }
             Op::RenameFolder { from, to, .. } => {
@@ -118,7 +208,9 @@ pub fn with_pending(folders: Vec<Remote>, ops: &[&Op]) -> Vec<(Option<String>, R
                 }
             }
             Op::DeleteFolder { name, .. } => {
-                out.retain(|(_, f)| !within(&f.name, name, f.delimiter.as_deref().unwrap_or(&delimiter)));
+                out.retain(|(_, f)| {
+                    !within(&f.name, name, f.delimiter.as_deref().unwrap_or(&delimiter))
+                });
             }
             _ => {}
         }
@@ -185,13 +277,24 @@ mod tests {
     use super::*;
 
     fn f(name: &str, role: Option<FolderRole>) -> Remote {
-        Remote { name: name.into(), delimiter: Some("/".into()), role, selectable: true }
+        Remote {
+            name: name.into(),
+            delimiter: Some("/".into()),
+            role,
+            selectable: true,
+        }
     }
 
     #[test]
     fn roles_and_names_map_to_ui_folders() {
-        assert_eq!(ui_folder(&f("INBOX", Some(FolderRole::Inbox))), Some(Folder::Inbox));
-        assert_eq!(ui_folder(&f("[Gmail]/All Mail", Some(FolderRole::All))), Some(Folder::Archive));
+        assert_eq!(
+            ui_folder(&f("INBOX", Some(FolderRole::Inbox))),
+            Some(Folder::Inbox)
+        );
+        assert_eq!(
+            ui_folder(&f("[Gmail]/All Mail", Some(FolderRole::All))),
+            Some(Folder::Archive)
+        );
         assert_eq!(ui_folder(&f("Sent Items", None)), Some(Folder::Sent));
         assert_eq!(ui_folder(&f("Spam", None)), Some(Folder::Junk));
         assert_eq!(ui_folder(&f("Receipts", None)), None);
@@ -199,11 +302,25 @@ mod tests {
 
     #[test]
     fn pending_folder_ops_show_before_the_server_has_them() {
-        let folders = vec![f("INBOX", Some(FolderRole::Inbox)), f("Work", None), f("Work/Old", None)];
+        let folders = vec![
+            f("INBOX", Some(FolderRole::Inbox)),
+            f("Work", None),
+            f("Work/Old", None),
+        ];
         let ops = [
-            Op::CreateFolder { account: "a".into(), name: "Receipts".into() },
-            Op::RenameFolder { account: "a".into(), from: "Work".into(), to: "Jobs".into() },
-            Op::DeleteFolder { account: "a".into(), name: "Jobs/Old".into() },
+            Op::CreateFolder {
+                account: "a".into(),
+                name: "Receipts".into(),
+            },
+            Op::RenameFolder {
+                account: "a".into(),
+                from: "Work".into(),
+                to: "Jobs".into(),
+            },
+            Op::DeleteFolder {
+                account: "a".into(),
+                name: "Jobs/Old".into(),
+            },
         ];
         let refs: Vec<&Op> = ops.iter().collect();
         let shown = with_pending(folders, &refs);
@@ -224,7 +341,10 @@ mod tests {
     #[test]
     fn server_folder_prefers_the_role() {
         let folders = vec![f("archive", None), f("Old", Some(FolderRole::Archive))];
-        assert_eq!(server_folder(&folders, &Folder::Archive).as_deref(), Some("Old"));
+        assert_eq!(
+            server_folder(&folders, &Folder::Archive).as_deref(),
+            Some("Old")
+        );
         assert_eq!(server_folder(&folders, &Folder::Trash), None);
     }
 }

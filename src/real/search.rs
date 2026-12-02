@@ -4,9 +4,9 @@ use crate::backend::*;
 use crate::mailstore::{Filter, Query};
 use crate::search::Parsed;
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::Receiver;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const RERUN: Duration = Duration::from_millis(800);
@@ -45,11 +45,21 @@ impl View {
     }
 }
 
-pub(super) fn scope<'a>(c: &'a super::Cache, q: &Query, v: &View) -> Box<dyn Iterator<Item = &'a Entry> + 'a> {
+pub(super) fn scope<'a>(
+    c: &'a super::Cache,
+    q: &Query,
+    v: &View,
+) -> Box<dyn Iterator<Item = &'a Entry> + 'a> {
     if v.parsed.folder.is_some() || v.parsed.label.is_some() {
         return Box::new(c.entries.iter());
     }
-    Box::new(c.by_folder.get(&q.folder).into_iter().flatten().map(|i| &c.entries[*i]))
+    Box::new(
+        c.by_folder
+            .get(&q.folder)
+            .into_iter()
+            .flatten()
+            .map(|i| &c.entries[*i]),
+    )
 }
 
 pub(super) fn matches_row(c: &super::Cache, e: &Entry, q: &Query, v: &View) -> bool {
@@ -71,7 +81,9 @@ pub(super) fn matches_row(c: &super::Cache, e: &Entry, q: &Query, v: &View) -> b
         return matches(e, q, v);
     }
     match c.by_thread.get(&e.thread) {
-        Some(members) => members.iter().any(|i| c.entries[*i].folder == e.folder && matches(&c.entries[*i], q, v)),
+        Some(members) => members
+            .iter()
+            .any(|i| c.entries[*i].folder == e.folder && matches(&c.entries[*i], q, v)),
         None => matches(e, q, v),
     }
 }
@@ -115,8 +127,16 @@ pub(super) fn matches(e: &Entry, q: &Query, v: &View) -> bool {
     }
     if !p.from.is_empty() || !p.subject.is_empty() {
         let mut parts = e.search_key.splitn(3, '\0');
-        let (name, address, subject) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-        if !p.from.iter().all(|f| name.contains(f.as_str()) || address.contains(f.as_str())) {
+        let (name, address, subject) = (
+            parts.next().unwrap_or(""),
+            parts.next().unwrap_or(""),
+            parts.next().unwrap_or(""),
+        );
+        if !p
+            .from
+            .iter()
+            .all(|f| name.contains(f.as_str()) || address.contains(f.as_str()))
+        {
             return false;
         }
         if !p.subject.iter().all(|s| subject.contains(s.as_str())) {
@@ -127,8 +147,15 @@ pub(super) fn matches(e: &Entry, q: &Query, v: &View) -> bool {
         return false;
     }
     if p.has_text() {
-        let local = p.terms.iter().chain(&p.phrases).all(|t| e.search_key.contains(t.as_str()));
-        if !local && !v.hits.as_ref().is_some_and(|h| h.contains(&e.id)) && !v.remote.contains(&e.id) {
+        let local = p
+            .terms
+            .iter()
+            .chain(&p.phrases)
+            .all(|t| e.search_key.contains(t.as_str()));
+        if !local
+            && !v.hits.as_ref().is_some_and(|h| h.contains(&e.id))
+            && !v.remote.contains(&e.id)
+        {
             return false;
         }
     }
@@ -140,25 +167,46 @@ impl Shared {
         let parsed = Parsed::parse(&query.text);
         if !parsed.has_text() {
             let plain = parsed.is_empty();
-            return View { parsed, plain, hits: None, remote: Default::default() };
+            return View {
+                parsed,
+                plain,
+                hits: None,
+                remote: Default::default(),
+            };
         }
         let epoch = self.index_epoch.load(Ordering::SeqCst);
         let mut st = lock(&self.search);
         let fresh = st.text != query.text;
-        let stale = !fresh && st.epoch != epoch && !st.running && st.started.is_none_or(|t| t.elapsed() >= RERUN);
+        let stale = !fresh
+            && st.epoch != epoch
+            && !st.running
+            && st.started.is_none_or(|t| t.elapsed() >= RERUN);
         if fresh {
-            *st = SearchState { text: query.text.clone(), ..Default::default() };
+            *st = SearchState {
+                text: query.text.clone(),
+                ..Default::default()
+            };
         }
         if fresh || stale {
             st.epoch = epoch;
             st.running = true;
             st.started = Some(Instant::now());
-            let sent = lock(&self.search_tx).as_ref().is_some_and(|tx| tx.send(SearchJob { text: query.text.clone() }).is_ok());
+            let sent = lock(&self.search_tx).as_ref().is_some_and(|tx| {
+                tx.send(SearchJob {
+                    text: query.text.clone(),
+                })
+                .is_ok()
+            });
             if !sent {
                 st.running = false;
             }
         }
-        View { parsed, plain: false, hits: st.hits.clone(), remote: st.remote.clone() }
+        View {
+            parsed,
+            plain: false,
+            hits: st.hits.clone(),
+            remote: st.remote.clone(),
+        }
     }
 
     pub(super) fn searching(&self, query: &Query) -> bool {
@@ -170,7 +218,9 @@ impl Shared {
     }
 
     pub(super) fn finish_remote(&self, index: usize, text: &str, folder: &str, uids: Vec<u32>) {
-        let validity = self.with_cache(|c| c.validity.get(&(index, folder.to_string())).copied()).unwrap_or(0);
+        let validity = self
+            .with_cache(|c| c.validity.get(&(index, folder.to_string())).copied())
+            .unwrap_or(0);
         let account = &self.accounts[index].id;
         {
             let mut st = lock(&self.search);
@@ -180,7 +230,9 @@ impl Shared {
             st.pending = st.pending.saturating_sub(1);
             let remote = Arc::make_mut(&mut st.remote);
             for uid in uids {
-                remote.insert(stable_id(&format!("r\0{account}\0{folder}\0{validity}\0{uid}")));
+                remote.insert(stable_id(&format!(
+                    "r\0{account}\0{folder}\0{validity}\0{uid}"
+                )));
             }
         }
         self.repaint();
@@ -211,7 +263,9 @@ pub(super) fn serve(shared: Arc<Shared>, jobs: Receiver<SearchJob>) {
 
 fn run(shared: &Arc<Shared>, text: &str) {
     let parsed = Parsed::parse(text);
-    let Some(query) = parsed.index_query() else { return };
+    let Some(query) = parsed.index_query() else {
+        return;
+    };
     let validity = shared.with_cache(|c| c.validity.clone());
     let mut hits: HashSet<u64> = HashSet::new();
     let mut folders_hit: HashSet<(usize, String)> = HashSet::new();
@@ -238,7 +292,10 @@ fn run(shared: &Arc<Shared>, text: &str) {
         };
         for (folder, uid) in found {
             let v = validity.get(&(index, folder.clone())).copied().unwrap_or(0);
-            hits.insert(stable_id(&format!("r\0{}\0{}\0{}\0{}", account.id, folder, v, uid)));
+            hits.insert(stable_id(&format!(
+                "r\0{}\0{}\0{}\0{}",
+                account.id, folder, v, uid
+            )));
             folders_hit.insert((index, folder));
         }
         {
@@ -253,15 +310,23 @@ fn run(shared: &Arc<Shared>, text: &str) {
     ask_servers(shared, text, &parsed, &folders_hit);
 }
 
-fn ask_servers(shared: &Arc<Shared>, text: &str, parsed: &Parsed, folders_hit: &HashSet<(usize, String)>) {
-    let Some(server_query) = parsed.server_query() else { return };
+fn ask_servers(
+    shared: &Arc<Shared>,
+    text: &str,
+    parsed: &Parsed,
+    folders_hit: &HashSet<(usize, String)>,
+) {
+    let Some(server_query) = parsed.server_query() else {
+        return;
+    };
     for (index, account) in shared.accounts.iter().enumerate() {
         if !shared.caps_of(index).server_search {
             continue;
         }
         let folders = shared.folders_of(&account.id);
         for folder in folders.iter().filter(|f| f.selectable) {
-            let ui = ui_folder(folder).unwrap_or_else(|| crate::mailstore::Folder::Other(index, folder.name.clone()));
+            let ui = ui_folder(folder)
+                .unwrap_or_else(|| crate::mailstore::Folder::Other(index, folder.name.clone()));
             if let Some(wanted) = &parsed.folder {
                 if ui.name().to_lowercase() != *wanted && folder.name.to_lowercase() != *wanted {
                     continue;
@@ -287,7 +352,12 @@ fn ask_servers(shared: &Arc<Shared>, text: &str, parsed: &Parsed, folders_hit: &
                 st.pending += 1;
             }
             let sent = lock(&shared.searchers).get(index).is_some_and(|tx| {
-                tx.send(SearchRequest { text: text.to_string(), folder: folder.name.clone(), query: server_query.clone() }).is_ok()
+                tx.send(SearchRequest {
+                    text: text.to_string(),
+                    folder: folder.name.clone(),
+                    query: server_query.clone(),
+                })
+                .is_ok()
             });
             if !sent {
                 let mut st = lock(&shared.search);
@@ -336,15 +406,29 @@ mod tests {
     }
 
     fn view(text: &str) -> View {
-        View { parsed: Parsed::parse(text), plain: false, hits: None, remote: Default::default() }
+        View {
+            parsed: Parsed::parse(text),
+            plain: false,
+            hits: None,
+            remote: Default::default(),
+        }
     }
 
     #[test]
     fn a_label_query_matches_messages_in_any_folder_by_label_case_insensitively() {
-        let q = Query { folder: Folder::Inbox, filter: Filter::All, text: "label:\"bench night\"".into(), account: None };
+        let q = Query {
+            folder: Folder::Inbox,
+            filter: Filter::All,
+            text: "label:\"bench night\"".into(),
+            account: None,
+        };
         let v = view(&q.text);
         assert!(matches(&entry(Folder::Inbox, &["Bench Night"]), &q, &v));
-        assert!(matches(&entry(Folder::Archive, &["Receipts", "Bench Night"]), &q, &v));
+        assert!(matches(
+            &entry(Folder::Archive, &["Receipts", "Bench Night"]),
+            &q,
+            &v
+        ));
         assert!(!matches(&entry(Folder::Inbox, &["Receipts"]), &q, &v));
         assert!(!matches(&entry(Folder::Inbox, &[]), &q, &v));
     }

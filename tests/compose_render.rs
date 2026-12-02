@@ -1,10 +1,16 @@
 use mail_parser::MessageParser;
-use mailbench::backend::{render_message, Address, OutgoingMessage};
+use mailbench::backend::{Address, OutgoingMessage, render_message};
 
 fn message(body: &str) -> OutgoingMessage {
     OutgoingMessage {
-        from: Address { name: Some("Me".into()), address: "me@example.test".into() },
-        to: vec![Address { name: None, address: "you@example.test".into() }],
+        from: Address {
+            name: Some("Me".into()),
+            address: "me@example.test".into(),
+        },
+        to: vec![Address {
+            name: None,
+            address: "you@example.test".into(),
+        }],
         subject: "hi".into(),
         body: body.into(),
         ..Default::default()
@@ -17,7 +23,10 @@ fn render(m: &OutgoingMessage) -> Vec<u8> {
 
 fn body_of(m: &mail_parser::Message) -> String {
     let t = m.body_text(0).unwrap().to_string();
-    t.strip_suffix("\r\n").or(t.strip_suffix('\n')).unwrap_or(&t).to_string()
+    t.strip_suffix("\r\n")
+        .or(t.strip_suffix('\n'))
+        .unwrap_or(&t)
+        .to_string()
 }
 
 fn unflow(text: &str) -> String {

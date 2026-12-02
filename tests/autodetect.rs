@@ -14,7 +14,10 @@ struct Fixture {
 impl Net for Fixture {
     fn get(&self, url: &str) -> Option<String> {
         self.asked.borrow_mut().push(url.to_string());
-        self.pages.iter().find(|(k, _)| url.starts_with(k.as_str())).map(|(_, v)| v.clone())
+        self.pages
+            .iter()
+            .find(|(k, _)| url.starts_with(k.as_str()))
+            .map(|(_, v)| v.clone())
     }
     fn srv(&self, name: &str) -> Vec<Srv> {
         self.srv.get(name).cloned().unwrap_or_default()
@@ -57,16 +60,30 @@ const ISPDB: &str = r#"<clientConfig version="1.1">
 </clientConfig>"#;
 
 fn srv(target: &str, port: u16) -> Vec<Srv> {
-    vec![Srv { priority: 0, weight: 1, port, target: target.into() }]
+    vec![Srv {
+        priority: 0,
+        weight: 1,
+        port,
+        target: target.into(),
+    }]
 }
 
 #[test]
 fn autoconfig_xml_gives_imap_and_smtp_with_substituted_user() {
     let mut net = Fixture::default();
-    net.pages.insert("https://autoconfig.example.org/mail/config-v1.1.xml".into(), AUTOCONFIG.into());
+    net.pages.insert(
+        "https://autoconfig.example.org/mail/config-v1.1.xml".into(),
+        AUTOCONFIG.into(),
+    );
     let found = detect("mara@example.org", &net).unwrap();
-    assert_eq!(found.imap, ServerSettings::new("imap.example.org", 993, Security::Tls));
-    assert_eq!(found.smtp, ServerSettings::new("smtp.example.org", 587, Security::StartTls));
+    assert_eq!(
+        found.imap,
+        ServerSettings::new("imap.example.org", 993, Security::Tls)
+    );
+    assert_eq!(
+        found.smtp,
+        ServerSettings::new("smtp.example.org", 587, Security::StartTls)
+    );
     assert_eq!(found.username, "mara");
     assert!(matches!(found.source, Source::Autoconfig(_)));
 }
@@ -74,7 +91,10 @@ fn autoconfig_xml_gives_imap_and_smtp_with_substituted_user() {
 #[test]
 fn well_known_autoconfig_is_tried_second() {
     let mut net = Fixture::default();
-    net.pages.insert("https://example.org/.well-known/autoconfig/mail/config-v1.1.xml".into(), AUTOCONFIG.into());
+    net.pages.insert(
+        "https://example.org/.well-known/autoconfig/mail/config-v1.1.xml".into(),
+        AUTOCONFIG.into(),
+    );
     let found = detect("mara@example.org", &net).unwrap();
     assert_eq!(found.imap.host, "imap.example.org");
     let asked = net.asked.borrow();
@@ -85,10 +105,19 @@ fn well_known_autoconfig_is_tried_second() {
 #[test]
 fn ispdb_is_used_when_the_provider_has_no_autoconfig() {
     let mut net = Fixture::default();
-    net.pages.insert("https://autoconfig.thunderbird.net/v1.1/isp.test".into(), ISPDB.into());
+    net.pages.insert(
+        "https://autoconfig.thunderbird.net/v1.1/isp.test".into(),
+        ISPDB.into(),
+    );
     let found = detect("me@isp.test", &net).unwrap();
-    assert_eq!(found.imap, ServerSettings::new("mail.isp.test", 143, Security::StartTls));
-    assert_eq!(found.smtp, ServerSettings::new("mail.isp.test", 465, Security::Tls));
+    assert_eq!(
+        found.imap,
+        ServerSettings::new("mail.isp.test", 143, Security::StartTls)
+    );
+    assert_eq!(
+        found.smtp,
+        ServerSettings::new("mail.isp.test", 465, Security::Tls)
+    );
     assert_eq!(found.username, "me@isp.test");
     assert!(matches!(found.source, Source::Ispdb(_)));
 }
@@ -96,25 +125,42 @@ fn ispdb_is_used_when_the_provider_has_no_autoconfig() {
 #[test]
 fn srv_records_are_used_after_the_web_sources_fail() {
     let mut net = Fixture::default();
-    net.srv.insert("_imaps._tcp.srv.test".into(), srv("imap.srv.test", 993));
-    net.srv.insert("_submission._tcp.srv.test".into(), srv("smtp.srv.test", 587));
+    net.srv
+        .insert("_imaps._tcp.srv.test".into(), srv("imap.srv.test", 993));
+    net.srv.insert(
+        "_submission._tcp.srv.test".into(),
+        srv("smtp.srv.test", 587),
+    );
     let found = detect("a@srv.test", &net).unwrap();
-    assert_eq!(found.imap, ServerSettings::new("imap.srv.test", 993, Security::Tls));
-    assert_eq!(found.smtp, ServerSettings::new("smtp.srv.test", 587, Security::StartTls));
+    assert_eq!(
+        found.imap,
+        ServerSettings::new("imap.srv.test", 993, Security::Tls)
+    );
+    assert_eq!(
+        found.smtp,
+        ServerSettings::new("smtp.srv.test", 587, Security::StartTls)
+    );
     assert_eq!(found.source, Source::Srv);
 }
 
 #[test]
 fn mx_pointing_at_google_or_microsoft_guesses_the_hosted_settings() {
     let mut net = Fixture::default();
-    net.mx.insert("corp.test".into(), vec!["aspmx.l.google.com.".into()]);
+    net.mx
+        .insert("corp.test".into(), vec!["aspmx.l.google.com.".into()]);
     let g = detect("a@corp.test", &net).unwrap();
     assert_eq!(g.imap.host, "imap.gmail.com");
     assert_eq!(g.provider, Some(Provider::Google));
-    net.mx.insert("firm.test".into(), vec!["firm-test.mail.protection.outlook.com.".into()]);
+    net.mx.insert(
+        "firm.test".into(),
+        vec!["firm-test.mail.protection.outlook.com.".into()],
+    );
     let m = detect("a@firm.test", &net).unwrap();
     assert_eq!(m.imap.host, "outlook.office365.com");
-    assert_eq!(m.smtp, ServerSettings::new("smtp.office365.com", 587, Security::StartTls));
+    assert_eq!(
+        m.smtp,
+        ServerSettings::new("smtp.office365.com", 587, Security::StartTls)
+    );
     assert_eq!(m.provider, Some(Provider::Microsoft));
 }
 
@@ -131,7 +177,20 @@ fn name_wire(name: &str) -> Vec<u8> {
 }
 
 fn response(qname: &str, qtype: u16, answers: &[(u16, Vec<u8>)]) -> Vec<u8> {
-    let mut m = vec![0x12, 0x34, 0x81, 0x80, 0, 1, 0, answers.len() as u8, 0, 0, 0, 0];
+    let mut m = vec![
+        0x12,
+        0x34,
+        0x81,
+        0x80,
+        0,
+        1,
+        0,
+        answers.len() as u8,
+        0,
+        0,
+        0,
+        0,
+    ];
     m.extend(name_wire(qname));
     m.extend(qtype.to_be_bytes());
     m.extend(1u16.to_be_bytes());
@@ -159,11 +218,22 @@ fn dns_srv_response_fixture_parses_and_orders_by_priority() {
     let msg = response(
         "_imaps._tcp.example.org",
         dns::TYPE_SRV,
-        &[rec(20, 1, 993, "backup.example.org"), rec(10, 5, 993, "imap.example.org")],
+        &[
+            rec(20, 1, 993, "backup.example.org"),
+            rec(10, 5, 993, "imap.example.org"),
+        ],
     );
     let found = dns::parse_srv(&msg);
     assert_eq!(found.len(), 2);
-    assert_eq!(found[0], Srv { priority: 10, weight: 5, port: 993, target: "imap.example.org".into() });
+    assert_eq!(
+        found[0],
+        Srv {
+            priority: 10,
+            weight: 5,
+            port: 993,
+            target: "imap.example.org".into()
+        }
+    );
     assert_eq!(found[1].target, "backup.example.org");
 }
 

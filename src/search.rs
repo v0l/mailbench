@@ -12,7 +12,11 @@ pub struct BackfillPolicy {
 
 impl BackfillPolicy {
     pub fn on() -> Self {
-        BackfillPolicy { enabled: true, days: 0, megabytes: 0 }
+        BackfillPolicy {
+            enabled: true,
+            days: 0,
+            megabytes: 0,
+        }
     }
 
     pub fn cutoff(&self, now: i64) -> Option<i64> {
@@ -71,7 +75,11 @@ pub fn parse_date(text: &str) -> Option<i64> {
     let y: i64 = parts.next()?.parse().ok()?;
     let m: i64 = parts.next()?.parse().ok()?;
     let d: i64 = parts.next()?.parse().ok()?;
-    if parts.next().is_some() || !(1..=12).contains(&m) || !(1..=31).contains(&d) || !(1000..=9999).contains(&y) {
+    if parts.next().is_some()
+        || !(1..=12).contains(&m)
+        || !(1..=31).contains(&d)
+        || !(1000..=9999).contains(&y)
+    {
         return None;
     }
     let y = if m <= 2 { y - 1 } else { y };
@@ -182,7 +190,14 @@ impl Parsed {
     }
 
     pub fn index_query(&self) -> Option<String> {
-        self.has_text().then(|| self.terms.iter().chain(&self.phrases).cloned().collect::<Vec<_>>().join(" "))
+        self.has_text().then(|| {
+            self.terms
+                .iter()
+                .chain(&self.phrases)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
     }
 
     pub fn server_query(&self) -> Option<String> {
@@ -190,7 +205,14 @@ impl Parsed {
             return None;
         }
         let quote = |t: &str| format!("TEXT \"{}\"", t.replace(['"', '\\'], ""));
-        Some(self.terms.iter().chain(&self.phrases).map(|t| quote(t)).collect::<Vec<_>>().join(" "))
+        Some(
+            self.terms
+                .iter()
+                .chain(&self.phrases)
+                .map(|t| quote(t))
+                .collect::<Vec<_>>()
+                .join(" "),
+        )
     }
 }
 
@@ -284,13 +306,19 @@ mod tests {
     #[test]
     fn server_query_asks_for_text() {
         let p = Parsed::parse("rover \"gear box\" is:unread");
-        assert_eq!(p.server_query().unwrap(), "TEXT \"rover\" TEXT \"gear box\"");
+        assert_eq!(
+            p.server_query().unwrap(),
+            "TEXT \"rover\" TEXT \"gear box\""
+        );
         assert_eq!(Parsed::parse("is:unread").server_query(), None);
     }
 
     #[test]
     fn highlight_spans_merge_overlaps() {
-        let spans = spans("Parts bin parts", &["parts".to_string(), "bin".to_string(), "ts b".to_string()]);
+        let spans = spans(
+            "Parts bin parts",
+            &["parts".to_string(), "bin".to_string(), "ts b".to_string()],
+        );
         assert_eq!(spans, [(0, 9), (10, 15)]);
     }
 
@@ -307,8 +335,14 @@ mod label_tests {
 
     #[test]
     fn label_operator_keeps_quoted_names_whole() {
-        assert_eq!(Parsed::parse("label:receipts").label.as_deref(), Some("receipts"));
-        assert_eq!(Parsed::parse("label:\"Bench Night\"").label.as_deref(), Some("bench night"));
+        assert_eq!(
+            Parsed::parse("label:receipts").label.as_deref(),
+            Some("receipts")
+        );
+        assert_eq!(
+            Parsed::parse("label:\"Bench Night\"").label.as_deref(),
+            Some("bench night")
+        );
         assert!(!Parsed::parse("label:receipts").has_text());
     }
 }

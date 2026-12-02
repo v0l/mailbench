@@ -13,7 +13,10 @@ pub use imap::{ImapBackend, ImapConfig};
 pub use jmap::{JmapBackend, JmapConfig};
 pub use memory::MemorySink;
 pub use nostr_dm::*;
-pub use smtp::{bracket, build_message, new_message_id_for, render_message, SmtpBackend, SmtpConfig, SmtpSecurity};
+pub use smtp::{
+    SmtpBackend, SmtpConfig, SmtpSecurity, bracket, build_message, new_message_id_for,
+    render_message,
+};
 pub use store_sink::StoreSink;
 pub use sync::{SyncFilter, SyncReport, SyncSink, sync_account, sync_account_with};
 pub use types::*;
@@ -57,38 +60,73 @@ pub trait Backend: Send {
         Err(BackendError::Unsupported("open_folder"))
     }
 
-    async fn fetch_summaries(&mut self, _folder: &str, _uids: &[u32]) -> Result<Vec<MessageSummary>> {
+    async fn fetch_summaries(
+        &mut self,
+        _folder: &str,
+        _uids: &[u32],
+    ) -> Result<Vec<MessageSummary>> {
         Err(BackendError::Unsupported("fetch_summaries"))
     }
 
-    async fn changed_flags(&mut self, _folder: &str, _below: u32, _since_mod_seq: Option<u64>) -> Result<Vec<(u32, Flags)>> {
+    async fn changed_flags(
+        &mut self,
+        _folder: &str,
+        _below: u32,
+        _since_mod_seq: Option<u64>,
+    ) -> Result<Vec<(u32, Flags)>> {
         Err(BackendError::Unsupported("changed_flags"))
     }
 
-    async fn sync_folder(&mut self, folder: &str, since: Option<&SyncToken>) -> Result<FolderDelta> {
+    async fn sync_folder(
+        &mut self,
+        folder: &str,
+        since: Option<&SyncToken>,
+    ) -> Result<FolderDelta> {
         let state = self.open_folder(folder).await?;
         let since = since.filter(|t| t.uid_validity == state.token.uid_validity);
         let from = since.map_or(1, |t| t.uid_next);
         let fresh: Vec<u32> = state.uids.iter().copied().filter(|u| *u >= from).collect();
-        let added = if fresh.is_empty() { Vec::new() } else { self.fetch_summaries(folder, &fresh).await? };
+        let added = if fresh.is_empty() {
+            Vec::new()
+        } else {
+            self.fetch_summaries(folder, &fresh).await?
+        };
         let flag_changes = match since {
             Some(t) if state.uids.iter().any(|u| *u < t.uid_next) => {
-                self.changed_flags(folder, t.uid_next, t.highest_mod_seq).await?
+                self.changed_flags(folder, t.uid_next, t.highest_mod_seq)
+                    .await?
             }
             _ => Vec::new(),
         };
-        Ok(FolderDelta { token: state.token, reset: since.is_none(), added, flag_changes, uids: state.uids, more: false })
+        Ok(FolderDelta {
+            token: state.token,
+            reset: since.is_none(),
+            added,
+            flag_changes,
+            uids: state.uids,
+            more: false,
+        })
     }
 
     async fn fetch(&mut self, _folder: &str, _uid: u32) -> Result<Vec<u8>> {
         Err(BackendError::Unsupported("fetch"))
     }
 
-    async fn set_flags(&mut self, _folder: &str, _uids: &[u32], _update: &FlagUpdate) -> Result<()> {
+    async fn set_flags(
+        &mut self,
+        _folder: &str,
+        _uids: &[u32],
+        _update: &FlagUpdate,
+    ) -> Result<()> {
         Err(BackendError::Unsupported("set_flags"))
     }
 
-    async fn move_messages(&mut self, _folder: &str, _uids: &[u32], _destination: &str) -> Result<()> {
+    async fn move_messages(
+        &mut self,
+        _folder: &str,
+        _uids: &[u32],
+        _destination: &str,
+    ) -> Result<()> {
         Err(BackendError::Unsupported("move_messages"))
     }
 
@@ -138,7 +176,10 @@ impl Backend for Account {
     }
 
     fn fork(&self) -> Option<Box<dyn Backend>> {
-        Some(Box::new(Account { mail: self.mail.fork()?, outbound: self.outbound.fork()? }))
+        Some(Box::new(Account {
+            mail: self.mail.fork()?,
+            outbound: self.outbound.fork()?,
+        }))
     }
 
     async fn capabilities(&mut self) -> Result<Capabilities> {
@@ -176,11 +217,20 @@ impl Backend for Account {
         self.mail.fetch_summaries(folder, uids).await
     }
 
-    async fn changed_flags(&mut self, folder: &str, below: u32, since_mod_seq: Option<u64>) -> Result<Vec<(u32, Flags)>> {
+    async fn changed_flags(
+        &mut self,
+        folder: &str,
+        below: u32,
+        since_mod_seq: Option<u64>,
+    ) -> Result<Vec<(u32, Flags)>> {
         self.mail.changed_flags(folder, below, since_mod_seq).await
     }
 
-    async fn sync_folder(&mut self, folder: &str, since: Option<&SyncToken>) -> Result<FolderDelta> {
+    async fn sync_folder(
+        &mut self,
+        folder: &str,
+        since: Option<&SyncToken>,
+    ) -> Result<FolderDelta> {
         self.mail.sync_folder(folder, since).await
     }
 

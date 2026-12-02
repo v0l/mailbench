@@ -7,8 +7,12 @@ static ACTIVITY: OnceLock<GlobalRef> = OnceLock::new();
 
 pub fn set_activity(ptr: usize) {
     let ctx = ndk_context::android_context();
-    let Ok(vm) = (unsafe { JavaVM::from_raw(ctx.vm().cast()) }) else { return };
-    let Ok(env) = vm.attach_current_thread() else { return };
+    let Ok(vm) = (unsafe { JavaVM::from_raw(ctx.vm().cast()) }) else {
+        return;
+    };
+    let Ok(env) = vm.attach_current_thread() else {
+        return;
+    };
     let activity = unsafe { JObject::from_raw(ptr as jni::sys::jobject) };
     if let Ok(global) = env.new_global_ref(&activity) {
         let _ = ACTIVITY.set(global);
@@ -18,7 +22,9 @@ pub fn set_activity(ptr: usize) {
 const PICK_TIMEOUT: Duration = Duration::from_secs(600);
 const POLL: Duration = Duration::from_millis(150);
 
-fn with_activity<T>(f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>) -> Result<T, String> {
+fn with_activity<T>(
+    f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>,
+) -> Result<T, String> {
     let ctx = ndk_context::android_context();
     let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
     let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
@@ -32,7 +38,9 @@ fn with_activity<T>(f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result
 }
 
 fn describe_exception(env: &mut JNIEnv) -> String {
-    let Ok(throwable) = env.exception_occurred() else { return "the Android call raised an exception".into() };
+    let Ok(throwable) = env.exception_occurred() else {
+        return "the Android call raised an exception".into();
+    };
     let _ = env.exception_clear();
     let text = env
         .call_method(&throwable, "toString", "()Ljava/lang/String;", &[])
@@ -54,7 +62,9 @@ fn wait_for_picked() -> Result<Vec<String>, String> {
     while started.elapsed() < PICK_TIMEOUT {
         std::thread::sleep(POLL);
         let picked = with_activity(|env, a| {
-            let v = env.call_method(a, "takePicked", "()Ljava/lang/String;", &[])?.l()?;
+            let v = env
+                .call_method(a, "takePicked", "()Ljava/lang/String;", &[])?
+                .l()?;
             optional_string(env, v)
         })?;
         if let Some(joined) = picked {
@@ -64,9 +74,21 @@ fn wait_for_picked() -> Result<Vec<String>, String> {
     Err("the file picker timed out".into())
 }
 
-fn call_string(env: &mut JNIEnv, a: &JObject, method: &str, uri: &str) -> jni::errors::Result<Option<String>> {
+fn call_string(
+    env: &mut JNIEnv,
+    a: &JObject,
+    method: &str,
+    uri: &str,
+) -> jni::errors::Result<Option<String>> {
     let juri = env.new_string(uri)?;
-    let v = env.call_method(a, method, "(Ljava/lang/String;)Ljava/lang/String;", &[JValue::Object(&juri)])?.l()?;
+    let v = env
+        .call_method(
+            a,
+            method,
+            "(Ljava/lang/String;)Ljava/lang/String;",
+            &[JValue::Object(&juri)],
+        )?
+        .l()?;
     optional_string(env, v)
 }
 
@@ -84,8 +106,19 @@ pub fn open_documents() -> Result<Vec<Picked>, String> {
             let name = call_string(env, a, "documentName", &uri)?;
             let mime = call_string(env, a, "documentMime", &uri)?;
             let juri = env.new_string(&uri)?;
-            let bytes = env.call_method(a, "readDocument", "(Ljava/lang/String;)[B", &[JValue::Object(&juri)])?.l()?;
-            let data = if bytes.is_null() { None } else { Some(env.convert_byte_array(JByteArray::from(bytes))?) };
+            let bytes = env
+                .call_method(
+                    a,
+                    "readDocument",
+                    "(Ljava/lang/String;)[B",
+                    &[JValue::Object(&juri)],
+                )?
+                .l()?;
+            let data = if bytes.is_null() {
+                None
+            } else {
+                Some(env.convert_byte_array(JByteArray::from(bytes))?)
+            };
             Ok((name, mime, data))
         })?;
         out.push(Picked {
@@ -109,7 +142,9 @@ pub fn save_document(name: &str, mime: &str, data: &[u8]) -> Result<Option<Strin
         )
         .map(|_| ())
     })?;
-    let Some(uri) = wait_for_picked()?.into_iter().next() else { return Ok(None) };
+    let Some(uri) = wait_for_picked()?.into_iter().next() else {
+        return Ok(None);
+    };
     let failure = with_activity(|env, a| {
         let juri = env.new_string(&uri)?;
         let bytes = env.byte_array_from_slice(data)?;
@@ -130,14 +165,23 @@ pub fn save_document(name: &str, mime: &str, data: &[u8]) -> Result<Option<Strin
 }
 
 pub fn request_notification_permission() {
-    let _ = with_activity(|env, a| env.call_method(a, "requestNotifications", "()V", &[]).map(|_| ()));
+    let _ = with_activity(|env, a| {
+        env.call_method(a, "requestNotifications", "()V", &[])
+            .map(|_| ())
+    });
 }
 
 pub fn notifications_allowed() -> bool {
-    with_activity(|env, a| env.call_method(a, "notificationsAllowed", "()Z", &[])?.z()).unwrap_or(false)
+    with_activity(|env, a| env.call_method(a, "notificationsAllowed", "()Z", &[])?.z())
+        .unwrap_or(false)
 }
 
-pub fn post_notification(account: usize, title: &str, body: &str, focus: u64) -> Result<(), String> {
+pub fn post_notification(
+    account: usize,
+    title: &str,
+    body: &str,
+    focus: u64,
+) -> Result<(), String> {
     with_activity(|env, a| {
         let jtitle = env.new_string(title)?;
         let jbody = env.new_string(body)?;
@@ -145,14 +189,22 @@ pub fn post_notification(account: usize, title: &str, body: &str, focus: u64) ->
             a,
             "postNotification",
             "(ILjava/lang/String;Ljava/lang/String;J)V",
-            &[JValue::Int(account as i32), JValue::Object(&jtitle), JValue::Object(&jbody), JValue::Long(focus as i64)],
+            &[
+                JValue::Int(account as i32),
+                JValue::Object(&jtitle),
+                JValue::Object(&jbody),
+                JValue::Long(focus as i64),
+            ],
         )
         .map(|_| ())
     })
 }
 
 pub fn sync_service(on: bool) {
-    let _ = with_activity(|env, a| env.call_method(a, "syncService", "(Z)V", &[JValue::Bool(on as u8)]).map(|_| ()));
+    let _ = with_activity(|env, a| {
+        env.call_method(a, "syncService", "(Z)V", &[JValue::Bool(on as u8)])
+            .map(|_| ())
+    });
 }
 
 pub fn take_focus() -> Option<u64> {

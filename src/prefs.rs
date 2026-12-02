@@ -21,8 +21,16 @@ impl BodyPolicy {
         match self {
             BodyPolicy::KeepAll if account.enabled => account,
             BodyPolicy::KeepAll => BackfillPolicy { days: 0, ..account },
-            BodyPolicy::KeepDays(n) => BackfillPolicy { enabled: true, days: (*n).max(1), ..account },
-            BodyPolicy::HeadersOnly => BackfillPolicy { enabled: false, days: 0, ..account },
+            BodyPolicy::KeepDays(n) => BackfillPolicy {
+                enabled: true,
+                days: (*n).max(1),
+                ..account
+            },
+            BodyPolicy::HeadersOnly => BackfillPolicy {
+                enabled: false,
+                days: 0,
+                ..account
+            },
         }
     }
 
@@ -43,7 +51,11 @@ pub enum RemoteImages {
 }
 
 impl RemoteImages {
-    pub const ALL: [RemoteImages; 3] = [RemoteImages::Never, RemoteImages::Ask, RemoteImages::Trusted];
+    pub const ALL: [RemoteImages; 3] = [
+        RemoteImages::Never,
+        RemoteImages::Ask,
+        RemoteImages::Trusted,
+    ];
 
     pub fn label(&self) -> &'static str {
         match self {
@@ -122,7 +134,10 @@ pub struct LayoutPrefs {
 
 impl Default for LayoutPrefs {
     fn default() -> Self {
-        LayoutPrefs { side_w: SIDE_DEFAULT, list_w: LIST_DEFAULT }
+        LayoutPrefs {
+            side_w: SIDE_DEFAULT,
+            list_w: LIST_DEFAULT,
+        }
     }
 }
 
@@ -195,21 +210,96 @@ pub struct Command {
 }
 
 pub const COMMANDS: [Command; 15] = [
-    Command { id: "next", label: "next message", default: egui::Key::J, hint: true },
-    Command { id: "previous", label: "previous message", default: egui::Key::K, hint: true },
-    Command { id: "open", label: "open", default: egui::Key::Enter, hint: true },
-    Command { id: "archive", label: "archive", default: egui::Key::E, hint: true },
-    Command { id: "reply", label: "reply", default: egui::Key::R, hint: true },
-    Command { id: "reply_all", label: "reply all", default: egui::Key::A, hint: false },
-    Command { id: "forward", label: "forward", default: egui::Key::F, hint: false },
-    Command { id: "snooze", label: "snooze", default: egui::Key::S, hint: true },
-    Command { id: "flag", label: "flag", default: egui::Key::X, hint: true },
-    Command { id: "unread", label: "toggle unread", default: egui::Key::U, hint: false },
-    Command { id: "search", label: "search", default: egui::Key::Slash, hint: true },
-    Command { id: "move", label: "move to folder", default: egui::Key::M, hint: true },
-    Command { id: "compose", label: "compose", default: egui::Key::C, hint: true },
-    Command { id: "reader_width", label: "reader width", default: egui::Key::W, hint: true },
-    Command { id: "account_only", label: "this account only", default: egui::Key::V, hint: true },
+    Command {
+        id: "next",
+        label: "next message",
+        default: egui::Key::J,
+        hint: true,
+    },
+    Command {
+        id: "previous",
+        label: "previous message",
+        default: egui::Key::K,
+        hint: true,
+    },
+    Command {
+        id: "open",
+        label: "open",
+        default: egui::Key::Enter,
+        hint: true,
+    },
+    Command {
+        id: "archive",
+        label: "archive",
+        default: egui::Key::E,
+        hint: true,
+    },
+    Command {
+        id: "reply",
+        label: "reply",
+        default: egui::Key::R,
+        hint: true,
+    },
+    Command {
+        id: "reply_all",
+        label: "reply all",
+        default: egui::Key::A,
+        hint: false,
+    },
+    Command {
+        id: "forward",
+        label: "forward",
+        default: egui::Key::F,
+        hint: false,
+    },
+    Command {
+        id: "snooze",
+        label: "snooze",
+        default: egui::Key::S,
+        hint: true,
+    },
+    Command {
+        id: "flag",
+        label: "flag",
+        default: egui::Key::X,
+        hint: true,
+    },
+    Command {
+        id: "unread",
+        label: "toggle unread",
+        default: egui::Key::U,
+        hint: false,
+    },
+    Command {
+        id: "search",
+        label: "search",
+        default: egui::Key::Slash,
+        hint: true,
+    },
+    Command {
+        id: "move",
+        label: "move to folder",
+        default: egui::Key::M,
+        hint: true,
+    },
+    Command {
+        id: "compose",
+        label: "compose",
+        default: egui::Key::C,
+        hint: true,
+    },
+    Command {
+        id: "reader_width",
+        label: "reader width",
+        default: egui::Key::W,
+        hint: true,
+    },
+    Command {
+        id: "account_only",
+        label: "this account only",
+        default: egui::Key::V,
+        hint: true,
+    },
 ];
 
 pub const SETTINGS_KEY: egui::Key = egui::Key::Comma;
@@ -244,7 +334,10 @@ pub const FIXED_KEYS: [(Scope, egui::Key, &str); 10] = [
 ];
 
 pub fn key_clashes() -> Vec<String> {
-    let mut all: Vec<(Scope, egui::Key, String)> = COMMANDS.iter().map(|c| (Scope::Everywhere, c.default, c.label.to_string())).collect();
+    let mut all: Vec<(Scope, egui::Key, String)> = COMMANDS
+        .iter()
+        .map(|c| (Scope::Everywhere, c.default, c.label.to_string()))
+        .collect();
     all.extend(FIXED_KEYS.iter().map(|(s, k, l)| (*s, *k, l.to_string())));
     let mut out = Vec::new();
     for (i, (sa, ka, la)) in all.iter().enumerate() {
@@ -287,7 +380,11 @@ const RESERVED: [egui::Key; 12] = [
 
 pub fn key_label(key: egui::Key) -> String {
     let name = key.symbol_or_name();
-    if name.chars().count() == 1 { name.to_lowercase() } else { name.to_string() }
+    if name.chars().count() == 1 {
+        name.to_lowercase()
+    } else {
+        name.to_string()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -298,8 +395,15 @@ pub struct Bindings {
 
 impl Bindings {
     pub fn key_for(&self, id: &str) -> egui::Key {
-        let default = COMMANDS.iter().find(|c| c.id == id).map(|c| c.default).unwrap_or(egui::Key::Escape);
-        self.custom.get(id).and_then(|n| egui::Key::from_name(n)).unwrap_or(default)
+        let default = COMMANDS
+            .iter()
+            .find(|c| c.id == id)
+            .map(|c| c.default)
+            .unwrap_or(egui::Key::Escape);
+        self.custom
+            .get(id)
+            .and_then(|n| egui::Key::from_name(n))
+            .unwrap_or(default)
     }
 
     pub fn is_default(&self, id: &str) -> bool {
@@ -314,8 +418,15 @@ impl Bindings {
         if RESERVED.contains(&key) {
             return Err(format!("{} is reserved", key_label(key)));
         }
-        if let Some(other) = COMMANDS.iter().find(|c| c.id != id && self.key_for(c.id) == key) {
-            return Err(format!("{} is already used for {}", key_label(key), other.label));
+        if let Some(other) = COMMANDS
+            .iter()
+            .find(|c| c.id != id && self.key_for(c.id) == key)
+        {
+            return Err(format!(
+                "{} is already used for {}",
+                key_label(key),
+                other.label
+            ));
         }
         let default = COMMANDS.iter().find(|c| c.id == id).map(|c| c.default);
         if default == Some(key) {
@@ -330,7 +441,14 @@ impl Bindings {
         let mut out = Vec::new();
         for c in COMMANDS.iter().filter(|c| c.hint) {
             match c.id {
-                "next" => out.push((format!("{} {}", key_label(self.key_for("next")), key_label(self.key_for("previous"))), "move".to_string())),
+                "next" => out.push((
+                    format!(
+                        "{} {}",
+                        key_label(self.key_for("next")),
+                        key_label(self.key_for("previous"))
+                    ),
+                    "move".to_string(),
+                )),
                 "previous" => {}
                 id => out.push((key_label(self.key_for(id)), c.label.to_string())),
             }
@@ -344,8 +462,21 @@ impl Bindings {
     }
 
     pub fn rows(&self) -> Vec<(Option<&'static str>, String, String)> {
-        let mut out: Vec<_> = COMMANDS.iter().map(|c| (Some(c.id), c.label.to_string(), key_label(self.key_for(c.id)))).collect();
-        out.extend(FIXED.iter().map(|(k, l, _)| (None, l.to_string(), k.to_string())));
+        let mut out: Vec<_> = COMMANDS
+            .iter()
+            .map(|c| {
+                (
+                    Some(c.id),
+                    c.label.to_string(),
+                    key_label(self.key_for(c.id)),
+                )
+            })
+            .collect();
+        out.extend(
+            FIXED
+                .iter()
+                .map(|(k, l, _)| (None, l.to_string(), k.to_string())),
+        );
         out
     }
 }
@@ -431,17 +562,27 @@ pub struct Prefs {
 }
 
 pub fn load(store: &Store) -> Prefs {
-    let saved = store.get(SETTINGS_KIND, PREFS_KEY).ok().flatten().and_then(|raw| serde_json::from_slice(&raw).ok());
+    let saved = store
+        .get(SETTINGS_KIND, PREFS_KEY)
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_slice(&raw).ok());
     saved.unwrap_or_else(|| {
         let mut prefs = Prefs::default();
-        prefs.reading.dark_html = store.get(SETTINGS_KIND, LEGACY_DARK_KEY).ok().flatten().is_some_and(|v| v.as_slice() == b"1");
+        prefs.reading.dark_html = store
+            .get(SETTINGS_KIND, LEGACY_DARK_KEY)
+            .ok()
+            .flatten()
+            .is_some_and(|v| v.as_slice() == b"1");
         prefs
     })
 }
 
 pub fn save(store: &Store, prefs: &Prefs) -> Result<(), String> {
     let raw = serde_json::to_vec(prefs).map_err(|e| e.to_string())?;
-    store.put(SETTINGS_KIND, PREFS_KEY, &raw).map_err(|e| e.to_string())
+    store
+        .put(SETTINGS_KIND, PREFS_KEY, &raw)
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -466,7 +607,8 @@ mod tests {
     fn plain_text_only_defaults_off_and_survives_a_reopen() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("mail.db");
-        let store = Store::create(&path, None, Some(("pw", crate::store::KdfParams::fast()))).unwrap();
+        let store =
+            Store::create(&path, None, Some(("pw", crate::store::KdfParams::fast()))).unwrap();
         assert!(!load(&store).plain_text_only);
         let mut prefs = load(&store);
         prefs.plain_text_only = true;
@@ -478,10 +620,21 @@ mod tests {
 
     #[test]
     fn headers_only_turns_background_body_download_off() {
-        let account = BackfillPolicy { enabled: true, days: 0, megabytes: 5 };
+        let account = BackfillPolicy {
+            enabled: true,
+            days: 0,
+            megabytes: 5,
+        };
         assert!(!BodyPolicy::HeadersOnly.effective_backfill(account).enabled);
         let off = BackfillPolicy::default();
-        assert_eq!(BodyPolicy::KeepDays(30).effective_backfill(off), BackfillPolicy { enabled: true, days: 30, megabytes: 0 });
+        assert_eq!(
+            BodyPolicy::KeepDays(30).effective_backfill(off),
+            BackfillPolicy {
+                enabled: true,
+                days: 30,
+                megabytes: 0
+            }
+        );
         assert_eq!(BodyPolicy::KeepAll.effective_backfill(account), account);
     }
 
@@ -507,15 +660,33 @@ mod tests {
         assert_eq!(p.reading.remote_images, RemoteImages::Ask);
         assert_eq!(p.bodies, BodyPolicy::KeepAll);
         assert_eq!(p.reading.reader_width, ReaderWidth::Full);
-        assert_eq!(p.layout, LayoutPrefs { side_w: 196, list_w: 540 });
+        assert_eq!(
+            p.layout,
+            LayoutPrefs {
+                side_w: 196,
+                list_w: 540
+            }
+        );
     }
 
     #[test]
     fn hint_bar_follows_the_bindings() {
         let mut b = Bindings::default();
-        assert!(b.hint_items().iter().any(|(k, l)| k == "e" && l == "archive"));
+        assert!(
+            b.hint_items()
+                .iter()
+                .any(|(k, l)| k == "e" && l == "archive")
+        );
         b.set("archive", egui::Key::B).unwrap();
-        assert!(b.hint_items().iter().any(|(k, l)| k == "b" && l == "archive"));
-        assert!(b.hint_items().iter().any(|(k, l)| k == "j k" && l == "move"));
+        assert!(
+            b.hint_items()
+                .iter()
+                .any(|(k, l)| k == "b" && l == "archive")
+        );
+        assert!(
+            b.hint_items()
+                .iter()
+                .any(|(k, l)| k == "j k" && l == "move")
+        );
     }
 }

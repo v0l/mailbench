@@ -50,34 +50,61 @@ struct PublicOnly;
 
 impl ureq::Resolver for PublicOnly {
     fn resolve(&self, netloc: &str) -> std::io::Result<Vec<SocketAddr>> {
-        let found: Vec<SocketAddr> = netloc.to_socket_addrs()?.filter(|a| is_public(a.ip())).collect();
+        let found: Vec<SocketAddr> = netloc
+            .to_socket_addrs()?
+            .filter(|a| is_public(a.ip()))
+            .collect();
         if found.is_empty() {
-            return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, NOT_PUBLIC));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                NOT_PUBLIC,
+            ));
         }
         Ok(found)
     }
 }
 
 pub fn public_agent(timeout: Duration, redirects: u32, https_only: bool) -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout(timeout).redirects(redirects).https_only(https_only).resolver(PublicOnly).build()
+    ureq::AgentBuilder::new()
+        .timeout(timeout)
+        .redirects(redirects)
+        .https_only(https_only)
+        .resolver(PublicOnly)
+        .build()
 }
 
 pub fn read_capped(resp: ureq::Response, max_bytes: u64) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
-    resp.into_reader().take(max_bytes + 1).read_to_end(&mut out).map_err(|e| e.to_string())?;
+    resp.into_reader()
+        .take(max_bytes + 1)
+        .read_to_end(&mut out)
+        .map_err(|e| e.to_string())?;
     if out.len() as u64 > max_bytes {
         return Err("the answer is larger than the limit".into());
     }
     Ok(out)
 }
 
-pub fn get_public(url: &str, max_bytes: u64, timeout: Duration, redirects: u32, https_only: bool) -> Result<Vec<u8>, String> {
-    let resp = public_agent(timeout, redirects, https_only).get(url).call().map_err(|e| e.to_string())?;
+pub fn get_public(
+    url: &str,
+    max_bytes: u64,
+    timeout: Duration,
+    redirects: u32,
+    https_only: bool,
+) -> Result<Vec<u8>, String> {
+    let resp = public_agent(timeout, redirects, https_only)
+        .get(url)
+        .call()
+        .map_err(|e| e.to_string())?;
     read_capped(resp, max_bytes)
 }
 
 pub fn post_one_click(agent: &ureq::Agent, url: &str) -> Result<u16, String> {
-    match agent.post(url).set("Content-Type", "application/x-www-form-urlencoded").send_string("List-Unsubscribe=One-Click") {
+    match agent
+        .post(url)
+        .set("Content-Type", "application/x-www-form-urlencoded")
+        .send_string("List-Unsubscribe=One-Click")
+    {
         Ok(resp) => Ok(resp.status()),
         Err(ureq::Error::Status(code, _)) => Err(format!("The server refused: {code}")),
         Err(e) => {
@@ -119,14 +146,20 @@ mod tests {
                 }
                 n += got;
             }
-            let _ = write!(s, "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            let _ = write!(
+                s,
+                "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
             String::from_utf8_lossy(&buf[..n]).to_string()
         });
         (port, handle)
     }
 
     fn open_agent() -> ureq::Agent {
-        ureq::AgentBuilder::new().timeout(Duration::from_secs(5)).redirects(0).build()
+        ureq::AgentBuilder::new()
+            .timeout(Duration::from_secs(5))
+            .redirects(0)
+            .build()
     }
 
     #[test]
@@ -136,7 +169,12 @@ mod tests {
         let request = seen.join().unwrap();
         assert_eq!(notice, "Unsubscribed (server said 200)");
         assert!(request.starts_with("POST /u "), "{request}");
-        assert!(request.to_lowercase().contains("content-type: application/x-www-form-urlencoded"), "{request}");
+        assert!(
+            request
+                .to_lowercase()
+                .contains("content-type: application/x-www-form-urlencoded"),
+            "{request}"
+        );
         assert!(request.ends_with("List-Unsubscribe=One-Click"), "{request}");
     }
 
@@ -154,7 +192,10 @@ mod tests {
         listener.set_nonblocking(true).unwrap();
         let port = listener.local_addr().unwrap().port();
         let agent = public_agent(Duration::from_secs(5), 0, true);
-        assert_eq!(unsubscribe_notice(&agent, &format!("https://127.0.0.1:{port}/u")), "Not sent: address is not public");
+        assert_eq!(
+            unsubscribe_notice(&agent, &format!("https://127.0.0.1:{port}/u")),
+            "Not sent: address is not public"
+        );
         assert!(listener.accept().is_err());
     }
 }

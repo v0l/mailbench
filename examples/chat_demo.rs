@@ -20,7 +20,10 @@ impl eframe::App for Demo {
             let at = |s: usize, secs: f32| self.step == s && t > secs;
             if at(0, 3.0) {
                 view.select(&crew);
-                view.ctrl.create("Weekend plans", vec![MemberId::new("di"), MemberId::new("ed")]);
+                view.ctrl.create(
+                    "Weekend plans",
+                    vec![MemberId::new("di"), MemberId::new("ed")],
+                );
                 self.step = 1;
             } else if at(1, 5.0) {
                 if let Some(id) = view.ctrl.created.take().or_else(|| view.selected.clone()) {
@@ -37,7 +40,13 @@ impl eframe::App for Demo {
                 self.step = 3;
             } else if at(3, 9.0) {
                 let id = view.selected.clone().unwrap();
-                let first = view.ctrl.state.thread(&id).iter().find(|m| m.body.starts_with("I am in")).map(|m| m.id.clone());
+                let first = view
+                    .ctrl
+                    .state
+                    .thread(&id)
+                    .iter()
+                    .find(|m| m.body.starts_with("I am in"))
+                    .map(|m| m.id.clone());
                 if let Some(first) = first {
                     view.ctrl.react(&id, &first, "+1");
                     view.reply = Some(first);
@@ -61,13 +70,19 @@ impl eframe::App for Demo {
         }
         let _ = narrow;
         egui::CentralPanel::no_frame().show(ui, |ui| self.app.show(ui));
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(100));
     }
 }
 
 fn main() -> eframe::Result {
     let dir = tempfile::tempdir().expect("temp dir");
-    let store = Store::create(&dir.path().join("demo.db"), None, Some(("pw", KdfParams::fast()))).expect("store");
+    let store = Store::create(
+        &dir.path().join("demo.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .expect("store");
     let (chat, handle) = FakeChat::demo();
     handle.set_auto_reply(true);
     let local = ChatStore::new(store, "demo");
@@ -76,9 +91,15 @@ fn main() -> eframe::Result {
     app.prefs.developer_chat = true;
     app.chat_opener = Some(Box::new(move || {
         let (chat, local) = slot.take()?;
-        Some(ChatView::new(ChatController::start(Box::new(chat), Some(local))))
+        Some(ChatView::new(ChatController::start(
+            Box::new(chat),
+            Some(local),
+        )))
     }));
-    let options = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]), ..Default::default() };
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]),
+        ..Default::default()
+    };
     let keep = dir;
     eframe::run_native(
         "mailbench",
@@ -87,7 +108,12 @@ fn main() -> eframe::Result {
             let _keep = &keep;
             mailbench::kit::setup(&cc.egui_ctx);
             app.open_chats();
-            Ok(Box::new(Demo { app, handle, started: Instant::now(), step: 0 }))
+            Ok(Box::new(Demo {
+                app,
+                handle,
+                started: Instant::now(),
+                step: 0,
+            }))
         }),
     )
 }

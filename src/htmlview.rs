@@ -5,8 +5,8 @@ use blitz_html::HtmlDocument;
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, Request};
 use blitz_traits::shell::{ColorScheme, Viewport};
 use std::collections::HashMap;
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -106,7 +106,12 @@ impl Rendered {
     }
 
     pub fn plain_text(&self) -> String {
-        self.blocks.iter().map(|b| b.text.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n")
+        self.blocks
+            .iter()
+            .map(|b| b.text.trim())
+            .filter(|t| !t.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     pub fn find(&self, query: &str) -> Vec<Hit> {
@@ -133,10 +138,24 @@ impl Rendered {
         let (from, to) = if a <= b { (a, b) } else { (b, a) };
         let mut rects = Vec::new();
         for bi in from.block..=to.block.min(self.blocks.len().saturating_sub(1)) {
-            let Some(block) = self.blocks.get(bi) else { continue };
+            let Some(block) = self.blocks.get(bi) else {
+                continue;
+            };
             let lo = if bi == from.block { from.glyph } else { 0 };
-            let hi = if bi == to.block { to.glyph + 1 } else { block.glyphs.len() };
-            merge_rects(&mut rects, block.glyphs.get(lo..hi.min(block.glyphs.len())).unwrap_or(&[]).iter().map(|g| g.rect));
+            let hi = if bi == to.block {
+                to.glyph + 1
+            } else {
+                block.glyphs.len()
+            };
+            merge_rects(
+                &mut rects,
+                block
+                    .glyphs
+                    .get(lo..hi.min(block.glyphs.len()))
+                    .unwrap_or(&[])
+                    .iter()
+                    .map(|g| g.rect),
+            );
         }
         rects
     }
@@ -145,12 +164,19 @@ impl Rendered {
         let (from, to) = if a <= b { (a, b) } else { (b, a) };
         let mut parts = Vec::new();
         for bi in from.block..=to.block.min(self.blocks.len().saturating_sub(1)) {
-            let Some(block) = self.blocks.get(bi) else { continue };
+            let Some(block) = self.blocks.get(bi) else {
+                continue;
+            };
             if block.glyphs.is_empty() {
                 continue;
             }
             let lo = if bi == from.block { from.glyph } else { 0 }.min(block.glyphs.len() - 1);
-            let hi = if bi == to.block { to.glyph } else { block.glyphs.len() - 1 }.min(block.glyphs.len() - 1);
+            let hi = if bi == to.block {
+                to.glyph
+            } else {
+                block.glyphs.len() - 1
+            }
+            .min(block.glyphs.len() - 1);
             let start = block.glyphs[lo].start;
             let end = block.glyphs[hi.max(lo)].end.min(block.text.len());
             if let Some(t) = block.text.get(start..end) {
@@ -181,7 +207,11 @@ fn merge_rects(out: &mut Vec<[f32; 4]>, rects: impl Iterator<Item = [f32; 4]>) {
 }
 
 fn find_in(blocks: &[Block], query: &str) -> Vec<Hit> {
-    let needle: String = query.trim().chars().flat_map(|c| c.to_lowercase()).collect();
+    let needle: String = query
+        .trim()
+        .chars()
+        .flat_map(|c| c.to_lowercase())
+        .collect();
     if needle.is_empty() {
         return Vec::new();
     }
@@ -200,7 +230,14 @@ fn find_in(blocks: &[Block], query: &str) -> Vec<Hit> {
         for (at, _) in low.match_indices(&needle) {
             let (start, end) = (map[at], map[at + needle.len()]);
             let mut rects = Vec::new();
-            merge_rects(&mut rects, block.glyphs.iter().filter(|g| g.start < end && g.end > start).map(|g| g.rect));
+            merge_rects(
+                &mut rects,
+                block
+                    .glyphs
+                    .iter()
+                    .filter(|g| g.start < end && g.end > start)
+                    .map(|g| g.rect),
+            );
             if !rects.is_empty() {
                 hits.push(Hit { rects });
             }
@@ -210,13 +247,24 @@ fn find_in(blocks: &[Block], query: &str) -> Vec<Hit> {
 }
 
 pub fn link_mismatch(text: &str, href: &str) -> Option<(String, String)> {
-    let real = url::Url::parse(href).ok().filter(|u| matches!(u.scheme(), "http" | "https"))?.host_str()?.to_ascii_lowercase();
+    let real = url::Url::parse(href)
+        .ok()
+        .filter(|u| matches!(u.scheme(), "http" | "https"))?
+        .host_str()?
+        .to_ascii_lowercase();
     let text = text.trim();
     if text.is_empty() || text.contains(char::is_whitespace) {
         return None;
     }
-    let candidate = if text.contains("://") { text.to_string() } else { format!("https://{text}") };
-    let shown = url::Url::parse(&candidate).ok()?.host_str()?.to_ascii_lowercase();
+    let candidate = if text.contains("://") {
+        text.to_string()
+    } else {
+        format!("https://{text}")
+    };
+    let shown = url::Url::parse(&candidate)
+        .ok()?
+        .host_str()?
+        .to_ascii_lowercase();
     let tld = shown.rsplit('.').next().unwrap_or("");
     if !shown.contains('.') || tld.len() < 2 || !tld.chars().all(|c| c.is_ascii_alphabetic()) {
         return None;
@@ -295,7 +343,11 @@ impl NetProvider for MailNet {
     fn fetch(&self, _doc_id: usize, request: Request, handler: Box<dyn NetHandler>) {
         let url = request.url.clone();
         if matches!(url.scheme(), "http" | "https") && self.resources.remote {
-            *self.resources.pending.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+            *self
+                .resources
+                .pending
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) += 1;
             let resources = self.resources.clone();
             crate::runtime::handle().spawn_blocking(move || {
                 let bytes = resources.lookup(&url).unwrap_or_default();
@@ -317,18 +369,41 @@ fn sanitize(html: &str) -> String {
     while i < html.len() && out.len() < MAX_HTML {
         if bytes[i] == b'<' {
             let rest = &lower[i..];
-            let blocked = ["<script", "<iframe", "<object", "<embed", "<frame", "<form", "<input", "<button", "<textarea", "<select", "<meta", "<base", "<link"]
-                .into_iter()
-                .find(|t| rest.starts_with(t) && rest[t.len()..].starts_with(|c: char| c.is_whitespace() || c == '>' || c == '/'));
+            let blocked = [
+                "<script",
+                "<iframe",
+                "<object",
+                "<embed",
+                "<frame",
+                "<form",
+                "<input",
+                "<button",
+                "<textarea",
+                "<select",
+                "<meta",
+                "<base",
+                "<link",
+            ]
+            .into_iter()
+            .find(|t| {
+                rest.starts_with(t)
+                    && rest[t.len()..]
+                        .starts_with(|c: char| c.is_whitespace() || c == '>' || c == '/')
+            });
             if let Some(tag) = blocked {
                 let name = &tag[1..];
                 let open_end = rest.find('>').map_or(html.len(), |e| i + e + 1);
-                let paired = matches!(name, "script" | "iframe" | "object" | "textarea" | "select" | "button" | "form");
+                let paired = matches!(
+                    name,
+                    "script" | "iframe" | "object" | "textarea" | "select" | "button" | "form"
+                );
                 i = if paired && name != "form" {
                     let close = format!("</{name}");
                     lower[open_end..].find(&close).map_or(html.len(), |c| {
                         let after = open_end + c;
-                        lower[after..].find('>').map_or(html.len(), |e| after + e + 1)
+                        lower[after..]
+                            .find('>')
+                            .map_or(html.len(), |e| after + e + 1)
                     })
                 } else {
                     open_end
@@ -358,16 +433,24 @@ pub fn sets_own_colours(html: &str) -> bool {
         if let Some(at) = lower.find(tag) {
             let end = lower[at..].find('>').map_or(lower.len(), |e| at + e);
             let attrs = &lower[at..end];
-            if attrs.contains("bgcolor") || attrs.contains("background") || attrs.contains("color") || attrs.contains("text=") {
+            if attrs.contains("bgcolor")
+                || attrs.contains("background")
+                || attrs.contains("color")
+                || attrs.contains("text=")
+            {
                 return true;
             }
         }
     }
     let mut rest = lower.as_str();
     while let Some(open) = rest.find("<style") {
-        let Some(gt) = rest[open..].find('>') else { break };
+        let Some(gt) = rest[open..].find('>') else {
+            break;
+        };
         let from = open + gt + 1;
-        let Some(close) = rest[from..].find("</style") else { break };
+        let Some(close) = rest[from..].find("</style") else {
+            break;
+        };
         if sheet_colours_root(&rest[from..from + close]) {
             return true;
         }
@@ -379,14 +462,19 @@ pub fn sets_own_colours(html: &str) -> bool {
 fn sheet_colours_root(sheet: &str) -> bool {
     let cleaned = sheet.replace("@media", " ");
     cleaned.split('}').any(|rule| {
-        let Some((selectors, decls)) = rule.rsplit_once('{') else { return false };
+        let Some((selectors, decls)) = rule.rsplit_once('{') else {
+            return false;
+        };
         let selectors = selectors.rsplit('{').next().unwrap_or(selectors);
         let root = selectors.split(',').any(|s| {
             let s = s.trim();
             let last = s.rsplit([' ', '>']).next().unwrap_or(s);
             matches!(last, "body" | "html" | "*" | ":root")
         });
-        root && (decls.contains("background") || decls.split(';').any(|d| d.trim_start().starts_with("color")))
+        root && (decls.contains("background")
+            || decls
+                .split(';')
+                .any(|d| d.trim_start().starts_with("color")))
     })
 }
 
@@ -403,12 +491,20 @@ fn wrap(html: &str, dark: bool) -> String {
 }
 
 fn scheme(dark: bool) -> ColorScheme {
-    if dark { ColorScheme::Dark } else { ColorScheme::Light }
+    if dark {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
+    }
 }
 
 fn document(body: &HtmlBody, key: &RenderKey, dark: bool) -> (BaseDocument, Arc<Resources>) {
     let resources = Arc::new(Resources {
-        inline: body.inline.iter().map(|(k, v)| (k.trim_matches(['<', '>']).to_ascii_lowercase(), v.clone())).collect(),
+        inline: body
+            .inline
+            .iter()
+            .map(|(k, v)| (k.trim_matches(['<', '>']).to_ascii_lowercase(), v.clone()))
+            .collect(),
         remote: key.remote,
         pending: Mutex::new(0),
         requests: AtomicUsize::new(0),
@@ -416,7 +512,9 @@ fn document(body: &HtmlBody, key: &RenderKey, dark: bool) -> (BaseDocument, Arc<
         max_requests: MAX_REMOTE_REQUESTS,
         max_bytes: MAX_REMOTE_TOTAL,
     });
-    let net = Arc::new(MailNet { resources: resources.clone() });
+    let net = Arc::new(MailNet {
+        resources: resources.clone(),
+    });
     let scale = key.scale_milli as f32 / 1000.0 * key.zoom_milli as f32 / 1000.0;
     let layout_w = key.width as f32 / (key.zoom_milli as f32 / 1000.0);
     let doc = HtmlDocument::from_html(
@@ -424,7 +522,12 @@ fn document(body: &HtmlBody, key: &RenderKey, dark: bool) -> (BaseDocument, Arc<
         DocumentConfig {
             base_url: Some("cid:mail/".to_string()),
             net_provider: Some(net as _),
-            viewport: Some(Viewport::new((layout_w * scale) as u32, (800.0 * scale) as u32, scale, scheme(key.dark))),
+            viewport: Some(Viewport::new(
+                (layout_w * scale) as u32,
+                (800.0 * scale) as u32,
+                scale,
+                scheme(key.dark),
+            )),
             ..Default::default()
         },
     );
@@ -434,7 +537,9 @@ fn document(body: &HtmlBody, key: &RenderKey, dark: bool) -> (BaseDocument, Arc<
 fn settle(doc: &mut BaseDocument, resources: &Resources) {
     let deadline = Instant::now() + REMOTE_TIMEOUT + Duration::from_secs(1);
     doc.resolve(0.0);
-    while *resources.pending.lock().unwrap_or_else(|e| e.into_inner()) > 0 && Instant::now() < deadline {
+    while *resources.pending.lock().unwrap_or_else(|e| e.into_inner()) > 0
+        && Instant::now() < deadline
+    {
         std::thread::sleep(Duration::from_millis(20));
         doc.resolve(0.0);
     }
@@ -447,10 +552,15 @@ fn links(doc: &BaseDocument) -> Vec<Link> {
         if !node.data.is_element_with_tag_name(&local_name!("a")) {
             continue;
         }
-        let Some(href) = node.attr(local_name!("href")) else { continue };
+        let Some(href) = node.attr(local_name!("href")) else {
+            continue;
+        };
         let href = href.trim();
         let lower = href.to_ascii_lowercase();
-        if !(lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:")) {
+        if !(lower.starts_with("http://")
+            || lower.starts_with("https://")
+            || lower.starts_with("mailto:"))
+        {
             continue;
         }
         let text = node.text_content().trim().to_string();
@@ -471,10 +581,14 @@ fn links(doc: &BaseDocument) -> Vec<Link> {
 
 fn text_blocks(doc: &BaseDocument) -> Vec<Block> {
     let mut out = Vec::new();
-    let Some(root) = doc.try_root_element() else { return out };
+    let Some(root) = doc.try_root_element() else {
+        return out;
+    };
     let mut stack = vec![root.id];
     while let Some(id) = stack.pop() {
-        let Some(node) = doc.get_node(id) else { continue };
+        let Some(node) = doc.get_node(id) else {
+            continue;
+        };
         let kids: Vec<_> = match node.layout_children.borrow().as_ref() {
             Some(c) => c.iter().copied().collect(),
             None => node.children.iter().copied().collect(),
@@ -483,8 +597,15 @@ fn text_blocks(doc: &BaseDocument) -> Vec<Block> {
         if !node.flags.is_inline_root() {
             continue;
         }
-        let Some(layout_data) = node.element_data().and_then(|d| d.inline_layout_data.as_ref()) else { continue };
-        let Some(bounds) = doc.get_client_bounding_rect(id) else { continue };
+        let Some(layout_data) = node
+            .element_data()
+            .and_then(|d| d.inline_layout_data.as_ref())
+        else {
+            continue;
+        };
+        let Some(bounds) = doc.get_client_bounding_rect(id) else {
+            continue;
+        };
         let l = node.unrounded_layout();
         let ox = bounds.x as f32 + l.border.left + l.padding.left;
         let oy = bounds.y as f32 + l.border.top + l.padding.top + layout_data.block_offset;
@@ -496,10 +617,14 @@ fn text_blocks(doc: &BaseDocument) -> Vec<Block> {
             if i < covered {
                 continue;
             }
-            let Some(cluster) = parley::Cluster::from_byte_index(layout, i) else { continue };
+            let Some(cluster) = parley::Cluster::from_byte_index(layout, i) else {
+                continue;
+            };
             let range = cluster.text_range();
             covered = range.end.max(i + 1);
-            let Some(offset) = cluster.visual_offset() else { continue };
+            let Some(offset) = cluster.visual_offset() else {
+                continue;
+            };
             let m = *cluster.line().metrics();
             glyphs.push(Glyph {
                 start: range.start,
@@ -513,7 +638,10 @@ fn text_blocks(doc: &BaseDocument) -> Vec<Block> {
             });
         }
         if !glyphs.is_empty() {
-            out.push(Block { text: layout_data.text.clone(), glyphs });
+            out.push(Block {
+                text: layout_data.text.clone(),
+                glyphs,
+            });
         }
     }
     out
@@ -548,16 +676,36 @@ pub fn render(body: &HtmlBody, key: &RenderKey) -> (Rendered, DocState) {
     let (mut doc, resources) = document(body, key, dark);
     settle(&mut doc, &resources);
     let content_w = doc.try_root_element().map_or(0.0, |_| widest(&doc));
-    let content_h = doc.try_root_element().map_or(0.0, |r| r.final_layout().size.height);
+    let content_h = doc
+        .try_root_element()
+        .map_or(0.0, |r| r.final_layout().size.height);
     let wide = content_w > layout_width + 1.0;
-    let fit = if wide { (layout_width / content_w).max(MIN_FIT) } else { 1.0 };
+    let fit = if wide {
+        (layout_width / content_w).max(MIN_FIT)
+    } else {
+        1.0
+    };
     let layout_w = if wide { content_w.ceil() } else { layout_width };
-    let width = if wide && fit > layout_width / content_w { (content_w.ceil() * fit * zoom).ceil() as u32 } else { width };
+    let width = if wide && fit > layout_width / content_w {
+        (content_w.ceil() * fit * zoom).ceil() as u32
+    } else {
+        width
+    };
     if wide {
-        doc.set_viewport(Viewport::new((layout_w * z) as u32, (800.0 * z) as u32, z, scheme(key.dark)));
+        doc.set_viewport(Viewport::new(
+            (layout_w * z) as u32,
+            (800.0 * z) as u32,
+            z,
+            scheme(key.dark),
+        ));
         doc.resolve(0.0);
     }
-    let content_h = if wide { doc.try_root_element().map_or(content_h, |r| r.final_layout().size.height) } else { content_h };
+    let content_h = if wide {
+        doc.try_root_element()
+            .map_or(content_h, |r| r.final_layout().size.height)
+    } else {
+        content_h
+    };
     let height = content_h.clamp(1.0, MAX_HEIGHT);
     let paint = z * fit;
     let px_w = (width as f32 * scale).ceil() as u32;
@@ -567,7 +715,10 @@ pub fn render(body: &HtmlBody, key: &RenderKey) -> (Rendered, DocState) {
     let to_points = fit * zoom;
     let links = links(&doc)
         .into_iter()
-        .map(|l| Link { rect: l.rect.map(|v| v * to_points), ..l })
+        .map(|l| Link {
+            rect: l.rect.map(|v| v * to_points),
+            ..l
+        })
         .collect();
     let blocks = text_blocks(&doc)
         .into_iter()
@@ -598,7 +749,16 @@ pub fn render(body: &HtmlBody, key: &RenderKey) -> (Rendered, DocState) {
         blocks,
     };
     let fill = if dark { DARK_BG } else { [255, 255, 255] };
-    (page, DocState { doc, paint, px_w, px_h, fill })
+    (
+        page,
+        DocState {
+            doc,
+            paint,
+            px_w,
+            px_h,
+            fill,
+        },
+    )
 }
 
 fn paint_tile(state: &mut DocState, top: u32, h: u32) -> Tile {
@@ -618,7 +778,11 @@ fn paint_tile(state: &mut DocState, top: u32, h: u32) -> Tile {
         px_w,
         h,
     );
-    Tile { width: px_w, height: h, rgba }
+    Tile {
+        width: px_w,
+        height: h,
+        rgba,
+    }
 }
 
 pub enum TileSlot {
@@ -674,7 +838,10 @@ impl Renderer {
                         take(next, &mut page);
                     }
                     if let Some((key, body)) = page {
-                        let rendered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| render(&body, &key)));
+                        let rendered =
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                render(&body, &key)
+                            }));
                         match rendered {
                             Ok((rendered, state)) => {
                                 current = Some((key.clone(), state));
@@ -686,7 +853,10 @@ impl Renderer {
                             }
                             Err(_) => {
                                 let scale = key.scale_milli as f32 / 1000.0;
-                                lock(&out).insert(key.clone(), Arc::new(Rendered::empty(key.clone(), scale)));
+                                lock(&out).insert(
+                                    key.clone(),
+                                    Arc::new(Rendered::empty(key.clone(), scale)),
+                                );
                             }
                         }
                         lock(&asked_out).retain(|k| *k != key);
@@ -698,8 +868,12 @@ impl Renderer {
                             lock(&out).remove(&key);
                             continue;
                         };
-                        let Some(&(top, h)) = page.tile_rows.get(index) else { continue };
-                        let tile = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| paint_tile(state, top, h)));
+                        let Some(&(top, h)) = page.tile_rows.get(index) else {
+                            continue;
+                        };
+                        let tile = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            paint_tile(state, top, h)
+                        }));
                         if let (Ok(tile), Some(slot)) = (tile, lock(&page.tiles).get_mut(index)) {
                             *slot = TileSlot::Ready(Arc::new(tile));
                         }
@@ -723,7 +897,10 @@ impl Renderer {
             if asked.len() > 32 {
                 asked.remove(0);
             }
-            let _ = self.jobs.send(Job::Page { key: key.clone(), body: body.clone() });
+            let _ = self.jobs.send(Job::Page {
+                key: key.clone(),
+                body: body.clone(),
+            });
         }
         None
     }
@@ -735,7 +912,10 @@ impl Renderer {
             TileSlot::Requested => None,
             slot @ TileSlot::Missing => {
                 *slot = TileSlot::Requested;
-                let _ = self.jobs.send(Job::Tile { key: page.key.clone(), index });
+                let _ = self.jobs.send(Job::Tile {
+                    key: page.key.clone(),
+                    index,
+                });
                 None
             }
         }
@@ -750,7 +930,10 @@ impl Renderer {
     }
 
     pub fn latest_for(&self, id: u64) -> Option<Arc<Rendered>> {
-        lock(&self.done).iter().find(|(k, _)| k.id == id).map(|(_, r)| r.clone())
+        lock(&self.done)
+            .iter()
+            .find(|(k, _)| k.id == id)
+            .map(|(_, r)| r.clone())
     }
 }
 
@@ -771,12 +954,24 @@ mod tests {
     }
 
     fn key(width: u32, scale: f32, remote: bool) -> RenderKey {
-        RenderKey { id: 1, width, scale_milli: (scale * 1000.0) as u32, remote, zoom_milli: 1000, dark: false }
+        RenderKey {
+            id: 1,
+            width,
+            scale_milli: (scale * 1000.0) as u32,
+            remote,
+            zoom_milli: 1000,
+            dark: false,
+        }
     }
 
     fn shoot(html: &HtmlBody, key: RenderKey) -> Shot {
         let (page, mut state) = render(html, &key);
-        let tiles = page.tile_rows.clone().into_iter().map(|(top, h)| (top, paint_tile(&mut state, top, h))).collect();
+        let tiles = page
+            .tile_rows
+            .clone()
+            .into_iter()
+            .map(|(top, h)| (top, paint_tile(&mut state, top, h)))
+            .collect();
         Shot { page, tiles }
     }
 
@@ -787,18 +982,32 @@ mod tests {
     fn pixel(r: &Shot, x: f32, y: f32) -> [u8; 3] {
         let px = (x * r.scale) as u32;
         let py = (y * r.scale) as u32;
-        let (top, tile) = r.tiles.iter().find(|(top, t)| py >= *top && py < top + t.height).unwrap();
+        let (top, tile) = r
+            .tiles
+            .iter()
+            .find(|(top, t)| py >= *top && py < top + t.height)
+            .unwrap();
         let i = (((py - top) * tile.width + px) * 4) as usize;
         [tile.rgba[i], tile.rgba[i + 1], tile.rgba[i + 2]]
     }
 
     fn body(html: &str) -> HtmlBody {
-        HtmlBody { html: html.into(), inline: Vec::new() }
+        HtmlBody {
+            html: html.into(),
+            inline: Vec::new(),
+        }
     }
 
     #[test]
     fn a_mail_wider_than_the_pane_is_scaled_to_fit() {
-        let r = shot(&body("<body style=\"margin:0\"><table width=\"600\" cellspacing=0 cellpadding=0><tr><td style=\"background:#0000ff;height:60px\"></td></tr></table></body>"), 300, 1.0, false);
+        let r = shot(
+            &body(
+                "<body style=\"margin:0\"><table width=\"600\" cellspacing=0 cellpadding=0><tr><td style=\"background:#0000ff;height:60px\"></td></tr></table></body>",
+            ),
+            300,
+            1.0,
+            false,
+        );
         let edge = pixel(&r, 290.0, 10.0);
         assert!(edge[2] > 200 && edge[0] < 60, "right edge {edge:?}");
         assert!(r.height < 60.0 && r.height > 20.0, "height {}", r.height);
@@ -806,7 +1015,14 @@ mod tests {
 
     #[test]
     fn a_very_wide_mail_stays_legible_and_overflows_the_pane_to_scroll() {
-        let r = shot(&body("<body style=\"margin:0\"><table width=\"1400\" cellspacing=0 cellpadding=0><tr><td style=\"background:#0000ff;height:60px\"></td></tr></table></body>"), 700, 1.0, false);
+        let r = shot(
+            &body(
+                "<body style=\"margin:0\"><table width=\"1400\" cellspacing=0 cellpadding=0><tr><td style=\"background:#0000ff;height:60px\"></td></tr></table></body>",
+            ),
+            700,
+            1.0,
+            false,
+        );
         assert!(r.width > 900.0 && r.width < 1100.0, "width {}", r.width);
         assert!(r.height > 40.0 && r.height < 50.0, "height {}", r.height);
     }
@@ -814,7 +1030,9 @@ mod tests {
     #[test]
     fn css_backgrounds_and_tables_are_laid_out() {
         let r = shot(
-            &body("<table width=\"100%\"><tr><td style=\"background:#ff0000;height:40px\">a</td><td style=\"background:#0000ff;height:40px\">b</td></tr></table>"),
+            &body(
+                "<table width=\"100%\"><tr><td style=\"background:#ff0000;height:40px\">a</td><td style=\"background:#0000ff;height:40px\">b</td></tr></table>",
+            ),
             400,
             1.0,
             false,
@@ -829,7 +1047,9 @@ mod tests {
     #[test]
     fn links_have_rects_and_only_safe_schemes() {
         let r = shot(
-            &body("<p><a href=\"https://example.com/track\">Track your parcel</a> <a href=\"javascript:alert(1)\">bad</a></p>"),
+            &body(
+                "<p><a href=\"https://example.com/track\">Track your parcel</a> <a href=\"javascript:alert(1)\">bad</a></p>",
+            ),
             400,
             1.0,
             false,
@@ -841,8 +1061,15 @@ mod tests {
 
     #[test]
     fn scripts_forms_and_frames_are_dropped() {
-        let html = sanitize("<p>ok</p><script>alert(1)</script><iframe src=\"https://x\"></iframe><form action=\"https://x\"><input name=a><p>kept</p></form>");
-        assert!(!html.contains("script") && !html.contains("iframe") && !html.contains("input") && !html.contains("form"));
+        let html = sanitize(
+            "<p>ok</p><script>alert(1)</script><iframe src=\"https://x\"></iframe><form action=\"https://x\"><input name=a><p>kept</p></form>",
+        );
+        assert!(
+            !html.contains("script")
+                && !html.contains("iframe")
+                && !html.contains("input")
+                && !html.contains("form")
+        );
         assert!(html.contains("ok") && html.contains("kept"));
     }
 
@@ -850,7 +1077,9 @@ mod tests {
     fn cid_images_load_and_remote_images_do_not_by_default() {
         let png = {
             let mut out = std::io::Cursor::new(Vec::new());
-            image::RgbaImage::from_pixel(20, 20, image::Rgba([0, 200, 0, 255])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+            image::RgbaImage::from_pixel(20, 20, image::Rgba([0, 200, 0, 255]))
+                .write_to(&mut out, image::ImageFormat::Png)
+                .unwrap();
             out.into_inner()
         };
         let mail = HtmlBody {
@@ -866,7 +1095,9 @@ mod tests {
     fn remote_images_on_a_loopback_address_are_never_fetched() {
         let png = {
             let mut out = std::io::Cursor::new(Vec::new());
-            image::RgbaImage::from_pixel(20, 20, image::Rgba([0, 0, 220, 255])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+            image::RgbaImage::from_pixel(20, 20, image::Rgba([0, 0, 220, 255]))
+                .write_to(&mut out, image::ImageFormat::Png)
+                .unwrap();
             out.into_inner()
         };
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -880,27 +1111,45 @@ mod tests {
                 let mut buf = [0u8; 2048];
                 let _ = s.read(&mut buf);
                 *seen.lock().unwrap() += 1;
-                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", png.len());
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    png.len()
+                );
                 let _ = s.write_all(&png);
             }
         });
-        let mail = body(&format!("<body style=\"margin:0\"><div style=\"height:40px\"><img src=\"http://127.0.0.1:{port}/p.png\" width=20 height=20></div></body>"));
+        let mail = body(&format!(
+            "<body style=\"margin:0\"><div style=\"height:40px\"><img src=\"http://127.0.0.1:{port}/p.png\" width=20 height=20></div></body>"
+        ));
         let blocked = shot(&mail, 200, 1.0, false);
         assert_eq!(*hits.lock().unwrap(), 0, "a blocked image was fetched");
-        assert!(pixel(&blocked, 10.0, 10.0)[0] > 200, "blocked image painted");
+        assert!(
+            pixel(&blocked, 10.0, 10.0)[0] > 200,
+            "blocked image painted"
+        );
         let allowed = shot(&mail, 200, 1.0, true);
         assert_eq!(*hits.lock().unwrap(), 0, "a loopback image was fetched");
-        assert!(pixel(&allowed, 10.0, 10.0)[0] > 200, "loopback image painted");
+        assert!(
+            pixel(&allowed, 10.0, 10.0)[0] > 200,
+            "loopback image painted"
+        );
     }
 
     #[test]
     #[ignore = "writes MAILBENCH_FONT_PNG to show which system fonts Blitz picked"]
     fn system_font_sample_is_written_to_a_png() {
         let out = std::env::var("MAILBENCH_FONT_PNG").expect("MAILBENCH_FONT_PNG");
-        let html = body("<body style=\"margin:8px;background:#fff;color:#000\"><p style=\"font:28px 'Segoe UI'\">Segoe UI: The quick brown fox 0123456789</p><p style=\"font:28px Arial\">Arial: The quick brown fox 0123456789</p><p style=\"font:28px 'Helvetica Neue'\">Helvetica Neue: The quick brown fox</p><p style=\"font:28px sans-serif\">sans-serif: The quick brown fox</p><p style=\"font:28px serif\">serif: The quick brown fox</p><p style=\"font:28px monospace\">monospace: The quick brown fox</p><p style=\"font:28px sans-serif\">Accents: caf\u{e9} na\u{ef}ve \u{fc}ber, \u{20ac}5 \u{2014} \u{201c}quotes\u{201d}</p></body>");
+        let html = body(
+            "<body style=\"margin:8px;background:#fff;color:#000\"><p style=\"font:28px 'Segoe UI'\">Segoe UI: The quick brown fox 0123456789</p><p style=\"font:28px Arial\">Arial: The quick brown fox 0123456789</p><p style=\"font:28px 'Helvetica Neue'\">Helvetica Neue: The quick brown fox</p><p style=\"font:28px sans-serif\">sans-serif: The quick brown fox</p><p style=\"font:28px serif\">serif: The quick brown fox</p><p style=\"font:28px monospace\">monospace: The quick brown fox</p><p style=\"font:28px sans-serif\">Accents: caf\u{e9} na\u{ef}ve \u{fc}ber, \u{20ac}5 \u{2014} \u{201c}quotes\u{201d}</p></body>",
+        );
         let r = shot(&html, 900, 1.0, false);
         let height: u32 = r.tiles.iter().map(|(top, t)| top + t.height).max().unwrap();
-        let mut img = image::RgbaImage::from_pixel(r.tiles[0].1.width, height, image::Rgba([255, 255, 255, 255]));
+        let mut img = image::RgbaImage::from_pixel(
+            r.tiles[0].1.width,
+            height,
+            image::Rgba([255, 255, 255, 255]),
+        );
         for (top, t) in &r.tiles {
             let tile = image::RgbaImage::from_raw(t.width, t.height, t.rgba.clone()).unwrap();
             image::imageops::replace(&mut img, &tile, 0, *top as i64);
@@ -926,20 +1175,37 @@ mod tests {
 
     #[test]
     fn find_returns_rects_over_the_matching_text() {
-        let r = shot(&body("<body style=\"margin:0\"><p style=\"margin:0\">alpha beta</p><p style=\"margin:0\">gamma Beta</p></body>"), 300, 1.0, false);
+        let r = shot(
+            &body(
+                "<body style=\"margin:0\"><p style=\"margin:0\">alpha beta</p><p style=\"margin:0\">gamma Beta</p></body>",
+            ),
+            300,
+            1.0,
+            false,
+        );
         let hits = r.find("beta");
         assert_eq!(hits.len(), 2);
         let first = hits[0].rects[0];
         let second = hits[1].rects[0];
         assert!(first[0] > 20.0 && first[2] > 10.0, "first {first:?}");
-        assert!(second[1] > first[1] + 5.0, "second below first {first:?} {second:?}");
+        assert!(
+            second[1] > first[1] + 5.0,
+            "second below first {first:?} {second:?}"
+        );
         assert!(r.find("zzz").is_empty());
         assert!(r.find("  ").is_empty());
     }
 
     #[test]
     fn selected_text_follows_the_drag() {
-        let r = shot(&body("<body style=\"margin:0\"><p style=\"margin:0\">alpha beta</p><p style=\"margin:0\">gamma</p></body>"), 300, 1.0, false);
+        let r = shot(
+            &body(
+                "<body style=\"margin:0\"><p style=\"margin:0\">alpha beta</p><p style=\"margin:0\">gamma</p></body>",
+            ),
+            300,
+            1.0,
+            false,
+        );
         assert_eq!(r.plain_text(), "alpha beta\ngamma");
         let a = r.pos_at(0.0, 5.0).unwrap();
         let b = r.pos_at(250.0, 25.0).unwrap();
@@ -952,7 +1218,15 @@ mod tests {
     #[test]
     fn dark_sheet_applies_only_when_the_mail_sets_no_colours() {
         let plain = body("<p>hello</p>");
-        let dark = |b: &HtmlBody| shoot(b, RenderKey { dark: true, ..key(200, 1.0, false) });
+        let dark = |b: &HtmlBody| {
+            shoot(
+                b,
+                RenderKey {
+                    dark: true,
+                    ..key(200, 1.0, false)
+                },
+            )
+        };
         assert!(!sets_own_colours(&plain.html));
         let r = dark(&plain);
         assert!(r.dark);
@@ -963,36 +1237,69 @@ mod tests {
         let r = dark(&own);
         assert!(!r.dark);
         assert!(pixel(&r, 150.0, 5.0)[0] > 200);
-        assert!(sets_own_colours("<style>body { background: #fff }</style><p>x</p>"));
-        assert!(sets_own_colours("<style>.a{color:red} html, body {color: #000}</style>"));
-        assert!(!sets_own_colours("<style>.a{background:red}</style><p>x</p>"));
+        assert!(sets_own_colours(
+            "<style>body { background: #fff }</style><p>x</p>"
+        ));
+        assert!(sets_own_colours(
+            "<style>.a{color:red} html, body {color: #000}</style>"
+        ));
+        assert!(!sets_own_colours(
+            "<style>.a{background:red}</style><p>x</p>"
+        ));
         let light = shot(&plain, 200, 1.0, false);
         assert!(pixel(&light, 150.0, 5.0)[0] > 200);
     }
 
     #[test]
     fn link_text_naming_another_domain_is_flagged() {
-        assert_eq!(link_mismatch("paypal.com", "https://evil.example/login"), Some(("paypal.com".into(), "evil.example".into())));
+        assert_eq!(
+            link_mismatch("paypal.com", "https://evil.example/login"),
+            Some(("paypal.com".into(), "evil.example".into()))
+        );
         assert!(link_mismatch("https://www.paypal.com/x", "https://paypal.com/y").is_none());
         assert!(link_mismatch("login.paypal.com", "https://paypal.com/y").is_none());
         assert!(link_mismatch("Track your parcel", "https://evil.example").is_none());
         assert!(link_mismatch("Reset password", "https://evil.example").is_none());
         assert!(link_mismatch("evil.example", "https://evil.example/a").is_none());
-        let r = shot(&body("<p><a href=\"https://evil.example/x\">bank.com</a></p>"), 300, 1.0, false);
-        assert_eq!(r.links[0].mismatch, Some(("bank.com".into(), "evil.example".into())));
+        let r = shot(
+            &body("<p><a href=\"https://evil.example/x\">bank.com</a></p>"),
+            300,
+            1.0,
+            false,
+        );
+        assert_eq!(
+            r.links[0].mismatch,
+            Some(("bank.com".into(), "evil.example".into()))
+        );
     }
 
     #[test]
     fn zoom_scales_the_page() {
         let html = body("<body style=\"margin:0\"><div style=\"height:50px\"></div></body>");
         let normal = shot(&html, 300, 1.0, false);
-        let zoomed = shoot(&html, RenderKey { zoom_milli: 2000, ..key(300, 1.0, false) });
-        assert!((zoomed.height / normal.height - 2.0).abs() < 0.05, "{} vs {}", zoomed.height, normal.height);
+        let zoomed = shoot(
+            &html,
+            RenderKey {
+                zoom_milli: 2000,
+                ..key(300, 1.0, false)
+            },
+        );
+        assert!(
+            (zoomed.height / normal.height - 2.0).abs() < 0.05,
+            "{} vs {}",
+            zoomed.height,
+            normal.height
+        );
     }
 
     #[test]
     fn tall_mails_render_past_the_old_cap_as_lazy_tiles() {
-        let r = shot(&body("<body style=\"margin:0\"><div style=\"height:40000px\"></div></body>"), 200, 1.0, false);
+        let r = shot(
+            &body("<body style=\"margin:0\"><div style=\"height:40000px\"></div></body>"),
+            200,
+            1.0,
+            false,
+        );
         assert!(r.height > 39_000.0, "height {}", r.height);
         assert!(r.tile_rows.len() > 10);
     }

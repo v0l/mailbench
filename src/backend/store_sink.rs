@@ -3,8 +3,8 @@ use super::sync::SyncSink;
 use super::types::*;
 use crate::store::Store;
 use serde::Serialize;
-use std::collections::BTreeMap;
 use serde::de::DeserializeOwned;
+use std::collections::BTreeMap;
 
 const FOLDERS: &str = "folders";
 const MESSAGE: &str = "message";
@@ -38,7 +38,9 @@ fn summary_text(m: &MessageSummary) -> String {
 }
 
 fn plain_text(raw: &[u8]) -> String {
-    let Some(msg) = mail_parser::MessageParser::default().parse(raw) else { return String::new() };
+    let Some(msg) = mail_parser::MessageParser::default().parse(raw) else {
+        return String::new();
+    };
     let mut text = String::new();
     for i in 0..msg.text_body().len() {
         text.push(' ');
@@ -58,7 +60,10 @@ impl<'a> StoreSink<'a> {
 
     pub fn local_counts(store: &Store, account: &str) -> (u64, u64) {
         let prefix = format!("{account}\0");
-        (store.count_prefix(MESSAGE, &prefix).unwrap_or(0), store.count_prefix(BODY, &prefix).unwrap_or(0))
+        (
+            store.count_prefix(MESSAGE, &prefix).unwrap_or(0),
+            store.count_prefix(BODY, &prefix).unwrap_or(0),
+        )
     }
 
     pub fn purge(store: &Store, account: &str) -> Result<()> {
@@ -95,19 +100,41 @@ impl<'a> StoreSink<'a> {
 
     pub fn messages(&self, folder: &str) -> Result<Vec<MessageSummary>> {
         let prefix = self.folder_prefix(folder)?;
-        self.store.scan_prefix(MESSAGE, &prefix)?.iter().map(|(_, raw)| decode(raw)).collect()
+        self.store
+            .scan_prefix(MESSAGE, &prefix)?
+            .iter()
+            .map(|(_, raw)| decode(raw))
+            .collect()
     }
 
-    pub fn messages_page(&self, folder: &str, after: Option<&str>, limit: usize) -> Result<Vec<(String, MessageSummary)>> {
+    pub fn messages_page(
+        &self,
+        folder: &str,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<(String, MessageSummary)>> {
         let prefix = self.folder_prefix(folder)?;
-        let rows = self.store.scan_prefix_page(MESSAGE, &prefix, after, limit)?;
-        rows.iter().map(|(id, raw)| Ok((id.clone(), decode(raw)?))).collect()
+        let rows = self
+            .store
+            .scan_prefix_page(MESSAGE, &prefix, after, limit)?;
+        rows.iter()
+            .map(|(id, raw)| Ok((id.clone(), decode(raw)?)))
+            .collect()
     }
 
-    pub fn newest_page(&self, folder: &str, before: Option<&str>, limit: usize) -> Result<Vec<(String, MessageSummary)>> {
+    pub fn newest_page(
+        &self,
+        folder: &str,
+        before: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<(String, MessageSummary)>> {
         let prefix = self.folder_prefix(folder)?;
-        let rows = self.store.scan_prefix_page_desc(MESSAGE, &prefix, before, limit)?;
-        rows.iter().map(|(id, raw)| Ok((id.clone(), decode(raw)?))).collect()
+        let rows = self
+            .store
+            .scan_prefix_page_desc(MESSAGE, &prefix, before, limit)?;
+        rows.iter()
+            .map(|(id, raw)| Ok((id.clone(), decode(raw)?)))
+            .collect()
     }
 
     pub fn summary(&self, folder: &str, uid: u32) -> Result<Option<MessageSummary>> {
@@ -118,7 +145,16 @@ impl<'a> StoreSink<'a> {
     }
 
     pub fn sync_token_for(&self, folder: &str) -> Option<SyncToken> {
-        SyncSink::sync_token(&mut Self { store: self.store, account: self.account.clone(), keep_bodies: false }, folder).ok().flatten()
+        SyncSink::sync_token(
+            &mut Self {
+                store: self.store,
+                account: self.account.clone(),
+                keep_bodies: false,
+            },
+            folder,
+        )
+        .ok()
+        .flatten()
     }
 
     pub fn folders(&self) -> Result<Vec<Folder>> {
@@ -171,15 +207,23 @@ impl<'a> StoreSink<'a> {
     pub fn search_hits(&self, query: &str) -> Result<Vec<(String, u32)>> {
         let prefix = format!("{}\0", self.account);
         let names: BTreeMap<u32, String> = match self.store.get(FOLDER_IDS, &self.account)? {
-            Some(raw) => decode::<BTreeMap<String, u32>>(&raw)?.into_iter().map(|(n, i)| (i, n)).collect(),
+            Some(raw) => decode::<BTreeMap<String, u32>>(&raw)?
+                .into_iter()
+                .map(|(n, i)| (i, n))
+                .collect(),
             None => return Ok(Vec::new()),
         };
         let mut out = Vec::new();
         for id in self.store.search(query)? {
-            let Some(rest) = id.strip_prefix(&prefix) else { continue };
-            let Some((folder, uid)) = rest.split_once('\0') else { continue };
+            let Some(rest) = id.strip_prefix(&prefix) else {
+                continue;
+            };
+            let Some((folder, uid)) = rest.split_once('\0') else {
+                continue;
+            };
             let number = folder.strip_prefix('f').and_then(|n| n.parse::<u32>().ok());
-            if let (Some(name), Ok(uid)) = (number.and_then(|n| names.get(&n)), uid.parse::<u32>()) {
+            if let (Some(name), Ok(uid)) = (number.and_then(|n| names.get(&n)), uid.parse::<u32>())
+            {
                 out.push((name.clone(), uid));
             }
         }
@@ -195,7 +239,11 @@ impl<'a> StoreSink<'a> {
             text.push(' ');
             text.push_str(&plain_text(&raw));
         }
-        Ok(text.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" "))
+        Ok(text
+            .to_lowercase()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" "))
     }
 
     pub fn body_text(&self, folder: &str, uid: u32) -> Result<Option<String>> {
@@ -236,7 +284,10 @@ impl<'a> StoreSink<'a> {
         let mut dropped = 0;
         for folder in self.folders()? {
             for uid in self.body_uids(&folder.name)? {
-                let old = self.summary(&folder.name, uid)?.and_then(|m| m.date).is_some_and(|d| d < cutoff);
+                let old = self
+                    .summary(&folder.name, uid)?
+                    .and_then(|m| m.date)
+                    .is_some_and(|d| d < cutoff);
                 if old {
                     self.drop_body(&folder.name, uid)?;
                     dropped += 1;

@@ -45,7 +45,10 @@ fn flow_line(line: &str, out: &mut Vec<String>) {
 }
 
 fn compose_line(quote: &str, depth: usize, content: &str, soft: bool) -> String {
-    let stuff = depth > 0 || content.starts_with(' ') || content.starts_with('>') || content.starts_with("From ");
+    let stuff = depth > 0
+        || content.starts_with(' ')
+        || content.starts_with('>')
+        || content.starts_with("From ");
     let mut line = String::with_capacity(quote.len() + content.len() + 2);
     line.push_str(quote);
     if stuff {
@@ -136,7 +139,10 @@ mod tests {
 
     #[test]
     fn leading_space_and_from_are_stuffed() {
-        assert_eq!(flow(" indented\nFrom here\nx"), "  indented\r\n From here\r\nx");
+        assert_eq!(
+            flow(" indented\nFrom here\nx"),
+            "  indented\r\n From here\r\nx"
+        );
     }
 
     #[test]

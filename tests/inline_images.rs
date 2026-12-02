@@ -1,11 +1,14 @@
 use mail_parser::MessageParser;
-use mailbench::backend::{render_message, Address, Attachment, OutgoingMessage};
+use mailbench::backend::{Address, Attachment, OutgoingMessage, render_message};
 use mailbench::inline;
 
 fn png(w: u32, h: u32) -> Vec<u8> {
-    let img = image::RgbaImage::from_fn(w, h, |x, y| image::Rgba([(x * 7) as u8, (y * 13) as u8, (x ^ y) as u8, 255]));
+    let img = image::RgbaImage::from_fn(w, h, |x, y| {
+        image::Rgba([(x * 7) as u8, (y * 13) as u8, (x ^ y) as u8, 255])
+    });
     let mut out = Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
     out
 }
 
@@ -13,17 +16,27 @@ fn noisy_png(w: u32, h: u32) -> Vec<u8> {
     let mut seed = 12345u32;
     let img = image::RgbaImage::from_fn(w, h, |_, _| {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-        image::Rgba([(seed >> 24) as u8, (seed >> 16) as u8, (seed >> 8) as u8, 255])
+        image::Rgba([
+            (seed >> 24) as u8,
+            (seed >> 16) as u8,
+            (seed >> 8) as u8,
+            255,
+        ])
     });
     let mut out = Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
     out
 }
 
 fn jpeg(w: u32, h: u32) -> Vec<u8> {
     let img = image::RgbImage::from_fn(w, h, |x, y| image::Rgb([(x * 3) as u8, (y * 5) as u8, 90]));
     let mut out = Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Jpeg).unwrap();
+    img.write_to(
+        &mut std::io::Cursor::new(&mut out),
+        image::ImageFormat::Jpeg,
+    )
+    .unwrap();
     out
 }
 
@@ -40,8 +53,14 @@ fn with_gps(jpeg: &[u8]) -> Vec<u8> {
 
 fn message(body: &str, attachments: Vec<Attachment>, html: bool) -> OutgoingMessage {
     OutgoingMessage {
-        from: Address { name: Some("Me".into()), address: "me@example.test".into() },
-        to: vec![Address { name: None, address: "you@example.test".into() }],
+        from: Address {
+            name: Some("Me".into()),
+            address: "me@example.test".into(),
+        },
+        to: vec![Address {
+            name: None,
+            address: "you@example.test".into(),
+        }],
         subject: "pic".into(),
         body: body.into(),
         attachments,
@@ -51,13 +70,27 @@ fn message(body: &str, attachments: Vec<Attachment>, html: bool) -> OutgoingMess
 }
 
 fn inline_attachment(cid: &str, name: &str, mime: &str, data: Vec<u8>) -> Attachment {
-    Attachment { name: name.into(), mime: mime.into(), data, cid: Some(cid.into()) }
+    Attachment {
+        name: name.into(),
+        mime: mime.into(),
+        data,
+        cid: Some(cid.into()),
+    }
 }
 
 #[test]
 fn sent_message_has_related_part_with_matching_content_id() {
     let data = png(8, 8);
-    let m = message("look\n\n![shot.png](cid:abc123)\n\nbye", vec![inline_attachment("abc123", "shot.png", "image/png", data.clone())], true);
+    let m = message(
+        "look\n\n![shot.png](cid:abc123)\n\nbye",
+        vec![inline_attachment(
+            "abc123",
+            "shot.png",
+            "image/png",
+            data.clone(),
+        )],
+        true,
+    );
     let raw = render_message(&m, false).unwrap();
     let text = String::from_utf8_lossy(&raw).to_string();
     assert!(text.contains("multipart/alternative"), "{text}");
@@ -80,7 +113,15 @@ fn sent_message_has_related_part_with_matching_content_id() {
 fn regular_attachment_goes_beside_inline_in_mixed() {
     let m = message(
         "![a.png](cid:one)",
-        vec![inline_attachment("one", "a.png", "image/png", png(4, 4)), Attachment { name: "n.txt".into(), mime: "text/plain".into(), data: b"x".to_vec(), cid: None }],
+        vec![
+            inline_attachment("one", "a.png", "image/png", png(4, 4)),
+            Attachment {
+                name: "n.txt".into(),
+                mime: "text/plain".into(),
+                data: b"x".to_vec(),
+                cid: None,
+            },
+        ],
         true,
     );
     let raw = render_message(&m, false).unwrap();
@@ -91,7 +132,11 @@ fn regular_attachment_goes_beside_inline_in_mixed() {
 
 #[test]
 fn plain_text_only_sends_inline_images_as_attachments() {
-    let m = message("see ![a.png](cid:one) here", vec![inline_attachment("one", "a.png", "image/png", png(4, 4))], false);
+    let m = message(
+        "see ![a.png](cid:one) here",
+        vec![inline_attachment("one", "a.png", "image/png", png(4, 4))],
+        false,
+    );
     let raw = render_message(&m, false).unwrap();
     let s = String::from_utf8_lossy(&raw);
     assert!(!s.contains("multipart/related") && !s.contains("text/html"));
@@ -105,7 +150,11 @@ fn plain_text_only_sends_inline_images_as_attachments() {
 fn exif_gps_is_gone_from_the_sent_jpeg() {
     let marked = with_gps(&jpeg(16, 16));
     assert!(marked.windows(10).any(|w| w == b"GPSMARKER-"));
-    let m = message("![p.jpg](cid:j1)", vec![inline_attachment("j1", "p.jpg", "image/jpeg", marked)], true);
+    let m = message(
+        "![p.jpg](cid:j1)",
+        vec![inline_attachment("j1", "p.jpg", "image/jpeg", marked)],
+        true,
+    );
     let raw = render_message(&m, false).unwrap();
     let parsed = MessageParser::default().parse(&raw).unwrap();
     let sent = parsed.attachments().next().unwrap().decoded().into_owned();
@@ -147,7 +196,11 @@ fn crc32(data: &[u8]) -> u32 {
     for b in data {
         crc ^= u32::from(*b);
         for _ in 0..8 {
-            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
         }
     }
     !crc
@@ -167,7 +220,11 @@ fn a_20000_by_20000_image_is_refused_without_decoding_it() {
 #[test]
 fn a_big_png_is_downscaled_under_five_megabytes() {
     let big = noisy_png(2400, 1800);
-    assert!(big.len() > 12 * 1024 * 1024 / 2, "fixture is {} bytes", big.len());
+    assert!(
+        big.len() > 12 * 1024 * 1024 / 2,
+        "fixture is {} bytes",
+        big.len()
+    );
     let prepared = inline::prepare(big).unwrap();
     assert!(prepared.data.len() <= inline::MAX_INLINE_BYTES);
     assert_eq!(prepared.mime, "image/png");
@@ -184,8 +241,14 @@ fn a_big_photo_becomes_a_jpeg() {
         image::Rgb([(seed >> 24) as u8, (seed >> 16) as u8, (seed >> 8) as u8])
     });
     let mut data = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut data, 100).encode_image(&img).unwrap();
-    assert!(data.len() > inline::MAX_INLINE_BYTES, "fixture is {} bytes", data.len());
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut data, 100)
+        .encode_image(&img)
+        .unwrap();
+    assert!(
+        data.len() > inline::MAX_INLINE_BYTES,
+        "fixture is {} bytes",
+        data.len()
+    );
     let prepared = inline::prepare(data).unwrap();
     assert_eq!(prepared.mime, "image/jpeg");
     assert!(prepared.data.len() <= inline::MAX_INLINE_BYTES);
@@ -206,5 +269,8 @@ fn image_references_parse_and_leave_links_alone() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].cid, "ab12");
     assert_eq!(found[0].alt, "x.png");
-    assert_eq!(inline::plain_body(body), "a [image: x.png] b [link](https://e.test/) ![bad](https://e.test/x.png)");
+    assert_eq!(
+        inline::plain_body(body),
+        "a [image: x.png] b [link](https://e.test/) ![bad](https://e.test/x.png)"
+    );
 }

@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use mailbench::store::{Keychain, KdfParams, Store, StoreError, Unlock};
+use mailbench::store::{KdfParams, Keychain, Store, StoreError, Unlock};
 
 #[derive(Default)]
 struct MemKeychain {
@@ -45,7 +45,12 @@ fn path(dir: &tempfile::TempDir) -> PathBuf {
 }
 
 fn fill(s: &Store) {
-    s.put("message", "m1", format!("Subject: {SUBJECT}\r\n\r\n{BODY}").as_bytes()).unwrap();
+    s.put(
+        "message",
+        "m1",
+        format!("Subject: {SUBJECT}\r\n\r\n{BODY}").as_bytes(),
+    )
+    .unwrap();
     s.index_text("m1", &format!("{SUBJECT} {BODY}")).unwrap();
 }
 
@@ -73,7 +78,10 @@ fn wrong_password_fails_cleanly() {
     let s = Store::create(&path(&dir), None, Some(("right", KdfParams::fast()))).unwrap();
     fill(&s);
     drop(s);
-    assert!(matches!(Store::open(&path(&dir), &[Unlock::Password("wrong")]), Err(StoreError::WrongKey)));
+    assert!(matches!(
+        Store::open(&path(&dir), &[Unlock::Password("wrong")]),
+        Err(StoreError::WrongKey)
+    ));
     assert!(Store::open(&path(&dir), &[Unlock::Password("right")]).is_ok());
 }
 
@@ -85,13 +93,19 @@ fn tampered_record_is_detected() {
     fill(&s);
     drop(s);
     let conn = rusqlite::Connection::open(path(&dir)).unwrap();
-    let mut blob: Vec<u8> = conn.query_row("SELECT blob FROM records", [], |r| r.get(0)).unwrap();
+    let mut blob: Vec<u8> = conn
+        .query_row("SELECT blob FROM records", [], |r| r.get(0))
+        .unwrap();
     let last = blob.len() - 1;
     blob[last] ^= 1;
-    conn.execute("UPDATE records SET blob = ?1", [blob]).unwrap();
+    conn.execute("UPDATE records SET blob = ?1", [blob])
+        .unwrap();
     drop(conn);
     let s = Store::open(&path(&dir), &[Unlock::Keychain(&kc)]).unwrap();
-    assert!(matches!(s.get("message", "m1"), Err(StoreError::Tampered(_))));
+    assert!(matches!(
+        s.get("message", "m1"),
+        Err(StoreError::Tampered(_))
+    ));
 }
 
 #[test]
@@ -105,7 +119,10 @@ fn record_moved_to_another_id_is_detected() {
     conn.execute("UPDATE records SET id = 'm2'", []).unwrap();
     drop(conn);
     let s = Store::open(&path(&dir), &[Unlock::Keychain(&kc)]).unwrap();
-    assert!(matches!(s.get("message", "m2"), Err(StoreError::Tampered(_))));
+    assert!(matches!(
+        s.get("message", "m2"),
+        Err(StoreError::Tampered(_))
+    ));
 }
 
 #[test]
@@ -131,10 +148,20 @@ fn dead_keychain_falls_back_to_password() {
     let s = Store::create(&path(&dir), Some(&kc), Some(("pw", KdfParams::fast()))).unwrap();
     fill(&s);
     drop(s);
-    let s = Store::open(&path(&dir), &[Unlock::Keychain(&DeadKeychain), Unlock::Password("pw")]).unwrap();
+    let s = Store::open(
+        &path(&dir),
+        &[Unlock::Keychain(&DeadKeychain), Unlock::Password("pw")],
+    )
+    .unwrap();
     assert!(s.get("message", "m1").unwrap().is_some());
     let empty = MemKeychain::default();
-    assert!(Store::open(&path(&dir), &[Unlock::Keychain(&empty), Unlock::Password("pw")]).is_ok());
+    assert!(
+        Store::open(
+            &path(&dir),
+            &[Unlock::Keychain(&empty), Unlock::Password("pw")]
+        )
+        .is_ok()
+    );
     assert!(Store::open(&path(&dir), &[Unlock::Keychain(&DeadKeychain)]).is_err());
 }
 

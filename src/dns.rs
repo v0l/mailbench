@@ -20,7 +20,11 @@ pub struct Mx {
 
 pub fn encode_name(name: &str) -> Vec<u8> {
     let mut out = Vec::new();
-    for label in name.trim_end_matches('.').split('.').filter(|l| !l.is_empty()) {
+    for label in name
+        .trim_end_matches('.')
+        .split('.')
+        .filter(|l| !l.is_empty())
+    {
         out.push(label.len().min(63) as u8);
         out.extend_from_slice(&label.as_bytes()[..label.len().min(63)]);
     }
@@ -99,7 +103,11 @@ fn records(msg: &[u8]) -> Option<Vec<Record<'_>>> {
         let len = u16_at(msg, next + 8)? as usize;
         let rdata_at = next + 10;
         let rdata = msg.get(rdata_at..rdata_at + len)?;
-        out.push(Record { rtype, rdata_at, rdata });
+        out.push(Record {
+            rtype,
+            rdata_at,
+            rdata,
+        });
         pos = rdata_at + len;
     }
     Some(out)
@@ -131,7 +139,10 @@ pub fn parse_mx(msg: &[u8]) -> Vec<Mx> {
         .filter(|r| r.rtype == TYPE_MX && r.rdata.len() >= 3)
         .filter_map(|r| {
             let (exchange, _) = read_name(msg, r.rdata_at + 2)?;
-            Some(Mx { preference: u16_at(r.rdata, 0)?, exchange })
+            Some(Mx {
+                preference: u16_at(r.rdata, 0)?,
+                exchange,
+            })
         })
         .collect();
     out.sort_by_key(|m| m.preference);
@@ -157,7 +168,11 @@ pub fn query(servers: &[SocketAddr], name: &str, qtype: u16) -> std::io::Result<
     let packet = encode_query(id, name, qtype);
     let mut last = std::io::Error::other("no nameserver");
     for server in servers {
-        let bind = if server.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
+        let bind = if server.is_ipv4() {
+            "0.0.0.0:0"
+        } else {
+            "[::]:0"
+        };
         let attempt = (|| {
             let socket = UdpSocket::bind(bind)?;
             socket.set_read_timeout(Some(Duration::from_secs(3)))?;

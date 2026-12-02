@@ -12,15 +12,28 @@ use std::time::{Duration, Instant};
 mod common;
 
 fn auth(name: &str) -> Auth {
-    Auth::Password { user: name.to_string(), password: "secret".into() }
+    Auth::Password {
+        user: name.to_string(),
+        password: "secret".into(),
+    }
 }
 
 fn imap(name: &str) -> ImapBackend {
-    ImapBackend::new(ImapConfig::new("127.0.0.1", 3143, Security::Plain, auth(name)))
+    ImapBackend::new(ImapConfig::new(
+        "127.0.0.1",
+        3143,
+        Security::Plain,
+        auth(name),
+    ))
 }
 
 fn smtp(name: &str) -> SmtpBackend {
-    SmtpBackend::new(SmtpConfig::new("127.0.0.1", 3025, Security::Plain, auth(name)))
+    SmtpBackend::new(SmtpConfig::new(
+        "127.0.0.1",
+        3025,
+        Security::Plain,
+        auth(name),
+    ))
 }
 
 fn until(what: &str, mut cond: impl FnMut() -> bool) {
@@ -34,7 +47,10 @@ fn until(what: &str, mut cond: impl FnMut() -> bool) {
 fn server_messages(name: &str, folder: &str) -> Vec<String> {
     let mut b = imap(name);
     let uids = block_on(b.search(folder, "ALL")).unwrap_or_default();
-    uids.into_iter().filter_map(|u| block_on(b.fetch(folder, u)).ok()).map(|r| String::from_utf8_lossy(&r).to_string()).collect()
+    uids.into_iter()
+        .filter_map(|u| block_on(b.fetch(folder, u)).ok())
+        .map(|r| String::from_utf8_lossy(&r).to_string())
+        .collect()
 }
 
 fn ok(v: &Value) -> &Value {
@@ -43,13 +59,21 @@ fn ok(v: &Value) -> &Value {
 }
 
 fn tools(me: &str, dir: &tempfile::TempDir, send: bool) -> MailTools {
-    let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     let setup = AccountSetup {
         id: "acct".into(),
         name: "test".into(),
         address: format!("{me}@localhost"),
         sender: "Me Myself".into(),
-        backend: Box::new(Account { mail: Box::new(imap(me)), outbound: Box::new(smtp(me)) }),
+        backend: Box::new(Account {
+            mail: Box::new(imap(me)),
+            outbound: Box::new(smtp(me)),
+        }),
     };
     let audit = store.try_clone().unwrap();
     let real = RealStore::open(store, vec![setup]);
@@ -58,12 +82,25 @@ fn tools(me: &str, dir: &tempfile::TempDir, send: bool) -> MailTools {
     let mut prefs = AgentPrefs::default();
     prefs.set_allowed("acct", true);
     prefs.set_send("acct", send);
-    let accounts = vec![AccountRef { id: "acct".into(), name: "test".into(), address: format!("{me}@localhost"), nostr: false }];
-    MailTools::new(Box::new(real), accounts, Box::new(move || prefs.clone()), Some(audit))
+    let accounts = vec![AccountRef {
+        id: "acct".into(),
+        name: "test".into(),
+        address: format!("{me}@localhost"),
+        nostr: false,
+    }];
+    MailTools::new(
+        Box::new(real),
+        accounts,
+        Box::new(move || prefs.clone()),
+        Some(audit),
+    )
 }
 
 fn users(prefix: &str) -> (String, String) {
-    assert!(common::greenmail(), "docker is required for greenmail tests");
+    assert!(
+        common::greenmail(),
+        "docker is required for greenmail tests"
+    );
     let tag = format!("{prefix}{}", std::process::id());
     let (me, peer) = (format!("{tag}me"), format!("{tag}peer"));
     common::create_greenmail_user(&me);
@@ -99,16 +136,28 @@ fn an_agent_draft_is_not_delivered_until_send_is_allowed_and_then_goes_out_once_
     assert_eq!(got.len(), 1, "sent exactly once");
     let raw = &got[0];
     assert!(raw.contains("Subject: Zebrafinch from the agent"), "{raw}");
-    assert!(raw.contains("Me Myself"), "From name from the composer path: {raw}");
+    assert!(
+        raw.contains("Me Myself"),
+        "From name from the composer path: {raw}"
+    );
     assert!(raw.contains("format=flowed"), "{raw}");
     assert!(raw.contains("text/html"), "markdown alternative: {raw}");
-    until("copy in Sent", || !server_messages(&me, "Sent").is_empty() || !server_messages(&me, "INBOX.Sent").is_empty());
-    let reader = Store::open(&dir2.path().join("mail.db"), &[mailbench::store::Unlock::Password("pw")]).unwrap();
+    until("copy in Sent", || {
+        !server_messages(&me, "Sent").is_empty() || !server_messages(&me, "INBOX.Sent").is_empty()
+    });
+    let reader = Store::open(
+        &dir2.path().join("mail.db"),
+        &[mailbench::store::Unlock::Password("pw")],
+    )
+    .unwrap();
     let lines = mailbench::mcp::audit::entries(&reader, 0);
     assert_eq!(lines.iter().filter(|l| l["result"] == "sent").count(), 1);
     let mut left = 1;
     until("draft cleaned up", || {
-        let r = t.call("search_messages", &json!({"query": "zebrafinch", "folder": "drafts"}));
+        let r = t.call(
+            "search_messages",
+            &json!({"query": "zebrafinch", "folder": "drafts"}),
+        );
         left = ok(&r)["total"].as_u64().unwrap();
         left == 0
     });

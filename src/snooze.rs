@@ -28,7 +28,13 @@ pub fn key_of(account: &str, message_id: Option<&str>, date: i64, subject: &str)
         None => format!("{date}\0{subject}"),
     };
     let digest = sha2::Sha256::digest(identity.as_bytes());
-    format!("{account}\0{}", digest[..16].iter().map(|b| format!("{b:02x}")).collect::<String>())
+    format!(
+        "{account}\0{}",
+        digest[..16]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,13 +48,21 @@ pub struct Snooze {
 
 impl Snooze {
     pub fn key(&self) -> String {
-        key_of(&self.account, self.message_id.as_deref(), self.date, &self.subject)
+        key_of(
+            &self.account,
+            self.message_id.as_deref(),
+            self.date,
+            &self.subject,
+        )
     }
 
     pub fn matches(&self, m: &MessageSummary) -> bool {
         match (&self.message_id, &m.message_id) {
             (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
-            _ => m.date.unwrap_or(0) == self.date && m.subject.as_deref().unwrap_or("") == self.subject,
+            _ => {
+                m.date.unwrap_or(0) == self.date
+                    && m.subject.as_deref().unwrap_or("") == self.subject
+            }
         }
     }
 }
@@ -64,7 +78,8 @@ impl<'a> SnoozeTable<'a> {
     }
 
     pub fn add(&self, snooze: &Snooze) -> Result<(), StoreError> {
-        let raw = serde_json::to_vec(snooze).map_err(|e| StoreError::Db(rusqlite::Error::ToSqlConversionFailure(Box::new(e))))?;
+        let raw = serde_json::to_vec(snooze)
+            .map_err(|e| StoreError::Db(rusqlite::Error::ToSqlConversionFailure(Box::new(e))))?;
         self.store.put(KIND, &snooze.key(), &raw)
     }
 
@@ -87,7 +102,10 @@ impl<'a> SnoozeTable<'a> {
 
     pub fn due(&self, account: &str) -> Vec<Snooze> {
         let now = self.clock.now();
-        self.all(account).into_iter().filter(|s| s.wake_at <= now).collect()
+        self.all(account)
+            .into_iter()
+            .filter(|s| s.wake_at <= now)
+            .collect()
     }
 
     pub fn next_due(&self, account: &str) -> Option<i64> {
@@ -95,7 +113,10 @@ impl<'a> SnoozeTable<'a> {
     }
 
     pub fn wake_times(&self, account: &str) -> HashMap<String, i64> {
-        self.all(account).into_iter().map(|s| (s.key(), s.wake_at)).collect()
+        self.all(account)
+            .into_iter()
+            .map(|s| (s.key(), s.wake_at))
+            .collect()
     }
 }
 
@@ -113,31 +134,51 @@ pub struct Preset {
 }
 
 fn at_time<Tz: TimeZone>(tz: &Tz, date: NaiveDate, h: u32, m: u32) -> Option<DateTime<Tz>> {
-    tz.from_local_datetime(&date.and_time(NaiveTime::from_hms_opt(h, m, 0)?)).earliest()
+    tz.from_local_datetime(&date.and_time(NaiveTime::from_hms_opt(h, m, 0)?))
+        .earliest()
 }
 
 pub fn presets<Tz: TimeZone>(now: &DateTime<Tz>) -> Vec<Preset> {
     let tz = now.timezone();
     let today = now.date_naive();
-    let later = (now.clone() + Duration::hours(3)).with_minute(0).and_then(|d| d.with_second(0)).unwrap_or_else(|| now.clone());
+    let later = (now.clone() + Duration::hours(3))
+        .with_minute(0)
+        .and_then(|d| d.with_second(0))
+        .unwrap_or_else(|| now.clone());
     let tomorrow = today + Duration::days(1);
     let week = today + Duration::days(7 - today.weekday().num_days_from_monday() as i64);
-    let mut out = vec![Preset { label: "later today", at: later.timestamp() }];
+    let mut out = vec![Preset {
+        label: "later today",
+        at: later.timestamp(),
+    }];
     if let Some(t) = at_time(&tz, tomorrow, 8, 0) {
-        out.push(Preset { label: "tomorrow 08:00", at: t.timestamp() });
+        out.push(Preset {
+            label: "tomorrow 08:00",
+            at: t.timestamp(),
+        });
     }
     if let Some(t) = at_time(&tz, week, 8, 0) {
-        out.push(Preset { label: "next week", at: t.timestamp() });
+        out.push(Preset {
+            label: "next week",
+            at: t.timestamp(),
+        });
     }
     out
 }
 
 pub fn parse_custom<Tz: TimeZone>(text: &str, now: &DateTime<Tz>) -> Option<i64> {
     let text = text.trim();
-    let (day, time) = text.split_once(' ').map(|(d, t)| (d, t.trim())).unwrap_or((text, "08:00"));
+    let (day, time) = text
+        .split_once(' ')
+        .map(|(d, t)| (d, t.trim()))
+        .unwrap_or((text, "08:00"));
     let date = NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()?;
     let time = NaiveTime::parse_from_str(time, "%H:%M").ok()?;
-    let at = now.timezone().from_local_datetime(&date.and_time(time)).earliest()?.timestamp();
+    let at = now
+        .timezone()
+        .from_local_datetime(&date.and_time(time))
+        .earliest()?
+        .timestamp();
     (at > now.timestamp()).then_some(at)
 }
 
@@ -158,12 +199,23 @@ mod tests {
 
     fn store() -> (tempfile::TempDir, Store) {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::create(&dir.path().join("s.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+        let store = Store::create(
+            &dir.path().join("s.db"),
+            None,
+            Some(("pw", KdfParams::fast())),
+        )
+        .unwrap();
         (dir, store)
     }
 
     fn snooze(account: &str, id: &str, wake_at: i64) -> Snooze {
-        Snooze { account: account.into(), message_id: Some(id.into()), subject: "s".into(), date: 1, wake_at }
+        Snooze {
+            account: account.into(),
+            message_id: Some(id.into()),
+            subject: "s".into(),
+            date: 1,
+            wake_at,
+        }
     }
 
     #[test]
@@ -179,7 +231,10 @@ mod tests {
         assert_eq!(table.due("a").len(), 1);
         clock.0.store(500, Ordering::SeqCst);
         let due = table.due("a");
-        assert_eq!(due.iter().map(|s| s.wake_at).collect::<Vec<_>>(), vec![150, 200]);
+        assert_eq!(
+            due.iter().map(|s| s.wake_at).collect::<Vec<_>>(),
+            vec![150, 200]
+        );
         table.remove(&due[0]).unwrap();
         assert_eq!(table.due("a").len(), 1);
     }
@@ -210,7 +265,9 @@ mod tests {
     fn snoozes_are_encrypted_at_rest() {
         let (dir, store) = store();
         let clock = Fake(AtomicI64::new(0));
-        SnoozeTable::new(&store, &clock).add(&snooze("a", "<secret-id@y>", 5)).unwrap();
+        SnoozeTable::new(&store, &clock)
+            .add(&snooze("a", "<secret-id@y>", 5))
+            .unwrap();
         drop(store);
         let bytes: Vec<u8> = std::fs::read_dir(dir.path())
             .unwrap()
@@ -223,22 +280,49 @@ mod tests {
     #[test]
     fn matches_by_message_id_or_by_date_and_subject() {
         let s = snooze("a", "<x@y>", 5);
-        let m = MessageSummary { message_id: Some("<X@Y>".into()), ..Default::default() };
+        let m = MessageSummary {
+            message_id: Some("<X@Y>".into()),
+            ..Default::default()
+        };
         assert!(s.matches(&m));
-        let bare = Snooze { message_id: None, ..s.clone() };
-        let m = MessageSummary { subject: Some("s".into()), date: Some(1), ..Default::default() };
+        let bare = Snooze {
+            message_id: None,
+            ..s.clone()
+        };
+        let m = MessageSummary {
+            subject: Some("s".into()),
+            date: Some(1),
+            ..Default::default()
+        };
         assert!(bare.matches(&m));
-        assert!(!bare.matches(&MessageSummary { subject: Some("t".into()), date: Some(1), ..Default::default() }));
+        assert!(!bare.matches(&MessageSummary {
+            subject: Some("t".into()),
+            date: Some(1),
+            ..Default::default()
+        }));
     }
 
     fn at(day: &str) -> DateTime<FixedOffset> {
         let tz = FixedOffset::east_opt(2 * 3600).unwrap();
-        tz.from_local_datetime(&NaiveDate::parse_from_str(&day[..10], "%Y-%m-%d").unwrap().and_hms_opt(day[11..13].parse().unwrap(), day[14..16].parse().unwrap(), 0).unwrap())
-            .unwrap()
+        tz.from_local_datetime(
+            &NaiveDate::parse_from_str(&day[..10], "%Y-%m-%d")
+                .unwrap()
+                .and_hms_opt(
+                    day[11..13].parse().unwrap(),
+                    day[14..16].parse().unwrap(),
+                    0,
+                )
+                .unwrap(),
+        )
+        .unwrap()
     }
 
     fn local(ts: i64) -> String {
-        Utc.timestamp_opt(ts, 0).unwrap().with_timezone(&FixedOffset::east_opt(2 * 3600).unwrap()).format("%Y-%m-%d %H:%M").to_string()
+        Utc.timestamp_opt(ts, 0)
+            .unwrap()
+            .with_timezone(&FixedOffset::east_opt(2 * 3600).unwrap())
+            .format("%Y-%m-%d %H:%M")
+            .to_string()
     }
 
     #[test]
@@ -255,8 +339,14 @@ mod tests {
     #[test]
     fn custom_dates_parse_and_must_be_in_the_future() {
         let now = at("2025-07-09 10:25");
-        assert_eq!(local(parse_custom("2025-08-01", &now).unwrap()), "2025-08-01 08:00");
-        assert_eq!(local(parse_custom("2025-08-01 17:30", &now).unwrap()), "2025-08-01 17:30");
+        assert_eq!(
+            local(parse_custom("2025-08-01", &now).unwrap()),
+            "2025-08-01 08:00"
+        );
+        assert_eq!(
+            local(parse_custom("2025-08-01 17:30", &now).unwrap()),
+            "2025-08-01 17:30"
+        );
         assert_eq!(parse_custom("2025-07-01", &now), None);
         assert_eq!(parse_custom("soon", &now), None);
     }

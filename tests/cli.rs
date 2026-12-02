@@ -37,30 +37,51 @@ fn mailbench(dir: &Path, args: &[&str]) -> Output {
 
 fn ok(dir: &Path, args: &[&str]) -> String {
     let out = mailbench(dir, args);
-    assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8(out.stdout).unwrap()
 }
 
 fn seeded(prefix: &str) -> (String, tempfile::TempDir) {
-    assert!(common::greenmail(), "docker is required for greenmail tests");
+    assert!(
+        common::greenmail(),
+        "docker is required for greenmail tests"
+    );
     let name = format!("{prefix}{}", std::process::id());
     common::create_greenmail_user(&name);
     let mut smtp = SmtpBackend::new(SmtpConfig::new(
         "127.0.0.1",
         3025,
         Security::Plain,
-        Auth::Password { user: name.clone(), password: "secret".into() },
+        Auth::Password {
+            user: name.clone(),
+            password: "secret".into(),
+        },
     ));
     block_on(smtp.send(&OutgoingMessage {
-        from: Address { name: Some("Zed".into()), address: "zed@localhost".into() },
-        to: vec![Address { name: None, address: format!("{name}@localhost") }],
+        from: Address {
+            name: Some("Zed".into()),
+            address: "zed@localhost".into(),
+        },
+        to: vec![Address {
+            name: None,
+            address: format!("{name}@localhost"),
+        }],
         subject: "Quarterly pineapple report".into(),
         body: "The pineapples are ripe.".into(),
         ..Default::default()
     }))
     .unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     accounts::save(&store, &config(&name)).unwrap();
     (name, dir)
 }
@@ -86,7 +107,10 @@ fn list_read_search_and_flags_work_end_to_end_with_json() {
     let d = dir.path();
 
     let accounts = json_of(d, &["accounts", "--json"]);
-    assert_eq!(accounts, json!([{"id": "acct", "name": "test", "address": format!("{name}@localhost"), "imap": "127.0.0.1", "smtp": "127.0.0.1"}]));
+    assert_eq!(
+        accounts,
+        json!([{"id": "acct", "name": "test", "address": format!("{name}@localhost"), "imap": "127.0.0.1", "smtp": "127.0.0.1"}])
+    );
 
     let list = json_of(d, &["list", "--json"]);
     let items = list.as_array().unwrap();
@@ -100,7 +124,12 @@ fn list_read_search_and_flags_work_end_to_end_with_json() {
     let read = json_of(d, &["read", &id, "--json"]);
     assert_eq!(read["subject"], "Quarterly pineapple report");
     assert_eq!(read["from_address"], "zed@localhost");
-    assert!(read["body"].as_str().unwrap().contains("pineapples are ripe"));
+    assert!(
+        read["body"]
+            .as_str()
+            .unwrap()
+            .contains("pineapples are ripe")
+    );
 
     let text = ok(d, &["read", &id, "--text"]);
     assert_eq!(text.trim(), "The pineapples are ripe.");
@@ -119,7 +148,13 @@ fn list_read_search_and_flags_work_end_to_end_with_json() {
 
     ok(d, &["archive", &id]);
     assert_eq!(json_of(d, &["list", "--json"]), json!([]));
-    assert_eq!(json_of(d, &["list", "--folder", "archive", "--json"]).as_array().unwrap().len(), 1);
+    assert_eq!(
+        json_of(d, &["list", "--folder", "archive", "--json"])
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -132,13 +167,33 @@ fn send_delivers_through_smtp_and_a_second_account_run_sees_it() {
     let body = d.join("body.txt");
     std::fs::write(&body, "Sent from the terminal.").unwrap();
     let to = format!("{name}@localhost");
-    let out = mailbench(d, &["send", "--to", &to, "--subject", "From the CLI", "--body-file", body.to_str().unwrap()]);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let out = mailbench(
+        d,
+        &[
+            "send",
+            "--to",
+            &to,
+            "--subject",
+            "From the CLI",
+            "--body-file",
+            body.to_str().unwrap(),
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let mut seen = false;
     for _ in 0..30 {
         let list = json_of(d, &["list", "--json"]);
-        if list.as_array().unwrap().iter().any(|m| m["subject"] == "From the CLI") {
+        if list
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["subject"] == "From the CLI")
+        {
             seen = true;
             break;
         }
@@ -155,21 +210,51 @@ fn a_jmap_account_sends_and_lists_through_the_cli() {
     let name = format!("cj{}", std::process::id());
     common::create_stalwart_user(&name);
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     let address = format!("{name}@example.org");
-    let mut cfg = accounts::jmap_config(&format!("http://127.0.0.1:{}", common::SW_HTTP), &address, &name, "secret");
+    let mut cfg = accounts::jmap_config(
+        &format!("http://127.0.0.1:{}", common::SW_HTTP),
+        &address,
+        &name,
+        "secret",
+    );
     cfg.id = "acct".into();
     accounts::save(&store, &cfg).unwrap();
     drop(store);
     let d = dir.path();
     let body = d.join("body.txt");
     std::fs::write(&body, "Sent from the terminal over JMAP.").unwrap();
-    let out = mailbench(d, &["send", "--to", &address, "--subject", "JMAP from the CLI", "--body-file", body.to_str().unwrap()]);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let out = mailbench(
+        d,
+        &[
+            "send",
+            "--to",
+            &address,
+            "--subject",
+            "JMAP from the CLI",
+            "--body-file",
+            body.to_str().unwrap(),
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let mut seen = false;
     for _ in 0..30 {
         let list = json_of(d, &["list", "--json"]);
-        if list.as_array().unwrap().iter().any(|m| m["subject"] == "JMAP from the CLI") {
+        if list
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["subject"] == "JMAP from the CLI")
+        {
             seen = true;
             break;
         }
@@ -181,16 +266,27 @@ fn a_jmap_account_sends_and_lists_through_the_cli() {
 #[test]
 fn send_dry_run_sends_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     accounts::save(&store, &config("nobody")).unwrap();
     drop(store);
-    let out = ok(dir.path(), &["send", "--to", "a@b.c", "--subject", "Hi", "--dry-run"]);
+    let out = ok(
+        dir.path(),
+        &["send", "--to", "a@b.c", "--subject", "Hi", "--dry-run"],
+    );
     assert!(out.contains("To: a@b.c") && out.contains("Subject: Hi"));
 }
 
 #[test]
 fn the_password_is_never_an_argument() {
-    let out = Command::new(env!("CARGO_BIN_EXE_mailbench")).args(["list", "--password", "pw"]).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_mailbench"))
+        .args(["list", "--password", "pw"])
+        .output()
+        .unwrap();
     assert!(!out.status.success());
 }
 
@@ -200,7 +296,10 @@ fn two_connections_write_the_same_store_at_once() {
     let path = dir.path().join("mail.db");
     let first = Store::create(&path, None, Some(("pw", KdfParams::fast()))).unwrap();
     let second = first.try_clone().unwrap();
-    let mode: String = rusqlite::Connection::open(&path).unwrap().query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
+    let mode: String = rusqlite::Connection::open(&path)
+        .unwrap()
+        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+        .unwrap();
     assert_eq!(mode, "wal");
     let writer = std::thread::spawn(move || {
         for i in 0..200 {
@@ -222,12 +321,21 @@ fn snooze_and_mark_all_read_use_the_bulk_paths() {
     }
     let (_name, dir) = seeded("cb");
     let d = dir.path();
-    let id = json_of(d, &["list", "--json"])[0]["id"].as_str().unwrap().to_string();
+    let id = json_of(d, &["list", "--json"])[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     assert!(ok(d, &["mark-all-read"]).contains("marked 1 read"));
     assert_eq!(json_of(d, &["list", "--unread", "--json"]), json!([]));
     ok(d, &["snooze", &id, "--hours", "2"]);
     assert_eq!(json_of(d, &["list", "--json"]), json!([]));
-    assert_eq!(json_of(d, &["list", "--folder", "snoozed", "--json"]).as_array().unwrap().len(), 1);
+    assert_eq!(
+        json_of(d, &["list", "--folder", "snoozed", "--json"])
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 fn nostr_config(secret: &str, relay: &str) -> AccountConfig {
@@ -244,7 +352,12 @@ fn send_works_for_a_nostr_account_and_refuses_attachments() {
     let mut bob = NostrBackend::new(NostrConfig::new(&bob_secret, vec![url.clone()])).unwrap();
 
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     accounts::save(&store, &nostr_config(&alice, &url)).unwrap();
     drop(store);
 
@@ -253,12 +366,40 @@ fn send_works_for_a_nostr_account_and_refuses_attachments() {
     let file = dir.path().join("f.bin");
     std::fs::write(&file, b"x").unwrap();
     let to = bob.address();
-    let refused = mailbench(dir.path(), &["send", "--to", &to, "--subject", "Hi", "--body-file", body.to_str().unwrap(), "--attach", file.to_str().unwrap()]);
+    let refused = mailbench(
+        dir.path(),
+        &[
+            "send",
+            "--to",
+            &to,
+            "--subject",
+            "Hi",
+            "--body-file",
+            body.to_str().unwrap(),
+            "--attach",
+            file.to_str().unwrap(),
+        ],
+    );
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("cannot send attachments"));
 
-    let out = mailbench(dir.path(), &["send", "--to", &to, "--subject", "Hi Bob", "--body-file", body.to_str().unwrap()]);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let out = mailbench(
+        dir.path(),
+        &[
+            "send",
+            "--to",
+            &to,
+            "--subject",
+            "Hi Bob",
+            "--body-file",
+            body.to_str().unwrap(),
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let state = block_on(bob.open_folder("Inbox")).unwrap();
     let got = block_on(bob.fetch_summaries("Inbox", &state.uids)).unwrap();
@@ -269,7 +410,11 @@ fn send_works_for_a_nostr_account_and_refuses_attachments() {
 struct ApproveAll;
 
 impl nostr_connect::prelude::NostrConnectSignerActions for ApproveAll {
-    fn approve(&self, _: &nostr_sdk::PublicKey, _: &nostr_connect::prelude::NostrConnectRequest) -> bool {
+    fn approve(
+        &self,
+        _: &nostr_sdk::PublicKey,
+        _: &nostr_connect::prelude::NostrConnectRequest,
+    ) -> bool {
         true
     }
 }
@@ -281,7 +426,16 @@ fn send_works_for_a_bunker_account_and_refuses_attachments() {
     let relay = block_on(MockRelay::run()).unwrap();
     let url = block_on(relay.url()).to_string();
     let alice = nostr_sdk::Keys::parse(&"01".repeat(32)).unwrap();
-    let signer = NostrConnectRemoteSigner::new(NostrConnectKeys { signer: nostr_sdk::Keys::generate(), user: alice.clone() }, [url.as_str()], None, None).unwrap();
+    let signer = NostrConnectRemoteSigner::new(
+        NostrConnectKeys {
+            signer: nostr_sdk::Keys::generate(),
+            user: alice.clone(),
+        },
+        [url.as_str()],
+        None,
+        None,
+    )
+    .unwrap();
     let bunker = signer.bunker_uri().to_string();
     mailbench::runtime::spawn(async move {
         let _ = signer.serve(ApproveAll).await;
@@ -290,7 +444,12 @@ fn send_works_for_a_bunker_account_and_refuses_attachments() {
     let mut bob = NostrBackend::new(NostrConfig::new(&"02".repeat(32), vec![url.clone()])).unwrap();
 
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     let cfg = block_on(accounts::nostr_bunker_config(&bunker, vec![url.clone()])).unwrap();
     accounts::save(&store, &cfg).unwrap();
     drop(store);
@@ -300,12 +459,40 @@ fn send_works_for_a_bunker_account_and_refuses_attachments() {
     let file = dir.path().join("f.bin");
     std::fs::write(&file, b"x").unwrap();
     let to = bob.address();
-    let refused = mailbench(dir.path(), &["send", "--to", &to, "--subject", "Hi", "--body-file", body.to_str().unwrap(), "--attach", file.to_str().unwrap()]);
+    let refused = mailbench(
+        dir.path(),
+        &[
+            "send",
+            "--to",
+            &to,
+            "--subject",
+            "Hi",
+            "--body-file",
+            body.to_str().unwrap(),
+            "--attach",
+            file.to_str().unwrap(),
+        ],
+    );
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("cannot send attachments"));
 
-    let out = mailbench(dir.path(), &["send", "--to", &to, "--subject", "Hi Bob", "--body-file", body.to_str().unwrap()]);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let out = mailbench(
+        dir.path(),
+        &[
+            "send",
+            "--to",
+            &to,
+            "--subject",
+            "Hi Bob",
+            "--body-file",
+            body.to_str().unwrap(),
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let state = block_on(bob.open_folder("Inbox")).unwrap();
     let got = block_on(bob.fetch_summaries("Inbox", &state.uids)).unwrap();

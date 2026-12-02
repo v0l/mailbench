@@ -1,5 +1,7 @@
 use crate::accounts::{self, AccountConfig};
-use crate::mailstore::{Filter, FlagChange, Folder, MailStore, MessageId, Outgoing, Query, Summary};
+use crate::mailstore::{
+    Filter, FlagChange, Folder, MailStore, MessageId, Outgoing, Query, Summary,
+};
 use crate::real::RealStore;
 use crate::shell::default_data_dir;
 use crate::store::{OsKeychain, Store, Unlock};
@@ -10,11 +12,19 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 #[derive(Parser, Debug)]
-#[command(name = "mailbench", version, about = "A keyboard-first desktop mail client. Without a subcommand it opens the window.")]
+#[command(
+    name = "mailbench",
+    version,
+    about = "A keyboard-first desktop mail client. Without a subcommand it opens the window."
+)]
 pub struct Cli {
     #[arg(long, global = true, hide = true)]
     pub demo: bool,
-    #[arg(long, global = true, help = "Only use this account (id, name or address)")]
+    #[arg(
+        long,
+        global = true,
+        help = "Only use this account (id, name or address)"
+    )]
     pub account: Option<String>,
     #[command(subcommand)]
     pub command: Option<Command>,
@@ -58,7 +68,11 @@ pub enum McpCmd {
 
 #[derive(Args, Debug)]
 pub struct AuditArgs {
-    #[arg(long, default_value_t = 0, help = "Only rows at or after this unix time")]
+    #[arg(
+        long,
+        default_value_t = 0,
+        help = "Only rows at or after this unix time"
+    )]
     pub since: i64,
     #[arg(long)]
     pub json: bool,
@@ -77,13 +91,20 @@ pub struct AllowArgs {
 pub struct ServeArgs {
     #[arg(long, default_value_t = crate::mcp::DEFAULT_PORT)]
     pub port: u16,
-    #[arg(long, default_value = "127.0.0.1", help = "Only 127.0.0.1 and ::1 are accepted")]
+    #[arg(
+        long,
+        default_value = "127.0.0.1",
+        help = "Only 127.0.0.1 and ::1 are accepted"
+    )]
     pub bind: String,
 }
 
 #[derive(Args, Debug)]
 pub struct TokenArgs {
-    #[arg(long, help = "Replace the token; clients using the old one stop working")]
+    #[arg(
+        long,
+        help = "Replace the token; clients using the old one stop working"
+    )]
     pub rotate: bool,
 }
 
@@ -91,10 +112,17 @@ pub struct TokenArgs {
 pub enum KeysCmd {
     List,
     #[command(name = "import-pgp")]
-    ImportPgp { file: PathBuf },
+    ImportPgp {
+        file: PathBuf,
+    },
     #[command(name = "import-p12")]
-    ImportP12 { file: PathBuf },
-    Remove { kind: String, id: String },
+    ImportP12 {
+        file: PathBuf,
+    },
+    Remove {
+        kind: String,
+        id: String,
+    },
 }
 
 #[derive(Args, Debug)]
@@ -169,7 +197,11 @@ pub struct SendArgs {
     pub cc: Vec<String>,
     #[arg(long)]
     pub subject: String,
-    #[arg(long, value_name = "FILE", help = "Body from a file, or - for standard input")]
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "Body from a file, or - for standard input"
+    )]
     pub body_file: Option<String>,
     #[arg(long)]
     pub attach: Vec<PathBuf>,
@@ -202,21 +234,28 @@ fn prompt_password() -> Res<String> {
     if let Ok(p) = std::env::var("MAILBENCH_PASSWORD") {
         return Ok(p);
     }
-    rpassword::prompt_password("Password: ").map_err(|e| format!("could not read the password: {e}"))
+    rpassword::prompt_password("Password: ")
+        .map_err(|e| format!("could not read the password: {e}"))
 }
 
 fn open_store() -> Res<Store> {
     let db = default_data_dir().join("mail.db");
     if !db.exists() {
-        return Err(format!("no data file at {}; open the app once to set it up", db.display()));
+        return Err(format!(
+            "no data file at {}; open the app once to set it up",
+            db.display()
+        ));
     }
-    let methods = Store::methods(&db).map_err(|e| format!("could not read the data file: {e:?}"))?;
+    let methods =
+        Store::methods(&db).map_err(|e| format!("could not read the data file: {e:?}"))?;
     if methods.keychain {
         if let Ok(store) = Store::open(&db, &[Unlock::Keychain(&OsKeychain)]) {
             return Ok(store);
         }
         if !methods.password {
-            return Err("the system keychain did not unlock the data and there is no password".into());
+            return Err(
+                "the system keychain did not unlock the data and there is no password".into(),
+            );
         }
     }
     let password = prompt_password()?;
@@ -232,9 +271,15 @@ fn chosen(store: &Store, wanted: &Option<String>) -> Res<Vec<AccountConfig>> {
     let w = w.to_lowercase();
     let found: Vec<_> = all
         .into_iter()
-        .filter(|c| c.id.to_lowercase() == w || c.name.to_lowercase() == w || c.address.to_lowercase() == w)
+        .filter(|c| {
+            c.id.to_lowercase() == w || c.name.to_lowercase() == w || c.address.to_lowercase() == w
+        })
         .collect();
-    if found.is_empty() { Err(format!("no account matches {w}")) } else { Ok(found) }
+    if found.is_empty() {
+        Err(format!("no account matches {w}"))
+    } else {
+        Ok(found)
+    }
 }
 
 struct Session {
@@ -244,7 +289,10 @@ struct Session {
 fn session(cli: &Cli) -> Res<Session> {
     let store = open_store()?;
     let configs = chosen(&store, &cli.account)?;
-    let setups: Vec<_> = configs.iter().filter_map(|c| accounts::setup_for(c, &store).ok()).collect();
+    let setups: Vec<_> = configs
+        .iter()
+        .filter_map(|c| accounts::setup_for(c, &store).ok())
+        .collect();
     let clone = store.try_clone().map_err(|e| format!("{e:?}"))?;
     let real = RealStore::open(clone, setups);
     real.set_send_hold(Duration::ZERO);
@@ -260,15 +308,30 @@ fn session(cli: &Cli) -> Res<Session> {
 }
 
 fn parse_id(text: &str) -> Res<MessageId> {
-    u64::from_str_radix(text.trim_start_matches("0x"), 16).map(MessageId).map_err(|_| format!("{text} is not a message id"))
+    u64::from_str_radix(text.trim_start_matches("0x"), 16)
+        .map(MessageId)
+        .map_err(|_| format!("{text} is not a message id"))
 }
 
 fn folder_query(name: &str, unread: bool) -> Query {
-    let known = Folder::UNIFIED.iter().chain(std::iter::once(&Folder::Snoozed)).find(|f| f.name() == name.to_lowercase());
+    let known = Folder::UNIFIED
+        .iter()
+        .chain(std::iter::once(&Folder::Snoozed))
+        .find(|f| f.name() == name.to_lowercase());
     let filter = if unread { Filter::Unread } else { Filter::All };
     match known {
-        Some(f) => Query { folder: f.clone(), filter, text: String::new(), account: None },
-        None => Query { folder: Folder::Inbox, filter, text: format!("in:{name}"), account: None },
+        Some(f) => Query {
+            folder: f.clone(),
+            filter,
+            text: String::new(),
+            account: None,
+        },
+        None => Query {
+            folder: Folder::Inbox,
+            filter,
+            text: format!("in:{name}"),
+            account: None,
+        },
     }
 }
 
@@ -300,8 +363,20 @@ fn print_summaries(items: &[Summary], json: bool) {
         return;
     }
     for s in items {
-        let flags = format!("{}{}{}", if s.unread { "N" } else { "-" }, if s.flagged { "F" } else { "-" }, if s.attachments { "A" } else { "-" });
-        println!("{}\t{}\t{}\t{}\t{}", id_text(s.id), flags, s.when, s.from, s.subject);
+        let flags = format!(
+            "{}{}{}",
+            if s.unread { "N" } else { "-" },
+            if s.flagged { "F" } else { "-" },
+            if s.attachments { "A" } else { "-" }
+        );
+        println!(
+            "{}\t{}\t{}\t{}\t{}",
+            id_text(s.id),
+            flags,
+            s.when,
+            s.from,
+            s.subject
+        );
     }
 }
 
@@ -345,17 +420,30 @@ fn list_cmd(cli: &Cli, a: &ListArgs) -> Res<()> {
     let q = folder_query(&a.folder, a.unread);
     let first = s.real.list(&q, 0, a.limit);
     until(Duration::from_secs(20), || !s.real.searching(&q));
-    let page = if q.text.is_empty() { first } else { s.real.list(&q, 0, a.limit) };
+    let page = if q.text.is_empty() {
+        first
+    } else {
+        s.real.list(&q, 0, a.limit)
+    };
     print_summaries(&page.items, a.json);
     Ok(())
 }
 
 fn search_cmd(cli: &Cli, a: &SearchArgs) -> Res<()> {
     let s = session(cli)?;
-    let folders: Vec<Folder> = if a.query.contains("in:") { vec![Folder::Inbox] } else { Folder::UNIFIED.to_vec() };
+    let folders: Vec<Folder> = if a.query.contains("in:") {
+        vec![Folder::Inbox]
+    } else {
+        Folder::UNIFIED.to_vec()
+    };
     let queries: Vec<Query> = folders
         .into_iter()
-        .map(|folder| Query { folder, filter: Filter::All, text: a.query.clone(), account: None })
+        .map(|folder| Query {
+            folder,
+            filter: Filter::All,
+            text: a.query.clone(),
+            account: None,
+        })
         .collect();
     s.real.list(&queries[0], 0, a.limit);
     until(Duration::from_secs(20), || !s.real.searching(&queries[0]));
@@ -385,7 +473,9 @@ fn read_cmd(cli: &Cli, a: &ReadArgs) -> Res<()> {
             raw.is_some()
         });
         let raw = raw.ok_or("the message body could not be fetched")?;
-        std::io::stdout().write_all(&raw).map_err(|e| e.to_string())?;
+        std::io::stdout()
+            .write_all(&raw)
+            .map_err(|e| e.to_string())?;
         return Ok(());
     }
     until(Duration::from_secs(30), || {
@@ -437,7 +527,9 @@ fn read_body(source: &Option<String>) -> Res<String> {
         None => Ok(String::new()),
         Some("-") => {
             let mut text = String::new();
-            std::io::stdin().read_to_string(&mut text).map_err(|e| e.to_string())?;
+            std::io::stdin()
+                .read_to_string(&mut text)
+                .map_err(|e| e.to_string())?;
             Ok(text)
         }
         Some(path) => std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}")),
@@ -449,24 +541,49 @@ fn send_cmd(cli: &Cli, a: &SendArgs) -> Res<()> {
     let mut attachments = Vec::new();
     for path in &a.attach {
         let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "attachment".into());
-        attachments.push(crate::backend::Attachment { name, mime: "application/octet-stream".into(), data, cid: None });
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "attachment".into());
+        attachments.push(crate::backend::Attachment {
+            name,
+            mime: "application/octet-stream".into(),
+            data,
+            cid: None,
+        });
     }
     let store = open_store()?;
     let configs = chosen(&store, &cli.account)?;
     drop(store);
     if configs.len() > 1 && cli.account.is_none() {
-        eprintln!("note: sending from {}; pick another with --account", configs[0].address);
+        eprintln!(
+            "note: sending from {}; pick another with --account",
+            configs[0].address
+        );
     }
     let from = configs[0].address.clone();
-    if matches!(configs[0].credential, accounts::Credential::Nostr { .. } | accounts::Credential::NostrBunker { .. }) && !attachments.is_empty() {
+    if matches!(
+        configs[0].credential,
+        accounts::Credential::Nostr { .. } | accounts::Credential::NostrBunker { .. }
+    ) && !attachments.is_empty()
+    {
         return Err("nostr accounts cannot send attachments yet".into());
     }
     if a.dry_run {
-        println!("From: {from}\nTo: {}\nSubject: {}\nAttachments: {}\nBytes: {}", a.to.join(", "), a.subject, attachments.len(), body.len());
+        println!(
+            "From: {from}\nTo: {}\nSubject: {}\nAttachments: {}\nBytes: {}",
+            a.to.join(", "),
+            a.subject,
+            attachments.len(),
+            body.len()
+        );
         return Ok(());
     }
-    let mut s = session(&Cli { demo: false, account: Some(configs[0].id.clone()), command: None })?;
+    let mut s = session(&Cli {
+        demo: false,
+        account: Some(configs[0].id.clone()),
+        command: None,
+    })?;
     let message = Outgoing {
         account: 0,
         to: a.to.join(", "),
@@ -476,7 +593,9 @@ fn send_cmd(cli: &Cli, a: &SendArgs) -> Res<()> {
         attachments,
         ..Default::default()
     };
-    s.real.append(Folder::Sent, message).map_err(|e| format!("{e:?}"))?;
+    s.real
+        .append(Folder::Sent, message)
+        .map_err(|e| format!("{e:?}"))?;
     if !until(SETTLE, || s.real.pending() == 0) {
         return Err("the message is queued but the server did not take it; it will go out next time the app or the CLI syncs".into());
     }
@@ -484,7 +603,11 @@ fn send_cmd(cli: &Cli, a: &SendArgs) -> Res<()> {
     Ok(())
 }
 
-fn change_cmd(cli: &Cli, ids: &[String], apply: impl Fn(&mut RealStore, &[MessageId]) -> Result<(), crate::mailstore::StoreError>) -> Res<()> {
+fn change_cmd(
+    cli: &Cli,
+    ids: &[String],
+    apply: impl Fn(&mut RealStore, &[MessageId]) -> Result<(), crate::mailstore::StoreError>,
+) -> Res<()> {
     let mut s = session(cli)?;
     let parsed = ids.iter().map(|t| parse_id(t)).collect::<Res<Vec<_>>>()?;
     apply(&mut s.real, &parsed).map_err(|e| format!("{e:?}"))?;
@@ -501,7 +624,10 @@ fn flags(unread: Option<bool>, flagged: Option<bool>) -> FlagChange {
 fn mark_all_read_cmd(cli: &Cli, folder: &str) -> Res<()> {
     let mut s = session(cli)?;
     let q = folder_query(folder, false);
-    let done = s.real.mark_all_read(&q.folder).map_err(|e| format!("{e:?}"))?;
+    let done = s
+        .real
+        .mark_all_read(&q.folder)
+        .map_err(|e| format!("{e:?}"))?;
     if !until(SETTLE, || s.real.pending() == 0) {
         return Err("changes are queued but the server did not take them yet".into());
     }
@@ -528,7 +654,12 @@ fn keys_cmd(k: &KeysCmd) -> Res<()> {
         }
         KeysCmd::ImportPgp { file } => {
             let data = std::fs::read(file).map_err(|x| format!("{}: {x}", file.display()))?;
-            let i = crypt::import_pgp(&store, &data, &std::env::var("MAILBENCH_PGP_PASSPHRASE").unwrap_or_default()).map_err(e)?;
+            let i = crypt::import_pgp(
+                &store,
+                &data,
+                &std::env::var("MAILBENCH_PGP_PASSPHRASE").unwrap_or_default(),
+            )
+            .map_err(e)?;
             println!("imported {} {}", i.id, i.label);
         }
         KeysCmd::ImportP12 { file } => {
@@ -557,9 +688,13 @@ fn decrypt_cmd(a: &DecryptArgs) -> Res<()> {
         crypt::smime_decrypt(&store, &data).map_err(|e| e.to_string())?
     } else {
         let pass = std::env::var("MAILBENCH_PGP_PASSPHRASE").unwrap_or_default();
-        crypt::pgp_decrypt(&store, &data, &pass).map_err(|e| e.to_string())?.plain
+        crypt::pgp_decrypt(&store, &data, &pass)
+            .map_err(|e| e.to_string())?
+            .plain
     };
-    std::io::stdout().write_all(&plain).map_err(|e| e.to_string())
+    std::io::stdout()
+        .write_all(&plain)
+        .map_err(|e| e.to_string())
 }
 
 fn verify_cmd(a: &VerifyArgs) -> Res<()> {
@@ -572,7 +707,16 @@ fn verify_cmd(a: &VerifyArgs) -> Res<()> {
         SmimeState::BadSignature(why) => println!("signature invalid: {why}"),
     }
     if let Some(s) = &v.signer {
-        println!("Signer: {}\nIssuer: {}\nEmail: {}\nSHA-256: {}\nValid: {} to {}{}", s.subject, s.issuer, s.emails.join(", "), s.fingerprint, s.not_before, s.not_after, if s.expired { " (expired)" } else { "" });
+        println!(
+            "Signer: {}\nIssuer: {}\nEmail: {}\nSHA-256: {}\nValid: {} to {}{}",
+            s.subject,
+            s.issuer,
+            s.emails.join(", "),
+            s.fingerprint,
+            s.not_before,
+            s.not_after,
+            if s.expired { " (expired)" } else { "" }
+        );
     }
     match v.state {
         SmimeState::BadSignature(_) => Err("verification failed".into()),
@@ -582,7 +726,11 @@ fn verify_cmd(a: &VerifyArgs) -> Res<()> {
 
 fn mcp_token_cmd(a: &TokenArgs) -> Res<()> {
     let store = open_store()?;
-    let token = if a.rotate { crate::mcp::token::rotate(&store)? } else { crate::mcp::token::load_or_create(&store)?.0 };
+    let token = if a.rotate {
+        crate::mcp::token::rotate(&store)?
+    } else {
+        crate::mcp::token::load_or_create(&store)?.0
+    };
     println!("{token}");
     Ok(())
 }
@@ -595,7 +743,11 @@ fn mcp_serve_cmd(a: &ServeArgs) -> Res<()> {
     if fresh {
         eprintln!("new access token: {token}");
     }
-    let port = if a.port == crate::mcp::DEFAULT_PORT { None } else { Some(a.port) };
+    let port = if a.port == crate::mcp::DEFAULT_PORT {
+        None
+    } else {
+        Some(a.port)
+    };
     let running = crate::mcp::runner::start(&store, &dir, port, true)?;
     for addr in &running.server.addrs {
         eprintln!("listening on http://{addr}/mcp");
@@ -633,8 +785,24 @@ fn mcp_audit_cmd(a: &AuditArgs) -> Res<()> {
         return Ok(());
     }
     for r in &rows {
-        let recipients = r["recipients"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(",")).unwrap_or_default();
-        println!("{}\t{}\t{}\t{}\t{}\t{}", r["time"].as_str().unwrap_or_default(), r["tool"].as_str().unwrap_or_default(), r["account"].as_str().unwrap_or_default(), recipients, r["subject"].as_str().unwrap_or_default(), r["result"].as_str().unwrap_or_default());
+        let recipients = r["recipients"]
+            .as_array()
+            .map(|l| {
+                l.iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            })
+            .unwrap_or_default();
+        println!(
+            "{}\t{}\t{}\t{}\t{}\t{}",
+            r["time"].as_str().unwrap_or_default(),
+            r["tool"].as_str().unwrap_or_default(),
+            r["account"].as_str().unwrap_or_default(),
+            recipients,
+            r["subject"].as_str().unwrap_or_default(),
+            r["result"].as_str().unwrap_or_default()
+        );
     }
     Ok(())
 }
@@ -644,7 +812,21 @@ fn mcp_status_cmd() -> Res<()> {
     let prefs = crate::mcp::prefs::load(&store);
     println!("port {}", prefs.port);
     for c in accounts::load_all(&store) {
-        println!("{}\t{}\tagents {}\tsend {}", c.id, c.address, if prefs.allows(&c.id) { "allowed" } else { "not allowed" }, if prefs.may_send(&c.id, c.is_nostr()) { "without asking" } else { "asks first" });
+        println!(
+            "{}\t{}\tagents {}\tsend {}",
+            c.id,
+            c.address,
+            if prefs.allows(&c.id) {
+                "allowed"
+            } else {
+                "not allowed"
+            },
+            if prefs.may_send(&c.id, c.is_nostr()) {
+                "without asking"
+            } else {
+                "asks first"
+            }
+        );
     }
     Ok(())
 }
@@ -682,14 +864,20 @@ fn drafts_cmd(cli: &Cli, json: bool) -> Res<()> {
     }
     for i in &page.items {
         let agent = is_agent(&s.real, i.id);
-        let note = if agent { crate::mailstore::AGENT_BANNER } else { "" };
+        let note = if agent {
+            crate::mailstore::AGENT_BANNER
+        } else {
+            ""
+        };
         println!("{}\t{}\t{}\t{}", id_text(i.id), i.when, i.subject, note);
     }
     Ok(())
 }
 
 pub fn run(cli: &Cli) -> Res<()> {
-    let Some(command) = &cli.command else { return Ok(()) };
+    let Some(command) = &cli.command else {
+        return Ok(());
+    };
     match command {
         Command::Keys(k) => keys_cmd(k),
         Command::Decrypt(a) => decrypt_cmd(a),
@@ -708,14 +896,24 @@ pub fn run(cli: &Cli) -> Res<()> {
         Command::Send(a) => send_cmd(cli, a),
         Command::Sync => session(cli).map(|_| ()),
         Command::Archive(i) => change_cmd(cli, &i.ids, |r, ids| r.bulk_move(ids, Folder::Archive)),
-        Command::Flag(i) => change_cmd(cli, &i.ids, |r, ids| r.bulk_flags(ids, flags(None, Some(true)))),
-        Command::MarkRead(i) => change_cmd(cli, &i.ids, |r, ids| r.bulk_flags(ids, flags(Some(false), None))),
-        Command::Unread(i) => change_cmd(cli, &i.ids, |r, ids| r.bulk_flags(ids, flags(Some(true), None))),
+        Command::Flag(i) => change_cmd(cli, &i.ids, |r, ids| {
+            r.bulk_flags(ids, flags(None, Some(true)))
+        }),
+        Command::MarkRead(i) => change_cmd(cli, &i.ids, |r, ids| {
+            r.bulk_flags(ids, flags(Some(false), None))
+        }),
+        Command::Unread(i) => change_cmd(cli, &i.ids, |r, ids| {
+            r.bulk_flags(ids, flags(Some(true), None))
+        }),
         Command::Snooze(a) => {
             if !(a.hours > 0.0) {
                 return Err("--hours must be above zero".into());
             }
-            let wake = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0) + (a.hours * 3600.0) as i64;
+            let wake = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0)
+                + (a.hours * 3600.0) as i64;
             change_cmd(cli, &a.ids, move |r, ids| r.bulk_snooze(ids, wake))
         }
         Command::MarkAllRead(f) => mark_all_read_cmd(cli, &f.folder),

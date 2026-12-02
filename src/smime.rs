@@ -2,8 +2,8 @@ use crate::crypt::{CryptError, KeyInfo, SMIME_KIND, SignerCert, SmimeState, Smim
 use crate::store::Store;
 use openssl::asn1::Asn1Time;
 use openssl::hash::MessageDigest;
-use openssl::pkcs12::Pkcs12;
 use openssl::pkcs7::{Pkcs7, Pkcs7Flags};
+use openssl::pkcs12::Pkcs12;
 use openssl::pkey::PKey;
 use openssl::ssl::SslFiletype;
 use openssl::stack::Stack;
@@ -34,9 +34,16 @@ pub fn label_of(raw: &[u8]) -> String {
 
 pub fn import_pkcs12(store: &Store, der: &[u8], password: &str) -> Result<KeyInfo, CryptError> {
     let bad = |e: openssl::error::ErrorStack| CryptError::BadKey(e.to_string());
-    let parsed = Pkcs12::from_der(der).map_err(bad)?.parse2(password).map_err(bad)?;
-    let key = parsed.pkey.ok_or_else(|| CryptError::BadKey("the file has no private key".into()))?;
-    let cert = parsed.cert.ok_or_else(|| CryptError::BadKey("the file has no certificate".into()))?;
+    let parsed = Pkcs12::from_der(der)
+        .map_err(bad)?
+        .parse2(password)
+        .map_err(bad)?;
+    let key = parsed
+        .pkey
+        .ok_or_else(|| CryptError::BadKey("the file has no private key".into()))?;
+    let cert = parsed
+        .cert
+        .ok_or_else(|| CryptError::BadKey("the file has no certificate".into()))?;
     let mut chain_pem = Vec::new();
     if let Some(ca) = parsed.ca {
         for c in ca.iter() {
@@ -44,14 +51,19 @@ pub fn import_pkcs12(store: &Store, der: &[u8], password: &str) -> Result<KeyInf
         }
     }
     let record = SmimeRecord {
-        key_pem: String::from_utf8_lossy(&key.private_key_to_pem_pkcs8().map_err(bad)?).into_owned(),
+        key_pem: String::from_utf8_lossy(&key.private_key_to_pem_pkcs8().map_err(bad)?)
+            .into_owned(),
         cert_pem: String::from_utf8_lossy(&cert.to_pem().map_err(bad)?).into_owned(),
         chain_pem,
     };
     let id = fingerprint_text(&cert);
     let bytes = serde_json::to_vec(&record).map_err(store_err)?;
     store.put(SMIME_KIND, &id, &bytes).map_err(store_err)?;
-    Ok(KeyInfo { kind: SMIME_KIND, id, label: name_text(cert.subject_name()) })
+    Ok(KeyInfo {
+        kind: SMIME_KIND,
+        id,
+        label: name_text(cert.subject_name()),
+    })
 }
 
 fn parse_pkcs7(data: &[u8]) -> Result<(Pkcs7, Option<Vec<u8>>), CryptError> {
@@ -63,9 +75,16 @@ fn parse_pkcs7(data: &[u8]) -> Result<(Pkcs7, Option<Vec<u8>>), CryptError> {
 pub fn smime_decrypt(store: &Store, data: &[u8]) -> Result<Vec<u8>, CryptError> {
     let (pkcs7, _) = parse_pkcs7(data)?;
     for id in store.list(SMIME_KIND).map_err(store_err)? {
-        let Some(raw) = store.get(SMIME_KIND, &id).map_err(store_err)? else { continue };
-        let Ok(record) = serde_json::from_slice::<SmimeRecord>(&raw) else { continue };
-        let (Ok(key), Ok(cert)) = (PKey::private_key_from_pem(record.key_pem.as_bytes()), X509::from_pem(record.cert_pem.as_bytes())) else {
+        let Some(raw) = store.get(SMIME_KIND, &id).map_err(store_err)? else {
+            continue;
+        };
+        let Ok(record) = serde_json::from_slice::<SmimeRecord>(&raw) else {
+            continue;
+        };
+        let (Ok(key), Ok(cert)) = (
+            PKey::private_key_from_pem(record.key_pem.as_bytes()),
+            X509::from_pem(record.cert_pem.as_bytes()),
+        ) else {
             continue;
         };
         if let Ok(plain) = pkcs7.decrypt(&key, &cert, Pkcs7Flags::empty()) {
@@ -94,7 +113,10 @@ pub fn os_trust_store() -> Result<X509Store, CryptError> {
 
 pub fn cached_trust_store() -> Result<&'static X509Store, CryptError> {
     static STORE: OnceLock<Result<X509Store, CryptError>> = OnceLock::new();
-    STORE.get_or_init(os_trust_store).as_ref().map_err(|e| e.clone())
+    STORE
+        .get_or_init(os_trust_store)
+        .as_ref()
+        .map_err(|e| e.clone())
 }
 
 pub fn trust_store_with(roots: &[X509]) -> Result<X509Store, CryptError> {
@@ -118,12 +140,24 @@ pub fn smime_verify(data: &[u8], trust: &X509Store) -> Result<SmimeVerdict, Cryp
         .and_then(|s| s.iter().next().map(|c| c.to_owned()))
         .map(|c| describe_cert(&c));
     let mut content = Vec::new();
-    let strict = pkcs7.verify(&no_certs, trust, detached.as_deref(), Some(&mut content), Pkcs7Flags::empty());
+    let strict = pkcs7.verify(
+        &no_certs,
+        trust,
+        detached.as_deref(),
+        Some(&mut content),
+        Pkcs7Flags::empty(),
+    );
     let state = match strict {
         Ok(()) => SmimeState::Trusted,
         Err(strict_err) => {
             let mut loose = Vec::new();
-            match pkcs7.verify(&no_certs, trust, detached.as_deref(), Some(&mut loose), Pkcs7Flags::NOVERIFY) {
+            match pkcs7.verify(
+                &no_certs,
+                trust,
+                detached.as_deref(),
+                Some(&mut loose),
+                Pkcs7Flags::NOVERIFY,
+            ) {
                 Ok(()) => {
                     content = loose;
                     SmimeState::Untrusted(strict_err.to_string())
@@ -132,13 +166,30 @@ pub fn smime_verify(data: &[u8], trust: &X509Store) -> Result<SmimeVerdict, Cryp
             }
         }
     };
-    let content = if matches!(state, SmimeState::BadSignature(_)) { None } else { Some(content) };
-    Ok(SmimeVerdict { state, signer, content })
+    let content = if matches!(state, SmimeState::BadSignature(_)) {
+        None
+    } else {
+        Some(content)
+    };
+    Ok(SmimeVerdict {
+        state,
+        signer,
+        content,
+    })
 }
 
 fn describe_cert(c: &X509) -> SignerCert {
-    let emails = c.subject_alt_names().map(|n| n.iter().filter_map(|g| g.email().map(str::to_string)).collect()).unwrap_or_default();
-    let expired = Asn1Time::days_from_now(0).map(|now| c.not_after() < now).unwrap_or(false);
+    let emails = c
+        .subject_alt_names()
+        .map(|n| {
+            n.iter()
+                .filter_map(|g| g.email().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    let expired = Asn1Time::days_from_now(0)
+        .map(|now| c.not_after() < now)
+        .unwrap_or(false);
     SignerCert {
         subject: name_text(c.subject_name()),
         issuer: name_text(c.issuer_name()),
@@ -162,5 +213,7 @@ fn name_text(n: &X509NameRef) -> String {
 }
 
 fn fingerprint_text(c: &X509) -> String {
-    c.digest(MessageDigest::sha256()).map(|d| d.iter().map(|b| format!("{b:02x}")).collect()).unwrap_or_default()
+    c.digest(MessageDigest::sha256())
+        .map(|d| d.iter().map(|b| format!("{b:02x}")).collect())
+        .unwrap_or_default()
 }

@@ -4,7 +4,7 @@ use super::types::*;
 use super::{Backend, Watch};
 use async_trait::async_trait;
 use base64::Engine;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read};
 use std::sync::Arc;
@@ -26,13 +26,22 @@ pub struct JmapConfig {
 
 impl JmapConfig {
     pub fn new(url: &str, auth: Auth) -> Self {
-        Self { url: url.to_string(), auth, timeout: Duration::from_secs(60), event_ping: Duration::from_secs(30) }
+        Self {
+            url: url.to_string(),
+            auth,
+            timeout: Duration::from_secs(60),
+            event_ping: Duration::from_secs(30),
+        }
     }
 
     fn session_url(&self) -> String {
         let url = self.url.trim().trim_end_matches('/');
         let after_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
-        if after_scheme.contains('/') { url.to_string() } else { format!("{url}/.well-known/jmap") }
+        if after_scheme.contains('/') {
+            url.to_string()
+        } else {
+            format!("{url}/.well-known/jmap")
+        }
     }
 }
 
@@ -45,7 +54,10 @@ struct Http {
 fn http_error(e: ureq::Error) -> BackendError {
     match e {
         ureq::Error::Status(401 | 403, r) => BackendError::Auth(format!("http {}", r.status())),
-        ureq::Error::Status(code, r) => BackendError::Protocol(format!("http {code}: {}", r.into_string().unwrap_or_default())),
+        ureq::Error::Status(code, r) => BackendError::Protocol(format!(
+            "http {code}: {}",
+            r.into_string().unwrap_or_default()
+        )),
         ureq::Error::Transport(t) => BackendError::Connection(t.to_string()),
     }
 }
@@ -54,33 +66,62 @@ impl Http {
     fn new(auth: &Auth, timeout: Duration) -> Self {
         let authorization = match auth {
             Auth::Password { user, password } => {
-                format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}")))
+                format!(
+                    "Basic {}",
+                    base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}"))
+                )
             }
             Auth::XOAuth2 { access_token, .. } => format!("Bearer {access_token}"),
         };
-        let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(20)).redirects(0).timeout(timeout).build();
-        Self { agent, authorization }
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(20))
+            .redirects(0)
+            .timeout(timeout)
+            .build();
+        Self {
+            agent,
+            authorization,
+        }
     }
 
     fn get_json(&self, url: &str) -> Result<Value> {
         let mut url = url.to_string();
         for _ in 0..5 {
-            let resp = self.agent.get(&url).set("Authorization", &self.authorization).call().map_err(http_error)?;
+            let resp = self
+                .agent
+                .get(&url)
+                .set("Authorization", &self.authorization)
+                .call()
+                .map_err(http_error)?;
             if (300..400).contains(&resp.status()) {
-                let target = resp.header("location").ok_or_else(|| BackendError::Protocol("redirect without location".into()))?;
-                let base = url::Url::parse(&url).map_err(|e| BackendError::Protocol(e.to_string()))?;
-                url = base.join(target).map_err(|e| BackendError::Protocol(e.to_string()))?.to_string();
+                let target = resp
+                    .header("location")
+                    .ok_or_else(|| BackendError::Protocol("redirect without location".into()))?;
+                let base =
+                    url::Url::parse(&url).map_err(|e| BackendError::Protocol(e.to_string()))?;
+                url = base
+                    .join(target)
+                    .map_err(|e| BackendError::Protocol(e.to_string()))?
+                    .to_string();
                 continue;
             }
-            return serde_json::from_str(&resp.into_string()?).map_err(|e| BackendError::Protocol(e.to_string()));
+            return serde_json::from_str(&resp.into_string()?)
+                .map_err(|e| BackendError::Protocol(e.to_string()));
         }
         Err(BackendError::Protocol("too many redirects".into()))
     }
 
     fn get_bytes(&self, url: &str) -> Result<Vec<u8>> {
-        let resp = self.agent.get(url).set("Authorization", &self.authorization).call().map_err(http_error)?;
+        let resp = self
+            .agent
+            .get(url)
+            .set("Authorization", &self.authorization)
+            .call()
+            .map_err(http_error)?;
         let mut out = Vec::new();
-        resp.into_reader().take(MAX_DOWNLOAD).read_to_end(&mut out)?;
+        resp.into_reader()
+            .take(MAX_DOWNLOAD)
+            .read_to_end(&mut out)?;
         Ok(out)
     }
 
@@ -92,7 +133,8 @@ impl Http {
             .set("Content-Type", "application/json")
             .send_string(&body.to_string())
             .map_err(http_error)?;
-        serde_json::from_str(&resp.into_string()?).map_err(|e| BackendError::Protocol(e.to_string()))
+        serde_json::from_str(&resp.into_string()?)
+            .map_err(|e| BackendError::Protocol(e.to_string()))
     }
 
     fn post_bytes(&self, url: &str, content_type: &str, body: &[u8]) -> Result<Value> {
@@ -103,12 +145,15 @@ impl Http {
             .set("Content-Type", content_type)
             .send_bytes(body)
             .map_err(http_error)?;
-        serde_json::from_str(&resp.into_string()?).map_err(|e| BackendError::Protocol(e.to_string()))
+        serde_json::from_str(&resp.into_string()?)
+            .map_err(|e| BackendError::Protocol(e.to_string()))
     }
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
-    tokio::task::spawn_blocking(f).await.map_err(|e| BackendError::Connection(e.to_string()))?
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| BackendError::Connection(e.to_string()))?
 }
 
 struct Session {
@@ -124,7 +169,10 @@ impl Session {
     fn parse(v: &Value) -> Result<Self> {
         let text = |key: &str| v[key].as_str().map(str::to_string);
         let missing = |key: &str| BackendError::Protocol(format!("session has no {key}"));
-        let account_id = v["primaryAccounts"][MAIL].as_str().ok_or_else(|| BackendError::Protocol("no mail account in session".into()))?.to_string();
+        let account_id = v["primaryAccounts"][MAIL]
+            .as_str()
+            .ok_or_else(|| BackendError::Protocol("no mail account in session".into()))?
+            .to_string();
         Ok(Self {
             api_url: text("apiUrl").ok_or_else(|| missing("apiUrl"))?,
             download_url: text("downloadUrl").ok_or_else(|| missing("downloadUrl"))?,
@@ -233,7 +281,12 @@ fn flags_of_keywords(v: &Value) -> Flags {
 fn keyword_patch(flags: &Flags, on: bool) -> Vec<(String, Value)> {
     let value = if on { json!(true) } else { Value::Null };
     let mut out = Vec::new();
-    for (set, key) in [(flags.seen, "$seen"), (flags.answered, "$answered"), (flags.flagged, "$flagged"), (flags.draft, "$draft")] {
+    for (set, key) in [
+        (flags.seen, "$seen"),
+        (flags.answered, "$answered"),
+        (flags.flagged, "$flagged"),
+        (flags.draft, "$draft"),
+    ] {
         if set {
             out.push((format!("keywords/{key}"), value.clone()));
         }
@@ -258,7 +311,10 @@ fn addresses(v: &Value) -> Vec<Address> {
             list.iter()
                 .filter_map(|a| {
                     Some(Address {
-                        name: a["name"].as_str().filter(|n| !n.is_empty()).map(str::to_string),
+                        name: a["name"]
+                            .as_str()
+                            .filter(|n| !n.is_empty())
+                            .map(str::to_string),
                         address: a["email"].as_str()?.to_string(),
                     })
                 })
@@ -268,11 +324,19 @@ fn addresses(v: &Value) -> Vec<Address> {
 }
 
 fn strings(v: &Value) -> Vec<String> {
-    v.as_array().map(|l| l.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    v.as_array()
+        .map(|l| {
+            l.iter()
+                .filter_map(|s| s.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn timestamp(v: &Value) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(v.as_str()?).ok().map(|d| d.timestamp())
+    chrono::DateTime::parse_from_rfc3339(v.as_str()?)
+        .ok()
+        .map(|d| d.timestamp())
 }
 
 fn role_of(v: &Value) -> Option<FolderRole> {
@@ -289,8 +353,19 @@ fn role_of(v: &Value) -> Option<FolderRole> {
     })
 }
 
-const SUMMARY_PROPERTIES: [&str; 11] =
-    ["keywords", "size", "receivedAt", "sentAt", "subject", "from", "to", "cc", "messageId", "inReplyTo", "references"];
+const SUMMARY_PROPERTIES: [&str; 11] = [
+    "keywords",
+    "size",
+    "receivedAt",
+    "sentAt",
+    "subject",
+    "from",
+    "to",
+    "cc",
+    "messageId",
+    "inReplyTo",
+    "references",
+];
 
 pub struct JmapBackend {
     cfg: JmapConfig,
@@ -304,7 +379,14 @@ pub struct JmapBackend {
 impl JmapBackend {
     pub fn new(cfg: JmapConfig) -> Self {
         let http = Http::new(&cfg.auth, cfg.timeout);
-        Self { cfg, http, session: None, mailboxes: Vec::new(), cache: Cache::default(), identity: None }
+        Self {
+            cfg,
+            http,
+            session: None,
+            mailboxes: Vec::new(),
+            cache: Cache::default(),
+            identity: None,
+        }
     }
 
     async fn session(&mut self) -> Result<Arc<Session>> {
@@ -325,25 +407,41 @@ impl JmapBackend {
         if session.submission {
             using.push(SUBMISSION);
         }
-        let method_calls: Vec<Value> = calls.iter().enumerate().map(|(i, (name, args))| json!([name, args, format!("c{i}")])).collect();
+        let method_calls: Vec<Value> = calls
+            .iter()
+            .enumerate()
+            .map(|(i, (name, args))| json!([name, args, format!("c{i}")]))
+            .collect();
         let body = json!({ "using": using, "methodCalls": method_calls });
         let http = self.http.clone();
         let url = session.api_url.clone();
-        let reply = blocking(move || http.post_json(&url, &body)).await.inspect_err(|e| {
-            if matches!(e, BackendError::Auth(_)) {
-                self.session = None;
-            }
-        })?;
-        let responses = reply["methodResponses"].as_array().ok_or_else(|| BackendError::Protocol("no methodResponses".into()))?;
+        let reply = blocking(move || http.post_json(&url, &body))
+            .await
+            .inspect_err(|e| {
+                if matches!(e, BackendError::Auth(_)) {
+                    self.session = None;
+                }
+            })?;
+        let responses = reply["methodResponses"]
+            .as_array()
+            .ok_or_else(|| BackendError::Protocol("no methodResponses".into()))?;
         let mut out = vec![Value::Null; calls.len()];
         for r in responses {
-            let (name, args, id) = (r[0].as_str().unwrap_or(""), &r[1], r[2].as_str().unwrap_or(""));
+            let (name, args, id) = (
+                r[0].as_str().unwrap_or(""),
+                &r[1],
+                r[2].as_str().unwrap_or(""),
+            );
             if name == "error" {
                 let kind = args["type"].as_str().unwrap_or("unknown");
                 let detail = args["description"].as_str().unwrap_or("");
                 return Err(BackendError::Protocol(format!("{kind}: {detail}")));
             }
-            if let Some(i) = id.strip_prefix('c').and_then(|n| n.parse::<usize>().ok()).filter(|i| *i < out.len()) {
+            if let Some(i) = id
+                .strip_prefix('c')
+                .and_then(|n| n.parse::<usize>().ok())
+                .filter(|i| *i < out.len())
+            {
                 out[i] = args.clone();
             }
         }
@@ -358,7 +456,10 @@ impl JmapBackend {
         let account = self.account().await?;
         let r = self.request(vec![("Mailbox/get", json!({"accountId": account, "ids": null, "properties": ["id", "name", "parentId", "role"]}))]).await?;
         let list = r[0]["list"].as_array().cloned().unwrap_or_default();
-        let by_id: HashMap<&str, &Value> = list.iter().filter_map(|m| Some((m["id"].as_str()?, m))).collect();
+        let by_id: HashMap<&str, &Value> = list
+            .iter()
+            .filter_map(|m| Some((m["id"].as_str()?, m)))
+            .collect();
         let path_of = |m: &Value| {
             let mut m = m;
             let mut parts = vec![m["name"].as_str().unwrap_or("").to_string()];
@@ -371,7 +472,13 @@ impl JmapBackend {
         };
         self.mailboxes = list
             .iter()
-            .filter_map(|m| Some(MailboxInfo { id: m["id"].as_str()?.to_string(), path: path_of(m), role: role_of(&m["role"]) }))
+            .filter_map(|m| {
+                Some(MailboxInfo {
+                    id: m["id"].as_str()?.to_string(),
+                    path: path_of(m),
+                    role: role_of(&m["role"]),
+                })
+            })
             .collect();
         Ok(())
     }
@@ -380,21 +487,38 @@ impl JmapBackend {
         if !self.mailboxes.iter().any(|m| m.path == folder) {
             self.load_mailboxes().await?;
         }
-        self.mailboxes.iter().find(|m| m.path == folder).cloned().ok_or_else(|| BackendError::Protocol(format!("no such folder: {folder}")))
+        self.mailboxes
+            .iter()
+            .find(|m| m.path == folder)
+            .cloned()
+            .ok_or_else(|| BackendError::Protocol(format!("no such folder: {folder}")))
     }
 
     async fn mailbox_with_role(&mut self, role: FolderRole) -> Result<Option<String>> {
         if self.mailboxes.is_empty() {
             self.load_mailboxes().await?;
         }
-        Ok(self.mailboxes.iter().find(|m| m.role == Some(role)).map(|m| m.id.clone()))
+        Ok(self
+            .mailboxes
+            .iter()
+            .find(|m| m.role == Some(role))
+            .map(|m| m.id.clone()))
     }
 
-    async fn get_chunked(&mut self, ids: &[String], properties: &[&str]) -> Result<(Vec<Value>, Vec<String>)> {
+    async fn get_chunked(
+        &mut self,
+        ids: &[String],
+        properties: &[&str],
+    ) -> Result<(Vec<Value>, Vec<String>)> {
         let account = self.account().await?;
         let (mut list, mut missing) = (Vec::new(), Vec::new());
         for chunk in ids.chunks(PAGE) {
-            let r = self.request(vec![("Email/get", json!({"accountId": account, "ids": chunk, "properties": properties}))]).await?;
+            let r = self
+                .request(vec![(
+                    "Email/get",
+                    json!({"accountId": account, "ids": chunk, "properties": properties}),
+                )])
+                .await?;
             list.extend(r[0]["list"].as_array().cloned().unwrap_or_default());
             missing.extend(strings(&r[0]["notFound"]));
         }
@@ -405,7 +529,10 @@ impl JmapBackend {
         let Some(id) = e["id"].as_str() else {
             return;
         };
-        let boxes = e["mailboxIds"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+        let boxes = e["mailboxIds"]
+            .as_object()
+            .map(|m| m.keys().cloned().collect())
+            .unwrap_or_default();
         self.cache.put(id, boxes, flags_of_keywords(&e["keywords"]));
     }
 
@@ -441,7 +568,12 @@ impl JmapBackend {
         let account = self.account().await?;
         let mut since = since;
         loop {
-            let r = self.request(vec![("Email/changes", json!({"accountId": account, "sinceState": since, "maxChanges": PAGE}))]).await?;
+            let r = self
+                .request(vec![(
+                    "Email/changes",
+                    json!({"accountId": account, "sinceState": since, "maxChanges": PAGE}),
+                )])
+                .await?;
             let c = &r[0];
             for id in strings(&c["destroyed"]) {
                 self.cache.remove(&id);
@@ -468,7 +600,9 @@ impl JmapBackend {
         match self.cache.state.clone() {
             None => self.full_load().await,
             Some(state) => match self.apply_changes(state).await {
-                Err(BackendError::Protocol(m)) if m.contains("cannotCalculateChanges") => self.full_load().await,
+                Err(BackendError::Protocol(m)) if m.contains("cannotCalculateChanges") => {
+                    self.full_load().await
+                }
                 other => other,
             },
         }
@@ -478,7 +612,11 @@ impl JmapBackend {
         if !self.cache.id_by_uid.contains_key(&uid) {
             self.refresh().await?;
         }
-        self.cache.id_by_uid.get(&uid).cloned().ok_or_else(|| BackendError::Protocol("message not found".into()))
+        self.cache
+            .id_by_uid
+            .get(&uid)
+            .cloned()
+            .ok_or_else(|| BackendError::Protocol("message not found".into()))
     }
 
     async fn ids_of(&mut self, uids: &[u32]) -> Result<Vec<String>> {
@@ -496,7 +634,10 @@ impl JmapBackend {
         let r = self.request(vec![("Email/set", args)]).await?;
         for key in ["notUpdated", "notDestroyed", "notCreated"] {
             if let Some(map) = r[0][key].as_object().filter(|m| !m.is_empty()) {
-                return Err(BackendError::Protocol(format!("Email/set {key}: {}", Value::Object(map.clone()))));
+                return Err(BackendError::Protocol(format!(
+                    "Email/set {key}: {}",
+                    Value::Object(map.clone())
+                )));
             }
         }
         Ok(())
@@ -504,30 +645,62 @@ impl JmapBackend {
 
     async fn upload(&mut self, raw: &[u8]) -> Result<String> {
         let session = self.session().await?;
-        let url = session.upload_url.replace("{accountId}", &session.account_id);
+        let url = session
+            .upload_url
+            .replace("{accountId}", &session.account_id);
         let http = self.http.clone();
         let body = raw.to_vec();
         let reply = blocking(move || http.post_bytes(&url, "message/rfc822", &body)).await?;
-        reply["blobId"].as_str().map(str::to_string).ok_or_else(|| BackendError::Protocol("upload returned no blobId".into()))
+        reply["blobId"]
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| BackendError::Protocol("upload returned no blobId".into()))
     }
 
     async fn identity_for(&mut self, address: &str) -> Result<String> {
-        if let Some((id, _)) = self.identity.as_ref().filter(|(_, email)| email.eq_ignore_ascii_case(address)) {
+        if let Some((id, _)) = self
+            .identity
+            .as_ref()
+            .filter(|(_, email)| email.eq_ignore_ascii_case(address))
+        {
             return Ok(id.clone());
         }
         let account = self.account().await?;
-        let r = self.request(vec![("Identity/get", json!({"accountId": account, "ids": null}))]).await?;
+        let r = self
+            .request(vec![(
+                "Identity/get",
+                json!({"accountId": account, "ids": null}),
+            )])
+            .await?;
         let list = r[0]["list"].as_array().cloned().unwrap_or_default();
         let pick = list
             .iter()
-            .find(|i| i["email"].as_str().is_some_and(|e| e.eq_ignore_ascii_case(address)))
-            .or_else(|| list.iter().find(|i| i["email"].as_str().is_some_and(|e| e.starts_with('*'))))
+            .find(|i| {
+                i["email"]
+                    .as_str()
+                    .is_some_and(|e| e.eq_ignore_ascii_case(address))
+            })
+            .or_else(|| {
+                list.iter()
+                    .find(|i| i["email"].as_str().is_some_and(|e| e.starts_with('*')))
+            })
             .or_else(|| list.first());
         let id = match pick {
-            Some(p) => p["id"].as_str().ok_or_else(|| BackendError::Protocol("identity without id".into()))?.to_string(),
+            Some(p) => p["id"]
+                .as_str()
+                .ok_or_else(|| BackendError::Protocol("identity without id".into()))?
+                .to_string(),
             None => {
                 let r = self.request(vec![("Identity/set", json!({"accountId": account, "create": {"i": {"name": "", "email": address}}}))]).await?;
-                r[0]["created"]["i"]["id"].as_str().map(str::to_string).ok_or_else(|| BackendError::Protocol(format!("no sending identity: {}", r[0]["notCreated"])))?
+                r[0]["created"]["i"]["id"]
+                    .as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| {
+                        BackendError::Protocol(format!(
+                            "no sending identity: {}",
+                            r[0]["notCreated"]
+                        ))
+                    })?
             }
         };
         self.identity = Some((id.clone(), address.to_string()));
@@ -554,7 +727,10 @@ impl JmapBackend {
         let args = json!({"accountId": account, "emails": {"i": {"blobId": blob, "mailboxIds": {mailbox: true}, "keywords": keyword_map(flags)}}});
         let r = self.request(vec![("Email/import", args)]).await?;
         if let Some(err) = r[0]["notCreated"].as_object().filter(|m| !m.is_empty()) {
-            return Err(BackendError::Protocol(format!("Email/import failed: {}", Value::Object(err.clone()))));
+            return Err(BackendError::Protocol(format!(
+                "Email/import failed: {}",
+                Value::Object(err.clone())
+            )));
         }
         Ok(())
     }
@@ -567,8 +743,17 @@ impl JmapBackend {
     }
 }
 
-fn stream_events(http: Http, url: String, folder: String, tx: tokio::sync::mpsc::UnboundedSender<Event>, read_timeout: Duration) -> std::result::Result<(), String> {
-    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(20)).timeout_read(read_timeout).build();
+fn stream_events(
+    http: Http,
+    url: String,
+    folder: String,
+    tx: tokio::sync::mpsc::UnboundedSender<Event>,
+    read_timeout: Duration,
+) -> std::result::Result<(), String> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(20))
+        .timeout_read(read_timeout)
+        .build();
     let resp = agent
         .get(&url)
         .set("Authorization", &http.authorization)
@@ -598,10 +783,20 @@ fn stream_events(http: Http, url: String, folder: String, tx: tokio::sync::mpsc:
             let Ok(v) = serde_json::from_str::<Value>(data.trim()) else {
                 continue;
             };
-            let state = v["changed"].as_object().into_iter().flat_map(|m| m.values()).find_map(|a| a["Email"].as_str()).map(str::to_string);
+            let state = v["changed"]
+                .as_object()
+                .into_iter()
+                .flat_map(|m| m.values())
+                .find_map(|a| a["Email"].as_str())
+                .map(str::to_string);
             if state.is_some() && state != last {
                 last = state;
-                if tx.send(Event::FolderChanged { folder: folder.clone() }).is_err() {
+                if tx
+                    .send(Event::FolderChanged {
+                        folder: folder.clone(),
+                    })
+                    .is_err()
+                {
                     return Ok(());
                 }
             }
@@ -637,7 +832,12 @@ impl Backend for JmapBackend {
         let mut folders: Vec<Folder> = self
             .mailboxes
             .iter()
-            .map(|m| Folder { name: m.path.clone(), delimiter: Some("/".into()), role: m.role, selectable: true })
+            .map(|m| Folder {
+                name: m.path.clone(),
+                delimiter: Some("/".into()),
+                role: m.role,
+                selectable: true,
+            })
             .collect();
         folders.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(folders)
@@ -646,9 +846,17 @@ impl Backend for JmapBackend {
     async fn create_folder(&mut self, name: &str) -> Result<()> {
         let account = self.account().await?;
         let (parent, leaf) = self.parent_and_leaf(name).await?;
-        let r = self.request(vec![("Mailbox/set", json!({"accountId": account, "create": {"m": {"name": leaf, "parentId": parent}}}))]).await?;
+        let r = self
+            .request(vec![(
+                "Mailbox/set",
+                json!({"accountId": account, "create": {"m": {"name": leaf, "parentId": parent}}}),
+            )])
+            .await?;
         if let Some(err) = r[0]["notCreated"].as_object().filter(|m| !m.is_empty()) {
-            return Err(BackendError::Protocol(format!("Mailbox/set failed: {}", Value::Object(err.clone()))));
+            return Err(BackendError::Protocol(format!(
+                "Mailbox/set failed: {}",
+                Value::Object(err.clone())
+            )));
         }
         self.load_mailboxes().await
     }
@@ -657,9 +865,17 @@ impl Backend for JmapBackend {
         let account = self.account().await?;
         let id = self.mailbox(from).await?.id;
         let (parent, leaf) = self.parent_and_leaf(to).await?;
-        let r = self.request(vec![("Mailbox/set", json!({"accountId": account, "update": {id: {"name": leaf, "parentId": parent}}}))]).await?;
+        let r = self
+            .request(vec![(
+                "Mailbox/set",
+                json!({"accountId": account, "update": {id: {"name": leaf, "parentId": parent}}}),
+            )])
+            .await?;
         if let Some(err) = r[0]["notUpdated"].as_object().filter(|m| !m.is_empty()) {
-            return Err(BackendError::Protocol(format!("Mailbox/set failed: {}", Value::Object(err.clone()))));
+            return Err(BackendError::Protocol(format!(
+                "Mailbox/set failed: {}",
+                Value::Object(err.clone())
+            )));
         }
         self.load_mailboxes().await
     }
@@ -667,9 +883,17 @@ impl Backend for JmapBackend {
     async fn delete_folder(&mut self, name: &str) -> Result<()> {
         let account = self.account().await?;
         let id = self.mailbox(name).await?.id;
-        let r = self.request(vec![("Mailbox/set", json!({"accountId": account, "destroy": [id], "onDestroyRemoveEmails": true}))]).await?;
+        let r = self
+            .request(vec![(
+                "Mailbox/set",
+                json!({"accountId": account, "destroy": [id], "onDestroyRemoveEmails": true}),
+            )])
+            .await?;
         if let Some(err) = r[0]["notDestroyed"].as_object().filter(|m| !m.is_empty()) {
-            return Err(BackendError::Protocol(format!("Mailbox/set failed: {}", Value::Object(err.clone()))));
+            return Err(BackendError::Protocol(format!(
+                "Mailbox/set failed: {}",
+                Value::Object(err.clone())
+            )));
         }
         self.load_mailboxes().await
     }
@@ -679,10 +903,21 @@ impl Backend for JmapBackend {
         self.refresh().await?;
         let uids = self.cache.uids_in(&mailbox.id);
         let uid_next = uids.last().map_or(1, |m| m.saturating_add(1));
-        Ok(FolderState { token: SyncToken { uid_validity: 1, uid_next, highest_mod_seq: None }, uids })
+        Ok(FolderState {
+            token: SyncToken {
+                uid_validity: 1,
+                uid_next,
+                highest_mod_seq: None,
+            },
+            uids,
+        })
     }
 
-    async fn fetch_summaries(&mut self, _folder: &str, uids: &[u32]) -> Result<Vec<MessageSummary>> {
+    async fn fetch_summaries(
+        &mut self,
+        _folder: &str,
+        uids: &[u32],
+    ) -> Result<Vec<MessageSummary>> {
         let ids = self.ids_of(uids).await?;
         let (list, _) = self.get_chunked(&ids, &SUMMARY_PROPERTIES).await?;
         Ok(list
@@ -707,7 +942,12 @@ impl Backend for JmapBackend {
             .collect())
     }
 
-    async fn changed_flags(&mut self, folder: &str, below: u32, _since_mod_seq: Option<u64>) -> Result<Vec<(u32, Flags)>> {
+    async fn changed_flags(
+        &mut self,
+        folder: &str,
+        below: u32,
+        _since_mod_seq: Option<u64>,
+    ) -> Result<Vec<(u32, Flags)>> {
         let mailbox = self.mailbox(folder).await?;
         Ok(self
             .cache
@@ -718,24 +958,53 @@ impl Backend for JmapBackend {
             .collect())
     }
 
-    async fn sync_folder(&mut self, folder: &str, since: Option<&SyncToken>) -> Result<FolderDelta> {
+    async fn sync_folder(
+        &mut self,
+        folder: &str,
+        since: Option<&SyncToken>,
+    ) -> Result<FolderDelta> {
         let mailbox = self.mailbox(folder).await?;
         let warm = self.cache.state.is_some();
         let state = self.open_folder(folder).await?;
         let fresh: Vec<u32> = if warm && since.is_some() {
-            state.uids.iter().copied().filter(|u| self.cache.id_by_uid.get(u).is_some_and(|id| self.cache.touched.contains(id))).collect()
+            state
+                .uids
+                .iter()
+                .copied()
+                .filter(|u| {
+                    self.cache
+                        .id_by_uid
+                        .get(u)
+                        .is_some_and(|id| self.cache.touched.contains(id))
+                })
+                .collect()
         } else {
             state.uids.clone()
         };
-        let added = if fresh.is_empty() { Vec::new() } else { self.fetch_summaries(folder, &fresh).await? };
+        let added = if fresh.is_empty() {
+            Vec::new()
+        } else {
+            self.fetch_summaries(folder, &fresh).await?
+        };
         let _ = mailbox;
-        Ok(FolderDelta { token: state.token, reset: since.is_none(), added, flag_changes: Vec::new(), uids: state.uids, more: false })
+        Ok(FolderDelta {
+            token: state.token,
+            reset: since.is_none(),
+            added,
+            flag_changes: Vec::new(),
+            uids: state.uids,
+            more: false,
+        })
     }
 
     async fn fetch(&mut self, _folder: &str, uid: u32) -> Result<Vec<u8>> {
         let id = self.id_of(uid).await?;
         let (list, _) = self.get_chunked(&[id], &["blobId"]).await?;
-        let blob = list.first().and_then(|e| e["blobId"].as_str()).ok_or_else(|| BackendError::Protocol("message not found".into()))?.to_string();
+        let blob = list
+            .first()
+            .and_then(|e| e["blobId"].as_str())
+            .ok_or_else(|| BackendError::Protocol("message not found".into()))?
+            .to_string();
         let session = self.session().await?;
         let url = session
             .download_url
@@ -803,7 +1072,12 @@ impl Backend for JmapBackend {
     }
 
     async fn send(&mut self, message: &OutgoingMessage) -> Result<()> {
-        let recipients: Vec<&Address> = message.to.iter().chain(&message.cc).chain(&message.bcc).collect();
+        let recipients: Vec<&Address> = message
+            .to
+            .iter()
+            .chain(&message.cc)
+            .chain(&message.bcc)
+            .collect();
         if recipients.is_empty() {
             return Err(BackendError::Protocol("no recipients".into()));
         }
@@ -811,7 +1085,10 @@ impl Backend for JmapBackend {
         let identity = self.identity_for(&message.from.address).await?;
         let drafts = self.mailbox_with_role(FolderRole::Drafts).await?;
         let sent = self.mailbox_with_role(FolderRole::Sent).await?;
-        let staging = drafts.clone().or_else(|| sent.clone()).ok_or_else(|| BackendError::Protocol("no Drafts or Sent mailbox".into()))?;
+        let staging = drafts
+            .clone()
+            .or_else(|| sent.clone())
+            .ok_or_else(|| BackendError::Protocol("no Drafts or Sent mailbox".into()))?;
         let blob = self.upload(&raw).await?;
         let account = self.account().await?;
         let mut after = Map::new();
@@ -833,12 +1110,23 @@ impl Backend for JmapBackend {
             }},
             "onSuccessUpdateEmail": {"#sub": Value::Object(after)},
         });
-        let r = self.request(vec![("Email/import", import), ("EmailSubmission/set", submit)]).await?;
+        let r = self
+            .request(vec![
+                ("Email/import", import),
+                ("EmailSubmission/set", submit),
+            ])
+            .await?;
         if let Some(err) = r[0]["notCreated"].as_object().filter(|m| !m.is_empty()) {
-            return Err(BackendError::Protocol(format!("Email/import failed: {}", Value::Object(err.clone()))));
+            return Err(BackendError::Protocol(format!(
+                "Email/import failed: {}",
+                Value::Object(err.clone())
+            )));
         }
         if let Some(err) = r[1]["notCreated"].as_object().filter(|m| !m.is_empty()) {
-            return Err(BackendError::Protocol(format!("EmailSubmission/set failed: {}", Value::Object(err.clone()))));
+            return Err(BackendError::Protocol(format!(
+                "EmailSubmission/set failed: {}",
+                Value::Object(err.clone())
+            )));
         }
         Ok(())
     }
@@ -850,15 +1138,24 @@ impl Backend for JmapBackend {
 
     async fn watch(&mut self, folder: &str) -> Result<Watch> {
         let session = self.session().await?;
-        let template = session.event_url.clone().ok_or(BackendError::Unsupported("watch"))?;
+        let template = session
+            .event_url
+            .clone()
+            .ok_or(BackendError::Unsupported("watch"))?;
         let ping = self.cfg.event_ping.as_secs().max(1);
-        let url = template.replace("{types}", "Email").replace("{closeafter}", "no").replace("{ping}", &ping.to_string());
+        let url = template
+            .replace("{types}", "Email")
+            .replace("{closeafter}", "no")
+            .replace("{ping}", &ping.to_string());
         let http = self.http.clone();
         let folder = folder.to_string();
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         let task = tokio::spawn(async move {
             let notify = tx.clone();
-            let outcome = tokio::task::spawn_blocking(move || stream_events(http, url, folder, tx, Duration::from_secs(ping * 3 + 5))).await;
+            let outcome = tokio::task::spawn_blocking(move || {
+                stream_events(http, url, folder, tx, Duration::from_secs(ping * 3 + 5))
+            })
+            .await;
             let reason = match outcome {
                 Ok(Ok(())) => return,
                 Ok(Err(reason)) => reason,

@@ -31,15 +31,24 @@ fn failure(id: Value, code: i64, message: &str) -> Value {
 
 impl Rpc {
     pub fn new(tools: Arc<dyn Tools>) -> Rpc {
-        Rpc { tools, sessions: Mutex::new(HashSet::new()) }
+        Rpc {
+            tools,
+            sessions: Mutex::new(HashSet::new()),
+        }
     }
 
     pub fn end_session(&self, id: &str) -> bool {
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(id)
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id)
     }
 
     fn known(&self, id: &str) -> bool {
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).contains(id)
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(id)
     }
 
     pub fn handle(&self, body: &[u8], session: Option<&str>) -> Reply {
@@ -47,7 +56,10 @@ impl Rpc {
             return Reply::Json(failure(Value::Null, -32700, "parse error"), None);
         };
         if message.is_array() {
-            return Reply::Json(failure(Value::Null, -32600, "batches are not supported"), None);
+            return Reply::Json(
+                failure(Value::Null, -32600, "batches are not supported"),
+                None,
+            );
         }
         let Some(method) = message.get("method").and_then(Value::as_str) else {
             return Reply::Accepted;
@@ -55,7 +67,9 @@ impl Rpc {
         let id = message.get("id").cloned();
         let params = message.get("params").cloned().unwrap_or(Value::Null);
         if method == "initialize" {
-            let Some(id) = id else { return Reply::BadRequest("initialize needs an id".into()) };
+            let Some(id) = id else {
+                return Reply::BadRequest("initialize needs an id".into());
+            };
             return self.initialize(id, &params);
         }
         match session {
@@ -68,8 +82,14 @@ impl Rpc {
             "ping" => json!({}),
             "tools/list" => json!({"tools": self.tools.list()}),
             "tools/call" => {
-                let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
-                let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                let name = params
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let args = params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
                 if !args.is_object() {
                     error_result("arguments must be an object")
                 } else {
@@ -78,7 +98,12 @@ impl Rpc {
             }
             "resources/list" => json!({"resources": []}),
             "resources/templates/list" => json!({"resourceTemplates": self.tools.templates()}),
-            "resources/read" => match self.tools.read_resource(params.get("uri").and_then(Value::as_str).unwrap_or_default()) {
+            "resources/read" => match self.tools.read_resource(
+                params
+                    .get("uri")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+            ) {
                 Ok(v) => v,
                 Err(e) => return Reply::Json(failure(id, -32002, &e), None),
             },
@@ -88,16 +113,29 @@ impl Rpc {
     }
 
     fn initialize(&self, id: Value, params: &Value) -> Reply {
-        let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or_default();
-        let version = SUPPORTED.iter().find(|v| **v == asked).copied().unwrap_or(LATEST);
+        let asked = params
+            .get("protocolVersion")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let version = SUPPORTED
+            .iter()
+            .find(|v| **v == asked)
+            .copied()
+            .unwrap_or(LATEST);
         let session = session_id();
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(session.clone());
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(session.clone());
         let result = json!({
             "protocolVersion": version,
             "capabilities": {"tools": {"listChanged": false}, "resources": {"listChanged": false}},
             "serverInfo": {"name": "mailbench", "version": env!("CARGO_PKG_VERSION")},
             "instructions": INSTRUCTIONS,
         });
-        Reply::Json(json!({"jsonrpc": "2.0", "id": id, "result": result}), Some(session))
+        Reply::Json(
+            json!({"jsonrpc": "2.0", "id": id, "result": result}),
+            Some(session),
+        )
     }
 }

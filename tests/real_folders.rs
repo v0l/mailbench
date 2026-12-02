@@ -10,7 +10,12 @@ struct Listed {
 }
 
 fn folder(name: &str, role: Option<FolderRole>) -> Folder {
-    Folder { name: name.into(), delimiter: Some("/".into()), role, selectable: true }
+    Folder {
+        name: name.into(),
+        delimiter: Some("/".into()),
+        role,
+        selectable: true,
+    }
 }
 
 #[async_trait::async_trait]
@@ -36,16 +41,41 @@ impl Backend for Listed {
         if self.fail_open {
             return Err(BackendError::Connection("dropped".into()));
         }
-        Ok(FolderState { token: SyncToken { uid_validity: 1, uid_next: 1, highest_mod_seq: None }, uids: Vec::new() })
+        Ok(FolderState {
+            token: SyncToken {
+                uid_validity: 1,
+                uid_next: 1,
+                highest_mod_seq: None,
+            },
+            uids: Vec::new(),
+        })
     }
 }
 
 fn setup(id: &str, fail_open: bool) -> AccountSetup {
-    AccountSetup { id: id.into(), name: id.into(), address: format!("{id}@x"), sender: String::new(), backend: Box::new(Listed { fail_open, stall: false }) }
+    AccountSetup {
+        id: id.into(),
+        name: id.into(),
+        address: format!("{id}@x"),
+        sender: String::new(),
+        backend: Box::new(Listed {
+            fail_open,
+            stall: false,
+        }),
+    }
 }
 
 fn stalled(id: &str) -> AccountSetup {
-    AccountSetup { id: id.into(), name: id.into(), address: format!("{id}@x"), sender: String::new(), backend: Box::new(Listed { fail_open: false, stall: true }) }
+    AccountSetup {
+        id: id.into(),
+        name: id.into(),
+        address: format!("{id}@x"),
+        sender: String::new(),
+        backend: Box::new(Listed {
+            fail_open: false,
+            stall: true,
+        }),
+    }
 }
 
 fn store(dir: &tempfile::TempDir) -> Store {
@@ -60,12 +90,26 @@ fn store(dir: &tempfile::TempDir) -> Store {
 fn wait_for_folders(real: &RealStore, account: usize) {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
-        let roles: Vec<_> = real.account_folders(account).into_iter().map(|f| f.folder).collect();
-        let custom: Vec<_> = real.tree().into_iter().filter(|t| t.account == account).map(|t| t.path).collect();
-        if roles == vec![ms::Folder::Inbox, ms::Folder::Sent, ms::Folder::Archive] && custom == vec!["Projects".to_string()] {
+        let roles: Vec<_> = real
+            .account_folders(account)
+            .into_iter()
+            .map(|f| f.folder)
+            .collect();
+        let custom: Vec<_> = real
+            .tree()
+            .into_iter()
+            .filter(|t| t.account == account)
+            .map(|t| t.path)
+            .collect();
+        if roles == vec![ms::Folder::Inbox, ms::Folder::Sent, ms::Folder::Archive]
+            && custom == vec!["Projects".to_string()]
+        {
             return;
         }
-        assert!(Instant::now() < deadline, "folders never listed: {roles:?} {custom:?}");
+        assert!(
+            Instant::now() < deadline,
+            "folders never listed: {roles:?} {custom:?}"
+        );
         std::thread::sleep(Duration::from_millis(50));
     }
 }

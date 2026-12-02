@@ -9,7 +9,10 @@ use openssl::pkey::{PKey, Private};
 use openssl::rsa::Rsa;
 use openssl::stack::Stack;
 use openssl::x509::{X509, X509NameBuilder};
-use pgp::composed::{EncryptionCaps, KeyType, MessageBuilder, SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey, SubkeyParamsBuilder};
+use pgp::composed::{
+    EncryptionCaps, KeyType, MessageBuilder, SecretKeyParamsBuilder, SignedPublicKey,
+    SignedSecretKey, SubkeyParamsBuilder,
+};
 use pgp::crypto::ecc_curve::ECCCurve;
 use pgp::crypto::sym::SymmetricKeyAlgorithm;
 use pgp::ser::Serialize;
@@ -17,15 +20,26 @@ use rand::thread_rng;
 
 fn store() -> (tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::create(&dir.path().join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
     (dir, store)
 }
 
 fn pgp_pair(uid: &str, passphrase: Option<&str>) -> (SignedSecretKey, SignedPublicKey) {
     let mut enc = SubkeyParamsBuilder::default();
-    enc.key_type(KeyType::ECDH(ECCCurve::Curve25519Legacy)).can_encrypt(EncryptionCaps::All);
+    enc.key_type(KeyType::ECDH(ECCCurve::Curve25519Legacy))
+        .can_encrypt(EncryptionCaps::All);
     let mut params = SecretKeyParamsBuilder::default();
-    params.key_type(KeyType::Ed25519Legacy).can_certify(true).can_sign(true).primary_user_id(uid.into()).subkeys(vec![enc.build().unwrap()]);
+    params
+        .key_type(KeyType::Ed25519Legacy)
+        .can_certify(true)
+        .can_sign(true)
+        .primary_user_id(uid.into())
+        .subkeys(vec![enc.build().unwrap()]);
     if let Some(p) = passphrase {
         params.passphrase(Some(p.into()));
     }
@@ -35,9 +49,14 @@ fn pgp_pair(uid: &str, passphrase: Option<&str>) -> (SignedSecretKey, SignedPubl
 }
 
 fn armored_cipher(public: &SignedPublicKey, text: &[u8]) -> String {
-    let mut builder = MessageBuilder::from_bytes("", text.to_vec()).seipd_v1(thread_rng(), SymmetricKeyAlgorithm::AES256);
-    builder.encrypt_to_key(thread_rng(), &public.public_subkeys[0]).unwrap();
-    builder.to_armored_string(thread_rng(), Default::default()).unwrap()
+    let mut builder = MessageBuilder::from_bytes("", text.to_vec())
+        .seipd_v1(thread_rng(), SymmetricKeyAlgorithm::AES256);
+    builder
+        .encrypt_to_key(thread_rng(), &public.public_subkeys[0])
+        .unwrap();
+    builder
+        .to_armored_string(thread_rng(), Default::default())
+        .unwrap()
 }
 
 fn pgp_mime(armored: &str) -> Vec<u8> {
@@ -52,9 +71,14 @@ fn reader_opens_pgp_mime_encrypted_to_a_stored_key() {
     let (_dir, store) = store();
     let (secret, public) = pgp_pair("Ada <ada@example.com>", None);
     import_pgp(&store, &secret.to_bytes().unwrap(), "").unwrap();
-    let raw = pgp_mime(&armored_cipher(&public, b"Content-Type: text/plain\r\n\r\nlunch at one\r\n"));
+    let raw = pgp_mime(&armored_cipher(
+        &public,
+        b"Content-Type: text/plain\r\n\r\nlunch at one\r\n",
+    ));
     match open_encrypted(&store, &raw, "") {
-        Some(Opened::Plain(p)) => assert!(String::from_utf8_lossy(&as_entity(&p)).contains("lunch at one")),
+        Some(Opened::Plain(p)) => {
+            assert!(String::from_utf8_lossy(&as_entity(&p)).contains("lunch at one"))
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -75,7 +99,10 @@ fn reader_opens_inline_pgp_in_a_plain_mail() {
     let (_dir, store) = store();
     let (secret, public) = pgp_pair("Ada <ada@example.com>", None);
     import_pgp(&store, &secret.to_bytes().unwrap(), "").unwrap();
-    let raw = format!("From: a@example.com\r\nSubject: x\r\nContent-Type: text/plain\r\n\r\n{}\r\n", armored_cipher(&public, b"inline words"));
+    let raw = format!(
+        "From: a@example.com\r\nSubject: x\r\nContent-Type: text/plain\r\n\r\n{}\r\n",
+        armored_cipher(&public, b"inline words")
+    );
     match open_encrypted(&store, raw.as_bytes(), "") {
         Some(Opened::Plain(p)) => assert_eq!(p, b"inline words"),
         other => panic!("{other:?}"),
@@ -85,7 +112,14 @@ fn reader_opens_inline_pgp_in_a_plain_mail() {
 #[test]
 fn ordinary_mail_is_not_treated_as_encrypted() {
     let (_dir, store) = store();
-    assert!(open_encrypted(&store, b"From: a@example.com\r\nSubject: x\r\n\r\nhello\r\n", "").is_none());
+    assert!(
+        open_encrypted(
+            &store,
+            b"From: a@example.com\r\nSubject: x\r\n\r\nhello\r\n",
+            ""
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -93,8 +127,14 @@ fn locked_pgp_key_needs_its_passphrase_to_import() {
     let (_dir, store) = store();
     let (secret, public) = pgp_pair("Locked <l@example.com>", Some("hunter2"));
     let bytes = secret.to_bytes().unwrap();
-    assert_eq!(import_pgp(&store, &bytes, "").err(), Some(CryptError::NeedsPassphrase));
-    assert!(matches!(import_pgp(&store, &bytes, "wrong"), Err(CryptError::BadKey(_))));
+    assert_eq!(
+        import_pgp(&store, &bytes, "").err(),
+        Some(CryptError::NeedsPassphrase)
+    );
+    assert!(matches!(
+        import_pgp(&store, &bytes, "wrong"),
+        Err(CryptError::BadKey(_))
+    ));
     import_pgp(&store, &bytes, "hunter2").unwrap();
     let out = pgp_decrypt(&store, armored_cipher(&public, b"unlocked").as_bytes(), "").unwrap();
     assert_eq!(out.plain, b"unlocked");
@@ -111,13 +151,18 @@ fn signed_mail_is_detected_for_smime_verify() {
     b.set_subject_name(&name).unwrap();
     b.set_issuer_name(&name).unwrap();
     b.set_pubkey(&key).unwrap();
-    b.set_not_before(&Asn1Time::days_from_now(0).unwrap()).unwrap();
-    b.set_not_after(&Asn1Time::days_from_now(2).unwrap()).unwrap();
+    b.set_not_before(&Asn1Time::days_from_now(0).unwrap())
+        .unwrap();
+    b.set_not_after(&Asn1Time::days_from_now(2).unwrap())
+        .unwrap();
     b.sign(&key, MessageDigest::sha256()).unwrap();
     let cert = b.build();
     let body = b"Content-Type: text/plain\r\n\r\nhello\r\n";
     let certs = Stack::new().unwrap();
-    let smime = Pkcs7::sign(&cert, &key, &certs, body, Pkcs7Flags::DETACHED).unwrap().to_smime(body, Pkcs7Flags::DETACHED).unwrap();
+    let smime = Pkcs7::sign(&cert, &key, &certs, body, Pkcs7Flags::DETACHED)
+        .unwrap()
+        .to_smime(body, Pkcs7Flags::DETACHED)
+        .unwrap();
     let raw = [b"From: ada@example.com\r\nSubject: s\r\n".to_vec(), smime].concat();
     assert!(signed_smime(&raw).is_some());
     assert!(signed_smime(b"From: a@b.c\r\n\r\nhi").is_none());

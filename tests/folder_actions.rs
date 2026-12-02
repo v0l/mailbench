@@ -19,11 +19,21 @@ impl Backend for Offline {
         Err(BackendError::Connection("offline".into()))
     }
 
-    async fn set_flags(&mut self, _folder: &str, _uids: &[u32], _update: &FlagUpdate) -> Result<()> {
+    async fn set_flags(
+        &mut self,
+        _folder: &str,
+        _uids: &[u32],
+        _update: &FlagUpdate,
+    ) -> Result<()> {
         Err(BackendError::Connection("offline".into()))
     }
 
-    async fn move_messages(&mut self, _folder: &str, _uids: &[u32], _destination: &str) -> Result<()> {
+    async fn move_messages(
+        &mut self,
+        _folder: &str,
+        _uids: &[u32],
+        _destination: &str,
+    ) -> Result<()> {
         Err(BackendError::Connection("offline".into()))
     }
 
@@ -44,16 +54,27 @@ fn message(uid: u32, subject: &str, seen: bool, date: i64) -> MessageSummary {
     MessageSummary {
         uid,
         subject: Some(subject.into()),
-        from: vec![Address { name: None, address: "ann@x".into() }],
+        from: vec![Address {
+            name: None,
+            address: "ann@x".into(),
+        }],
         date: Some(date),
         message_id: Some(format!("<{subject}-{uid}@x>")),
-        flags: Flags { seen, ..Default::default() },
+        flags: Flags {
+            seen,
+            ..Default::default()
+        },
         ..Default::default()
     }
 }
 
 fn folder(name: &str, role: FolderRole) -> Folder {
-    Folder { name: name.into(), delimiter: None, role: Some(role), selectable: true }
+    Folder {
+        name: name.into(),
+        delimiter: None,
+        role: Some(role),
+        selectable: true,
+    }
 }
 
 const ROLES: [(&str, FolderRole); 6] = [
@@ -75,12 +96,26 @@ fn seed(sink: &mut StoreSink, tag: &str) {
             message(3, &format!("{tag} {name} c"), true, 3000 + n as i64),
         ];
         sink.put_summaries(name, &items).unwrap();
-        sink.put_token(name, &SyncToken { uid_validity: 1, uid_next: 4, highest_mod_seq: None }).unwrap();
+        sink.put_token(
+            name,
+            &SyncToken {
+                uid_validity: 1,
+                uid_next: 4,
+                highest_mod_seq: None,
+            },
+        )
+        .unwrap();
     }
 }
 
 fn setup(id: &str, name: &str) -> AccountSetup {
-    AccountSetup { id: id.into(), name: name.into(), address: format!("{id}@x"), sender: String::new(), backend: Box::new(Offline) }
+    AccountSetup {
+        id: id.into(),
+        name: name.into(),
+        address: format!("{id}@x"),
+        sender: String::new(),
+        backend: Box::new(Offline),
+    }
 }
 
 type State = (bool, App);
@@ -96,21 +131,26 @@ fn open(accounts: usize) -> (Harness<'static, State>, tempfile::TempDir) {
         }
     }
     let store = Store::open(&path, &[Unlock::Password("pw")]).unwrap();
-    let setups = (0..accounts).map(|i| setup(&format!("acct{i}"), &format!("acct{i}"))).collect();
+    let setups = (0..accounts)
+        .map(|i| setup(&format!("acct{i}"), &format!("acct{i}")))
+        .collect();
     let real = RealStore::open(store, setups);
     let app = App::with_store(Box::new(real));
-    let mut h = Harness::builder().with_size(egui::vec2(1280.0, 800.0)).with_pixels_per_point(1.0).build_ui_state(
-        |ui, (ready, app): &mut State| {
-            if !*ready {
-                mailbench::kit::setup(ui.ctx());
-                *ready = true;
-                ui.ctx().request_repaint();
-                return;
-            }
-            app.show(ui);
-        },
-        (false, app),
-    );
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_pixels_per_point(1.0)
+        .build_ui_state(
+            |ui, (ready, app): &mut State| {
+                if !*ready {
+                    mailbench::kit::setup(ui.ctx());
+                    *ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                app.show(ui);
+            },
+            (false, app),
+        );
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         h.run();
@@ -147,21 +187,45 @@ fn go(h: &mut Harness<'static, State>, f: ms::Folder) {
 }
 
 fn local_draft(h: &mut Harness<'static, State>, subject: &str) {
-    let out = Outgoing { account: 0, to: "x@example.test".into(), subject: subject.into(), body: "hi".into(), ..Default::default() };
+    let out = Outgoing {
+        account: 0,
+        to: "x@example.test".into(),
+        subject: subject.into(),
+        body: "hi".into(),
+        ..Default::default()
+    };
     h.state_mut().1.store.save_draft(out).unwrap();
     settle(h);
 }
 
 fn subjects(h: &Harness<'static, State>, f: ms::Folder) -> Vec<String> {
-    h.state().1.store.list(&Query::new(f), 0, 100).items.into_iter().map(|s| s.subject).collect()
+    h.state()
+        .1
+        .store
+        .list(&Query::new(f), 0, 100)
+        .items
+        .into_iter()
+        .map(|s| s.subject)
+        .collect()
 }
 
 #[test]
 fn delete_key_moves_a_server_draft_to_trash_and_undo_restores_it() {
     let (mut h, _d) = open(1);
     go(&mut h, ms::Folder::Drafts);
-    let (drafts, trash, ops) = (count(&h, ms::Folder::Drafts), count(&h, ms::Folder::Trash), h.state().1.store.pending_ops());
-    let subject = h.state().1.store.list(&Query::new(ms::Folder::Drafts), 0, 1).items[0].subject.clone();
+    let (drafts, trash, ops) = (
+        count(&h, ms::Folder::Drafts),
+        count(&h, ms::Folder::Trash),
+        h.state().1.store.pending_ops(),
+    );
+    let subject = h
+        .state()
+        .1
+        .store
+        .list(&Query::new(ms::Folder::Drafts), 0, 1)
+        .items[0]
+        .subject
+        .clone();
     h.key_press(egui::Key::Delete);
     settle(&mut h);
     assert_eq!(count(&h, ms::Folder::Drafts), drafts - 1);
@@ -181,7 +245,10 @@ fn delete_key_moves_a_local_draft_to_trash_and_undo_restores_it() {
     let (mut h, _d) = open(1);
     local_draft(&mut h, "unsent thoughts");
     go(&mut h, ms::Folder::Drafts);
-    let row = subjects(&h, ms::Folder::Drafts).iter().position(|s| s == "unsent thoughts").unwrap();
+    let row = subjects(&h, ms::Folder::Drafts)
+        .iter()
+        .position(|s| s == "unsent thoughts")
+        .unwrap();
     h.state_mut().1.selected = row;
     let (drafts, trash) = (count(&h, ms::Folder::Drafts), count(&h, ms::Folder::Trash));
     h.key_press(egui::Key::Delete);
@@ -201,7 +268,10 @@ fn a_local_draft_in_trash_is_pushed_to_trash_not_drafts() {
     let (mut h, _d) = open(1);
     local_draft(&mut h, "unsent thoughts");
     go(&mut h, ms::Folder::Drafts);
-    let row = subjects(&h, ms::Folder::Drafts).iter().position(|s| s == "unsent thoughts").unwrap();
+    let row = subjects(&h, ms::Folder::Drafts)
+        .iter()
+        .position(|s| s == "unsent thoughts")
+        .unwrap();
     h.state_mut().1.selected = row;
     h.key_press(egui::Key::Delete);
     settle(&mut h);
@@ -239,7 +309,10 @@ fn a_multi_selection_of_drafts_is_deleted_together() {
 fn deleting_in_trash_asks_first_and_then_removes_for_good() {
     let (mut h, _d) = open(1);
     go(&mut h, ms::Folder::Trash);
-    let (trash, ops) = (count(&h, ms::Folder::Trash), h.state().1.store.pending_ops());
+    let (trash, ops) = (
+        count(&h, ms::Folder::Trash),
+        h.state().1.store.pending_ops(),
+    );
     h.key_press(egui::Key::Delete);
     settle(&mut h);
     h.get_by_label("cancel");
@@ -261,12 +334,18 @@ fn a_local_draft_in_trash_is_deleted_for_good() {
     let (mut h, _d) = open(1);
     local_draft(&mut h, "unsent thoughts");
     go(&mut h, ms::Folder::Drafts);
-    let row = subjects(&h, ms::Folder::Drafts).iter().position(|s| s == "unsent thoughts").unwrap();
+    let row = subjects(&h, ms::Folder::Drafts)
+        .iter()
+        .position(|s| s == "unsent thoughts")
+        .unwrap();
     h.state_mut().1.selected = row;
     h.key_press(egui::Key::Delete);
     settle(&mut h);
     go(&mut h, ms::Folder::Trash);
-    let row = subjects(&h, ms::Folder::Trash).iter().position(|s| s == "unsent thoughts").unwrap();
+    let row = subjects(&h, ms::Folder::Trash)
+        .iter()
+        .position(|s| s == "unsent thoughts")
+        .unwrap();
     h.state_mut().1.selected = row;
     h.key_press(egui::Key::Delete);
     settle(&mut h);
@@ -278,7 +357,13 @@ fn a_local_draft_in_trash_is_deleted_for_good() {
 
 #[test]
 fn mark_all_as_read_works_in_every_role_folder() {
-    for f in [ms::Folder::Junk, ms::Folder::Trash, ms::Folder::Drafts, ms::Folder::Sent, ms::Folder::Archive] {
+    for f in [
+        ms::Folder::Junk,
+        ms::Folder::Trash,
+        ms::Folder::Drafts,
+        ms::Folder::Sent,
+        ms::Folder::Archive,
+    ] {
         let (mut h, _d) = open(1);
         go(&mut h, f.clone());
         assert_eq!(unread(&h, f.clone()), 2, "{f:?}");
@@ -311,7 +396,13 @@ fn mark_all_as_read_in_an_account_folder_leaves_the_other_account_alone() {
 
 #[test]
 fn mark_read_on_a_selection_works_in_every_role_folder() {
-    for f in [ms::Folder::Junk, ms::Folder::Trash, ms::Folder::Drafts, ms::Folder::Sent, ms::Folder::Archive] {
+    for f in [
+        ms::Folder::Junk,
+        ms::Folder::Trash,
+        ms::Folder::Drafts,
+        ms::Folder::Sent,
+        ms::Folder::Archive,
+    ] {
         let (mut h, _d) = open(1);
         go(&mut h, f.clone());
         h.state_mut().1.marked = [1usize, 2].into_iter().collect();
@@ -335,7 +426,14 @@ fn the_row_context_menu_marks_a_row_read() {
 #[test]
 fn the_sidebar_shows_unread_counts_for_every_role_folder() {
     let (h, _d) = open(2);
-    for f in [ms::Folder::Inbox, ms::Folder::Junk, ms::Folder::Trash, ms::Folder::Drafts, ms::Folder::Sent, ms::Folder::Archive] {
+    for f in [
+        ms::Folder::Inbox,
+        ms::Folder::Junk,
+        ms::Folder::Trash,
+        ms::Folder::Drafts,
+        ms::Folder::Sent,
+        ms::Folder::Archive,
+    ] {
         let label = format!("folder {}", f.name());
         let node = h.get_by_label(&label);
         assert_eq!(node.value().as_deref(), Some("4"), "{f:?}");
