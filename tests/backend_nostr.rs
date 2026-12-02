@@ -44,6 +44,22 @@ async fn summaries(b: &mut NostrBackend, folder: &str) -> Vec<MessageSummary> {
     b.fetch_summaries(folder, &state.uids).await.unwrap()
 }
 
+async fn summaries_when_ready(
+    b: &mut NostrBackend,
+    folder: &str,
+    want: usize,
+) -> Vec<MessageSummary> {
+    let mut found = summaries(b, folder).await;
+    for _ in 0..20 {
+        if found.len() >= want {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        found = summaries(b, folder).await;
+    }
+    found
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn two_accounts_exchange_dms_and_a_reply_threads() {
     let relay = MockRelay::run().await.unwrap();
@@ -130,10 +146,10 @@ async fn legacy_dms_are_read_into_inbox_and_sent(url: &str, alice_keys: Keys, bo
         vec![url.to_string()],
     ))
     .unwrap();
-    let inbox = summaries(&mut alice, "Inbox").await;
+    let inbox = summaries_when_ready(&mut alice, "Inbox", 1).await;
     assert_eq!(inbox.len(), 1);
     assert_eq!(inbox[0].from[0].address, address_of(&bob_keys.public_key()));
-    let sent = summaries(&mut alice, "Sent").await;
+    let sent = summaries_when_ready(&mut alice, "Sent", 1).await;
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].to[0].address, address_of(&bob_keys.public_key()));
     let raw = alice.fetch("Inbox", inbox[0].uid).await.unwrap();
