@@ -726,25 +726,25 @@ pub fn run_checks(
     mut report: impl FnMut(Step, std::result::Result<(), String>),
 ) {
     let mut cfg = cfg.clone();
-    if let Credential::OAuth { provider, tokens } = &cfg.credential {
-        if tokens.expires_at - now() < 60 {
-            let fresh = oauth::client_for(*provider)
-                .ok_or_else(|| oauth::missing_client_note(*provider))
-                .and_then(|c| {
-                    oauth::refresh(&oauth::endpoints(*provider), &c, &tokens.refresh_token)
-                        .map_err(|e| e.to_string())
-                });
-            match fresh {
-                Ok(t) => {
-                    cfg.credential = Credential::OAuth {
-                        provider: *provider,
-                        tokens: t,
-                    }
+    if let Credential::OAuth { provider, tokens } = &cfg.credential
+        && tokens.expires_at - now() < 60
+    {
+        let fresh = oauth::client_for(*provider)
+            .ok_or_else(|| oauth::missing_client_note(*provider))
+            .and_then(|c| {
+                oauth::refresh(&oauth::endpoints(*provider), &c, &tokens.refresh_token)
+                    .map_err(|e| e.to_string())
+            });
+        match fresh {
+            Ok(t) => {
+                cfg.credential = Credential::OAuth {
+                    provider: *provider,
+                    tokens: t,
                 }
-                Err(e) => {
-                    report(Step::Imap, Err(e));
-                    return;
-                }
+            }
+            Err(e) => {
+                report(Step::Imap, Err(e));
+                return;
             }
         }
     }
@@ -919,10 +919,13 @@ mod tests {
             ..a.clone()
         };
         assert_eq!(
-            unique_name(&twin.name, &twin.id, &[a.clone()]),
+            unique_name(&twin.name, &twin.id, std::slice::from_ref(&a)),
             format!("{} 2", a.name)
         );
-        assert_eq!(unique_name(&a.name, &a.id, &[a.clone()]), a.name);
+        assert_eq!(
+            unique_name(&a.name, &a.id, std::slice::from_ref(&a)),
+            a.name
+        );
     }
 
     #[test]
@@ -953,7 +956,10 @@ mod tests {
         v["name"] = "nostr".into();
         let back: AccountConfig = serde_json::from_value(v).unwrap();
         assert_eq!(back.name, "nostr");
-        assert_eq!(unique_name(&back.name, &back.id, &[back.clone()]), "nostr");
+        assert_eq!(
+            unique_name(&back.name, &back.id, std::slice::from_ref(&back)),
+            "nostr"
+        );
     }
 
     struct TokenServer {
