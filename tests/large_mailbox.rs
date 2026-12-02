@@ -122,8 +122,9 @@ fn a_large_mailbox_shows_its_first_page_quickly() {
         first < Duration::from_millis(500),
         "first page took {first:?}"
     );
+    let frame_budget = Duration::from_micros(if cfg!(debug_assertions) { 720 } else { 18 });
     assert!(
-        per_frame < Duration::from_micros(18),
+        per_frame < frame_budget,
         "a frame of list queries took {per_frame:?}"
     );
 }
