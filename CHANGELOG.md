@@ -6,6 +6,21 @@ All notable changes to mailbench are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Optional Nostr profile avatars, off by default and switched on in settings.
+
+### Changed
+- Sends that the server rejects are now kept as failed, and you can edit, retry or discard them.
+- The large mailbox view stays smooth in debug builds.
+
+### Security
+- The MCP audit log is now encrypted on disk.
+- URLs that a mail asks the app to fetch are only fetched when they point to public addresses.
+- Refreshing an OAuth login is now done once at a time, even when several backend processes need a new token.
+
+### Fixed
+- OAuth refresh failures are now reported with a clearer kind of error.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added
