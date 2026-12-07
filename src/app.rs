@@ -3363,7 +3363,8 @@ impl App {
                         origin + egui::vec2(0.0, i as f32 * row_h),
                         egui::vec2(width, row_h),
                     );
-                    let resp = ui.interact(rect, ui.scope_id().with(("row", i)), egui::Sense::click());
+                    let resp =
+                        ui.interact(rect, ui.scope_id().with(("row", i)), egui::Sense::click());
                     let name = accounts.get(s.account).map(|a| a.name.as_str());
                     paint_row(
                         &ui.painter_at(rect),
@@ -3822,11 +3823,7 @@ impl App {
                             let r = attachment(ui, &a.name, &human_size(a.data.len()));
                             let label = format!("remove {}", a.name);
                             r.widget_info(move || {
-                                egui::WidgetInfo::labeled(
-                                    egui::Role::Button,
-                                    true,
-                                    label.clone(),
-                                )
+                                egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone())
                             });
                             if r.on_hover_text("click to remove").clicked() {
                                 remove = Some(i);

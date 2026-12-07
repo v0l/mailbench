@@ -822,9 +822,7 @@ pub fn message_card_head(ui: &mut Ui, h: &CardHead, narrow: bool) -> CardResp {
     } else {
         label
     };
-    resp.widget_info(move || {
-        egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone())
-    });
+    resp.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
     let menu_label = format!("actions for {}", h.name);
     menu.widget_info(move || {
         egui::WidgetInfo::labeled(egui::Role::Button, true, menu_label.clone())
@@ -1091,9 +1089,7 @@ pub fn attachment(ui: &mut Ui, name: &str, size: &str) -> egui::Response {
     let w = 26.0 + g.size().x + 12.0 + s.size().x + 10.0;
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 26.0), Sense::click());
     let label = format!("{name} {size}");
-    resp.widget_info(move || {
-        egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone())
-    });
+    resp.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
     let p = ui.painter();
     p.rect_filled(rect, 2.0, if resp.hovered() { BAND } else { WELL });
     p.rect_stroke(rect, 2.0, Stroke::new(1.0, ETCH), egui::StrokeKind::Inside);
@@ -1210,9 +1206,7 @@ pub fn chip_button(ui: &mut Ui, text: &str, tint: Color32) -> egui::Response {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     let label = text.to_string();
-    resp.widget_info(move || {
-        egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone())
-    });
+    resp.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
     resp
 }
 

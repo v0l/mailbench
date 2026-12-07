@@ -108,9 +108,7 @@ fn reaction_chip(ui: &mut Ui, text: &str, mine: bool) -> egui::Response {
         tint,
     );
     let label = format!("reaction {text}");
-    resp.widget_info(move || {
-        egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone())
-    });
+    resp.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
     resp
 }
 
@@ -914,7 +912,11 @@ impl ChatView {
             older = true;
         }
         if older && self.requested.is_none() {
-            self.requested = Some((room.id.clone(), out.state.clamped_offset().y, out.content_size.y));
+            self.requested = Some((
+                room.id.clone(),
+                out.state.clamped_offset().y,
+                out.content_size.y,
+            ));
             self.ctrl.load_history(&room.id);
         }
         if !self.at_bottom {
