@@ -6,8 +6,12 @@ All notable changes to mailbench are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
 ### Added
 - Optional Nostr profile avatars, off by default and switched on in settings.
+- Bundled CJK and emoji fonts, so Chinese, Japanese, Korean and emoji text shows correctly on every platform.
+- Continuous integration now builds and tests every push and pull request on Linux, macOS and Windows, and checks the Android build.
 
 ### Changed
 - Sends that the server rejects are now kept as failed, and you can edit, retry or discard them.
