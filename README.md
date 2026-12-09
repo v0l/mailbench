@@ -73,7 +73,7 @@ The design plan and the three concepts it was chosen from are in [docs/design.md
 
 ## Licence
 
-GPL-3.0-only. The IBM Plex Sans font in `assets/` is under the SIL Open Font License.
+GPL-3.0-only. The fonts in `assets/` (IBM Plex Sans, and Noto CJK and Noto Emoji subsets used as fallbacks) are under the SIL Open Font License, see `assets/FONTS.md`.
 
 ## Releasing
 

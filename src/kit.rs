@@ -47,7 +47,12 @@ pub fn setup(ctx: &egui::Context) {
             }],
         ));
     }
-    add_fallbacks(ctx);
+    add_fallbacks(ctx, true);
+}
+
+pub fn setup_without_system_fonts(ctx: &egui::Context) {
+    egui_bench::install(ctx);
+    add_fallbacks(ctx, false);
 }
 
 const CJK_FONTS: &[&str] = &[
@@ -70,7 +75,7 @@ const EMOJI_FONTS: &[&str] = &[
     "C:\\Windows\\Fonts\\seguiemj.ttf",
 ];
 
-fn add_fallbacks(ctx: &egui::Context) {
+fn add_fallbacks(ctx: &egui::Context, system_fonts: bool) {
     let defaults = egui::FontDefinitions::default();
     let mut stack: Vec<(String, std::sync::Arc<egui::FontData>)> = defaults
         .families
@@ -84,18 +89,32 @@ fn add_fallbacks(ctx: &egui::Context) {
                 .map(|d| (format!("fallback-{n}"), d.clone()))
         })
         .collect();
-    if let Some(bytes) = CJK_FONTS.iter().find_map(|p| std::fs::read(p).ok()) {
-        stack.push((
-            "fallback-cjk".into(),
-            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
-        ));
+    if system_fonts {
+        if let Some(bytes) = CJK_FONTS.iter().find_map(|p| std::fs::read(p).ok()) {
+            stack.push((
+                "fallback-cjk".into(),
+                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+            ));
+        }
+        if let Some(bytes) = EMOJI_FONTS.iter().find_map(|p| std::fs::read(p).ok()) {
+            stack.push((
+                "fallback-emoji".into(),
+                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+            ));
+        }
     }
-    if let Some(bytes) = EMOJI_FONTS.iter().find_map(|p| std::fs::read(p).ok()) {
-        stack.push((
-            "fallback-emoji".into(),
-            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
-        ));
-    }
+    stack.push((
+        "fallback-cjk-bundled".into(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/NotoSansCJK-Mail-Subset.otf"
+        ))),
+    ));
+    stack.push((
+        "fallback-emoji-bundled".into(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/NotoEmoji-Mail-Subset.ttf"
+        ))),
+    ));
     for (name, data) in stack {
         let families = ["body", "body-strong", "body-italic"]
             .into_iter()

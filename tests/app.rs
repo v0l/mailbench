@@ -1125,6 +1125,18 @@ fn chinese_punctuation_and_emoji_render_with_a_fallback_font() {
 }
 
 #[test]
+fn fallback_glyphs_do_not_depend_on_system_fonts() {
+    let ctx = egui::Context::default();
+    mailbench::kit::setup_without_system_fonts(&ctx);
+    let mut out = ctx.run_ui(Default::default(), |_| {});
+    out.textures_delta.clear();
+    for c in ['\u{ff1a}', '\u{3010}', '\u{4e2d}', '\u{1f600}'] {
+        let found = ctx.fonts_mut(|f| f.has_glyph(&mailbench::kit::body(14.0), c));
+        assert!(found, "no bundled glyph for {c:?}");
+    }
+}
+
+#[test]
 fn reply_sets_threading_headers_and_forward_does_not() {
     let h = harness(FakeStore::concept());
     let mut m = h
