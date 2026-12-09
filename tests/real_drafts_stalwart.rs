@@ -9,8 +9,8 @@ mod common;
 
 fn imap(name: &str) -> ImapBackend {
     let mut cfg = ImapConfig::new(
-        "172.17.0.5",
-        143,
+        "127.0.0.1",
+        common::sw_imap(),
         Security::StartTls,
         Auth::Password {
             user: name.to_string(),
@@ -24,7 +24,7 @@ fn imap(name: &str) -> ImapBackend {
 fn smtp(name: &str) -> SmtpBackend {
     SmtpBackend::new(SmtpConfig::new(
         "127.0.0.1",
-        3025,
+        common::sw_smtp(),
         Security::Plain,
         Auth::Password {
             user: name.to_string(),
@@ -72,7 +72,9 @@ fn until(what: &str, mut cond: impl FnMut() -> bool) {
 
 #[test]
 fn an_autosave_replaces_a_copy_the_server_has_not_indexed_yet() {
-    assert!(common::stalwart(), "docker is required for stalwart tests");
+    if !common::stalwart() {
+        return;
+    }
     let name = format!("dl{}", std::process::id());
     common::create_stalwart_user(&name);
     let dir = tempfile::tempdir().unwrap();
@@ -113,7 +115,9 @@ fn an_autosave_replaces_a_copy_the_server_has_not_indexed_yet() {
 
 #[test]
 fn many_quick_autosaves_keep_one_copy_on_a_server_that_indexes_late() {
-    assert!(common::stalwart(), "docker is required for stalwart tests");
+    if !common::stalwart() {
+        return;
+    }
     let name = format!("dm{}", std::process::id());
     common::create_stalwart_user(&name);
     let dir = tempfile::tempdir().unwrap();
@@ -140,7 +144,9 @@ fn many_quick_autosaves_keep_one_copy_on_a_server_that_indexes_late() {
 
 #[test]
 fn a_discard_right_after_an_autosave_leaves_no_draft_on_a_server_that_indexes_late() {
-    assert!(common::stalwart(), "docker is required for stalwart tests");
+    if !common::stalwart() {
+        return;
+    }
     let name = format!("dq{}", std::process::id());
     common::create_stalwart_user(&name);
     let dir = tempfile::tempdir().unwrap();
@@ -172,7 +178,9 @@ fn a_discard_right_after_an_autosave_leaves_no_draft_on_a_server_that_indexes_la
 
 #[test]
 fn quick_autosaves_and_a_discard_leave_no_draft_on_a_server_that_indexes_late() {
-    assert!(common::stalwart(), "docker is required for stalwart tests");
+    if !common::stalwart() {
+        return;
+    }
     let name = format!("dr{}", std::process::id());
     common::create_stalwart_user(&name);
     let dir = tempfile::tempdir().unwrap();

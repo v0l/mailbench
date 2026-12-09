@@ -4,16 +4,18 @@ use std::time::{Duration, Instant};
 
 mod common;
 
-fn user() -> String {
+fn user() -> Option<String> {
     static N: AtomicU32 = AtomicU32::new(0);
-    assert!(common::stalwart(), "docker is required for stalwart tests");
+    if !common::stalwart() {
+        return None;
+    }
     let name = format!(
         "u{}x{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     );
     common::create_stalwart_user(&name);
-    name
+    Some(name)
 }
 
 fn jmap_as(name: &str, password: &str) -> JmapBackend {
@@ -22,7 +24,7 @@ fn jmap_as(name: &str, password: &str) -> JmapBackend {
         password: password.into(),
     };
     JmapBackend::new(JmapConfig::new(
-        &format!("http://127.0.0.1:{}", common::SW_HTTP),
+        &format!("http://127.0.0.1:{}", common::sw_http()),
         auth,
     ))
 }
@@ -61,7 +63,7 @@ async fn wait_for(b: &mut JmapBackend, folder: &str, count: usize) -> Vec<u32> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn session_discovery_and_capabilities() {
-    let name = user();
+    let Some(name) = user() else { return };
     let mut b = jmap(&name);
     b.check().await.unwrap();
     let caps = b.capabilities().await.unwrap();
@@ -73,14 +75,14 @@ async fn session_discovery_and_capabilities() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn wrong_password_is_an_auth_error() {
-    let name = user();
+    let Some(name) = user() else { return };
     let mut b = jmap_as(&name, "wrong");
     assert!(matches!(b.check().await, Err(BackendError::Auth(_))));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn lists_folders_with_roles() {
-    let name = user();
+    let Some(name) = user() else { return };
     let mut b = jmap(&name);
     let folders = b.list_folders().await.unwrap();
     let inbox = folders
@@ -94,7 +96,7 @@ async fn lists_folders_with_roles() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn send_then_sync_into_sink() {
-    let name = user();
+    let Some(name) = user() else { return };
     let mut b = jmap(&name);
     b.send(&mail(&name, &name, "first")).await.unwrap();
     b.send(&mail(&name, &name, "second")).await.unwrap();
@@ -135,7 +137,7 @@ async fn send_then_sync_into_sink() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn bodies_download_as_rfc822() {
-    let name = user();
+    let Some(name) = user() else { return };
     let mut b = jmap(&name);
     let mut m = mail(&name, &name, "with attachment");
     m.attachments.push(Attachment {
@@ -164,7 +166,7 @@ async fn bodies_download_as_rfc822() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn incremental_sync_uses_changes_for_new_mail_flags_and_destroys() {
-    let name = user();
+    let Some(name) = user() else { return };
     let mut b = jmap(&name);
     b.send(&mail(&name, &name, "one")).await.unwrap();
     wait_for(&mut b, "Inbox", 1).await;
@@ -221,7 +223,7 @@ async fn incremental_sync_uses_changes_for_new_mail_flags_and_destroys() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn folders_move_search_and_append() {
-    let name = user();
+    let Some(name) = user() else { return };
     let mut b = jmap(&name);
     b.create_folder("Projects").await.unwrap();
     b.create_folder("Projects/Deep").await.unwrap();
@@ -275,7 +277,7 @@ async fn folders_move_search_and_append() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn watch_reports_new_mail_over_event_source() {
-    let name = user();
+    let Some(name) = user() else { return };
     let mut watcher = jmap(&name);
     let mut watch = watcher.watch("Inbox").await.unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -295,8 +297,8 @@ async fn watch_reports_new_mail_over_event_source() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn sending_to_another_user_delivers_there() {
-    let alice = user();
-    let bob = user();
+    let Some(alice) = user() else { return };
+    let Some(bob) = user() else { return };
     jmap(&alice)
         .send(&mail(&alice, &bob, "hello bob"))
         .await

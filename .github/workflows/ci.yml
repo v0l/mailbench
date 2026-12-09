@@ -53,7 +53,10 @@ jobs:
           key: ci-linux
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: docker pull stalwartlabs/stalwart:v0.13
       - run: xvfb-run -a cargo test --locked
+        env:
+          MAILBENCH_REQUIRE_DOCKER: "1"
 
   android:
     runs-on: ubuntu-22.04

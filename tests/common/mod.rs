@@ -165,10 +165,123 @@ pub fn dovecot() -> bool {
     true
 }
 
-pub const SW_HTTP: u16 = 8090;
 pub const SW_ADMIN: &str = "admin:adminsecret";
 
-fn stalwart_ready() -> bool {
+pub struct StalwartPorts {
+    pub http: u16,
+    pub imap: u16,
+    pub smtp: u16,
+}
+
+static STALWART: OnceLock<Option<StalwartPorts>> = OnceLock::new();
+
+pub fn sw_http() -> u16 {
+    stalwart_ports().http
+}
+
+pub fn sw_imap() -> u16 {
+    stalwart_ports().imap
+}
+
+pub fn sw_smtp() -> u16 {
+    stalwart_ports().smtp
+}
+
+fn stalwart_ports() -> &'static StalwartPorts {
+    STALWART
+        .get()
+        .and_then(|p| p.as_ref())
+        .expect("call common::stalwart() first")
+}
+
+fn require_docker() -> bool {
+    std::env::var("MAILBENCH_REQUIRE_DOCKER").is_ok_and(|v| v == "1")
+}
+
+fn free_port() -> u16 {
+    std::net::TcpListener::bind(("127.0.0.1", 0))
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+struct ContainerGuard(String);
+
+impl Drop for ContainerGuard {
+    fn drop(&mut self) {
+        let _ = Command::new("docker").args(["rm", "-f", &self.0]).output();
+    }
+}
+
+fn remove_when_process_exits(name: &str) {
+    let script = format!(
+        "while kill -0 {} 2>/dev/null; do sleep 1; done; docker rm -f {name} >/dev/null 2>&1",
+        std::process::id()
+    );
+    let _ = Command::new("sh")
+        .args(["-c", &script])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
+fn start_stalwart() -> StalwartPorts {
+    let ports = StalwartPorts {
+        http: free_port(),
+        imap: free_port(),
+        smtp: free_port(),
+    };
+    let name = format!("mailbench-stalwart-{}", std::process::id());
+    let conf_path = std::env::temp_dir().join(format!("{name}.toml"));
+    let template = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/stalwart/config.toml"
+    ))
+    .unwrap();
+    std::fs::write(
+        &conf_path,
+        template.replace("[::]:8090", &format!("[::]:{}", ports.http)),
+    )
+    .unwrap();
+    let conf = format!("{}:/opt/stalwart/etc/config.toml:ro", conf_path.display());
+    let guard = ContainerGuard(name.clone());
+    let out = Command::new("docker")
+        .args([
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            &name,
+            "-p",
+            &format!("127.0.0.1:{}:{}", ports.http, ports.http),
+            "-p",
+            &format!("127.0.0.1:{}:143", ports.imap),
+            "-p",
+            &format!("127.0.0.1:{}:25", ports.smtp),
+            "-v",
+            &conf,
+            "stalwartlabs/stalwart:v0.13",
+        ])
+        .output()
+        .expect("docker run");
+    assert!(
+        out.status.success(),
+        "docker run failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    remove_when_process_exits(&name);
+    let deadline = Instant::now() + Duration::from_secs(90);
+    while !stalwart_ready(ports.http) {
+        assert!(Instant::now() < deadline, "stalwart did not become ready");
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    std::mem::forget(guard);
+    ports
+}
+
+fn stalwart_ready(http: u16) -> bool {
     Command::new("curl")
         .args([
             "-sf",
@@ -178,7 +291,7 @@ fn stalwart_ready() -> bool {
             "/dev/null",
             "-u",
             SW_ADMIN,
-            &format!("localhost:{SW_HTTP}/api/principal?limit=1"),
+            &format!("127.0.0.1:{http}/api/principal?limit=1"),
         ])
         .output()
         .map(|o| o.status.success())
@@ -194,7 +307,7 @@ fn stalwart_post(path: &str, body: &str) -> String {
             "-u",
             SW_ADMIN,
             "-XPOST",
-            &format!("localhost:{SW_HTTP}{path}"),
+            &format!("127.0.0.1:{}{path}", sw_http()),
             "-H",
             "content-type: application/json",
             "-d",
@@ -206,44 +319,28 @@ fn stalwart_post(path: &str, body: &str) -> String {
 }
 
 pub fn stalwart() -> bool {
-    static LOCK: OnceLock<Mutex<bool>> = OnceLock::new();
-    let mut ok = LOCK
-        .get_or_init(|| Mutex::new(false))
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    if *ok {
-        return true;
-    }
-    if !stalwart_ready() {
+    let started = STALWART.get_or_init(|| {
         if !docker_available() {
+            assert!(
+                !require_docker(),
+                "docker is required for stalwart tests (MAILBENCH_REQUIRE_DOCKER=1)"
+            );
             eprintln!("docker missing, skipping stalwart test");
-            return false;
+            return None;
         }
-        let conf = format!(
-            "{}/tests/fixtures/stalwart/config.toml:/opt/stalwart/etc/config.toml:ro",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let _ = Command::new("docker")
-            .args([
-                "run",
-                "-d",
-                "--rm",
-                "--name",
-                "mailbench-stalwart",
-                "-p",
-                "127.0.0.1:8090:8090",
-                "-v",
-                &conf,
-                "stalwartlabs/stalwart:v0.13",
-            ])
-            .output();
-        wait("stalwart", stalwart_ready);
+        let ports = start_stalwart();
+        Some(ports)
+    });
+    if started.is_none() {
+        return false;
     }
-    stalwart_post(
-        "/api/principal",
-        r#"{"type":"domain","name":"example.org"}"#,
-    );
-    *ok = true;
+    static DOMAIN: OnceLock<()> = OnceLock::new();
+    DOMAIN.get_or_init(|| {
+        stalwart_post(
+            "/api/principal",
+            r#"{"type":"domain","name":"example.org"}"#,
+        );
+    });
     true
 }
 

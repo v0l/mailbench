@@ -218,7 +218,7 @@ fn a_jmap_account_sends_and_lists_through_the_cli() {
     .unwrap();
     let address = format!("{name}@example.org");
     let mut cfg = accounts::jmap_config(
-        &format!("http://127.0.0.1:{}", common::SW_HTTP),
+        &format!("http://127.0.0.1:{}", common::sw_http()),
         &address,
         &name,
         "secret",

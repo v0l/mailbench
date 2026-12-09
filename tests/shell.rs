@@ -388,7 +388,6 @@ fn greenmail_user() -> String {
 }
 
 fn jmap_user(tag: &str) -> String {
-    assert!(common::stalwart(), "docker is required for stalwart tests");
     let name = format!("sh{tag}{}", std::process::id());
     common::create_stalwart_user(&name);
     name
@@ -402,7 +401,7 @@ fn add_jmap_account_through_the_form_syncs_opens_and_sends() {
     let name = jmap_user("ok");
     let address = format!("{name}@example.org");
     let mut seed = JmapBackend::new(JmapConfig::new(
-        &format!("http://127.0.0.1:{}", common::SW_HTTP),
+        &format!("http://127.0.0.1:{}", common::sw_http()),
         Auth::Password {
             user: name.clone(),
             password: "secret".into(),
@@ -436,7 +435,7 @@ fn add_jmap_account_through_the_form_syncs_opens_and_sends() {
         f.email = address.clone();
         f.username = name.clone();
         f.password = "secret".into();
-        f.jmap_url = format!("http://127.0.0.1:{}", common::SW_HTTP);
+        f.jmap_url = format!("http://127.0.0.1:{}", common::sw_http());
     }
     save(&mut h, "jmap-add-account");
     assert!(
@@ -543,7 +542,7 @@ fn jmap_form_rejects_a_wrong_password_and_keeps_saving_disabled() {
         let f = h.state_mut().1.add_form().unwrap();
         f.email = format!("{name}@example.org");
         f.password = "wrong".into();
-        f.jmap_url = format!("http://127.0.0.1:{}", common::SW_HTTP);
+        f.jmap_url = format!("http://127.0.0.1:{}", common::sw_http());
     }
     h.run();
     h.get_by_label("test connection").click();
@@ -1356,7 +1355,7 @@ fn a_new_jmap_account_shows_its_folders_with_new_folder_last() {
         f.email = format!("{name}@example.org");
         f.username = name.clone();
         f.password = "secret".into();
-        f.jmap_url = format!("http://127.0.0.1:{}", common::SW_HTTP);
+        f.jmap_url = format!("http://127.0.0.1:{}", common::sw_http());
     }
     h.get_by_label("test connection").click();
     until(&mut h, "both steps ok", |s| {
