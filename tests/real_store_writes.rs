@@ -120,10 +120,6 @@ fn count(store: &RealStore, folder: ms::Folder) -> usize {
 }
 
 fn seeded(prefix: &str) -> (String, tempfile::TempDir, std::path::PathBuf) {
-    assert!(
-        common::greenmail(),
-        "docker is required for greenmail tests"
-    );
     let name = format!("{prefix}{}", std::process::id());
     common::create_greenmail_user(&name);
     let mut smtp = SmtpBackend::new(SmtpConfig::new(
@@ -165,6 +161,9 @@ fn flagged_on_server(name: &str, folder: &str) -> Option<bool> {
 
 #[test]
 fn queued_writes_show_at_once_survive_restart_and_drain_when_the_server_returns() {
+    if !common::greenmail() {
+        return;
+    }
     if !common::greenmail() {
         return;
     }
@@ -223,6 +222,9 @@ fn a_failed_body_fetch_is_retried_when_the_message_is_opened_again() {
     if !common::greenmail() {
         return;
     }
+    if !common::greenmail() {
+        return;
+    }
     let (name, _dir, path) = seeded("rr");
     let down = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
     let store = Store::open(&path, &[Unlock::Password("pw")]).unwrap();
@@ -254,6 +256,9 @@ fn sync_keeps_headers_only_and_opening_a_message_fetches_its_body() {
     if !common::greenmail() {
         return;
     }
+    if !common::greenmail() {
+        return;
+    }
     let (name, _dir, path) = seeded("rh");
     let online = open(&path, &name, 3143);
     until("synced", || count(&online, ms::Folder::Inbox) == 1);
@@ -269,6 +274,9 @@ fn sync_keeps_headers_only_and_opening_a_message_fetches_its_body() {
 
 #[test]
 fn server_wins_when_the_message_was_removed_before_the_push() {
+    if !common::greenmail() {
+        return;
+    }
     if !common::greenmail() {
         return;
     }
@@ -306,6 +314,9 @@ fn server_wins_when_the_message_was_removed_before_the_push() {
 
 #[test]
 fn server_changes_made_before_the_push_are_kept_and_local_changes_still_land() {
+    if !common::greenmail() {
+        return;
+    }
     if !common::greenmail() {
         return;
     }
@@ -350,6 +361,9 @@ fn server_changes_made_before_the_push_are_kept_and_local_changes_still_land() {
 
 #[test]
 fn archiving_without_an_archive_folder_creates_it() {
+    if !common::greenmail() {
+        return;
+    }
     if !common::greenmail() {
         return;
     }

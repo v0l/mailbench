@@ -7,10 +7,6 @@ use common::{GM_IMAP as IMAP, GM_IMAPS as IMAPS, GM_SMTP as SMTP, GM_SMTPS as SM
 
 fn user() -> String {
     static N: AtomicU32 = AtomicU32::new(0);
-    assert!(
-        common::greenmail(),
-        "docker is required for greenmail tests"
-    );
     let name = format!(
         "u{}x{}",
         std::process::id(),
@@ -75,6 +71,9 @@ async fn wait_for(imap: &mut dyn Backend, count: usize) -> Vec<u32> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn send_then_sync_into_sink() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     let mut s = smtp(&name);
     s.send(&mail(&name, "first")).await.unwrap();
@@ -105,6 +104,9 @@ async fn send_then_sync_into_sink() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn incremental_sync_picks_up_new_mail_flags_and_expunges() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     let mut s = smtp(&name);
     let mut i = imap(&name);
@@ -141,6 +143,9 @@ async fn incremental_sync_picks_up_new_mail_flags_and_expunges() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn interrupted_first_sync_resumes_without_refetching() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     let mut s = smtp(&name);
     for n in 0..5 {
@@ -171,6 +176,9 @@ async fn interrupted_first_sync_resumes_without_refetching() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn stale_uidvalidity_resets_folder() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     let mut s = smtp(&name);
     let mut i = imap(&name);
@@ -188,6 +196,9 @@ async fn stale_uidvalidity_resets_folder() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn fetch_returns_full_message() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     smtp(&name).send(&mail(&name, "fetch me")).await.unwrap();
     let mut i = imap(&name);
@@ -200,6 +211,9 @@ async fn fetch_returns_full_message() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn move_creates_message_in_destination_and_removes_source() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     smtp(&name).send(&mail(&name, "mover")).await.unwrap();
     let mut i = imap(&name);
@@ -215,6 +229,9 @@ async fn move_creates_message_in_destination_and_removes_source() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn search_passes_query_through() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     let mut s = smtp(&name);
     s.send(&mail(&name, "needle")).await.unwrap();
@@ -227,6 +244,9 @@ async fn search_passes_query_through() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn watch_reports_new_mail_via_idle() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     let mut i = imap(&name);
     assert!(i.capabilities().await.unwrap().idle);
@@ -247,6 +267,9 @@ async fn watch_reports_new_mail_via_idle() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn tls_connections_work_for_imap_and_smtp() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     let mut cfg = SmtpConfig::new("127.0.0.1", SMTPS, Security::Tls, auth(&name));
     cfg.accept_invalid_certs = true;
@@ -262,6 +285,9 @@ async fn tls_connections_work_for_imap_and_smtp() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn tls_rejects_untrusted_certificate_by_default() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     let cfg = ImapConfig::new("127.0.0.1", IMAPS, Security::Tls, auth(&name));
     assert!(ImapBackend::new(cfg).list_folders().await.is_err());
@@ -269,6 +295,9 @@ async fn tls_rejects_untrusted_certificate_by_default() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn bad_password_is_an_auth_error() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     let bad = Auth::Password {
         user: name,
@@ -280,6 +309,9 @@ async fn bad_password_is_an_auth_error() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn account_routes_send_to_smtp_and_reads_to_imap() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     let mut account = Account {
         mail: Box::new(imap(&name)),
@@ -292,6 +324,9 @@ async fn account_routes_send_to_smtp_and_reads_to_imap() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn smtp_backend_has_no_mail_access() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     assert!(matches!(
         smtp(&name).list_folders().await,
@@ -301,6 +336,9 @@ async fn smtp_backend_has_no_mail_access() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn smtp_rejects_message_without_recipients() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     let mut m = mail(&name, "x");
     m.to.clear();
@@ -309,6 +347,9 @@ async fn smtp_rejects_message_without_recipients() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn inline_image_arrives_as_related_part_with_matching_content_id() {
+    if !common::greenmail() {
+        return;
+    }
     let name = user();
     let img = image::RgbaImage::from_fn(6, 6, |x, y| {
         image::Rgba([(x * 40) as u8, (y * 40) as u8, 9, 255])

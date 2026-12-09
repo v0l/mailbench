@@ -7,4 +7,4 @@ with `common::sw_http()`, `common::sw_imap()` and `common::sw_smtp()`. The conta
 when the test process exits, even if it is killed.
 
 When docker is missing a test prints "docker missing, skipping" and returns early. Set
-`MAILBENCH_REQUIRE_DOCKER=1` (CI does) to make that a failure instead for the stalwart tests.
+`MAILBENCH_REQUIRE_DOCKER=1` (CI does) to make that a failure instead for every container target.

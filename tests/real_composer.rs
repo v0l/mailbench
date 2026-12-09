@@ -55,10 +55,6 @@ fn until(what: &str, mut cond: impl FnMut() -> bool) {
 }
 
 fn users(prefix: &str) -> (String, String) {
-    assert!(
-        common::greenmail(),
-        "docker is required for greenmail tests"
-    );
     let tag = format!("{prefix}{}", std::process::id());
     let (me, peer) = (format!("{tag}me"), format!("{tag}peer"));
     common::create_greenmail_user(&me);
@@ -127,6 +123,9 @@ fn first_inbox(real: &RealStore) -> ms::Message {
 
 #[test]
 fn reply_arrives_quoted_with_threading_headers_and_a_copy_lands_in_sent() {
+    if !common::greenmail() {
+        return;
+    }
     let (me, peer) = users("rc");
     seed(&me, &peer);
     let dir = tempfile::tempdir().unwrap();
@@ -173,6 +172,9 @@ fn reply_arrives_quoted_with_threading_headers_and_a_copy_lands_in_sent() {
 
 #[test]
 fn a_held_send_can_be_undone_and_is_not_delivered() {
+    if !common::greenmail() {
+        return;
+    }
     let (me, peer) = users("ru");
     let dir = tempfile::tempdir().unwrap();
     let mut real = open(&me, &dir);
@@ -195,6 +197,9 @@ fn a_held_send_can_be_undone_and_is_not_delivered() {
 
 #[test]
 fn a_held_send_goes_out_once_the_hold_passes() {
+    if !common::greenmail() {
+        return;
+    }
     let (me, peer) = users("rh");
     let dir = tempfile::tempdir().unwrap();
     let mut real = open(&me, &dir);
@@ -216,6 +221,9 @@ fn a_held_send_goes_out_once_the_hold_passes() {
 
 #[test]
 fn drafts_follow_the_server_and_are_replaced_in_place() {
+    if !common::greenmail() {
+        return;
+    }
     let (me, _peer) = users("rd");
     let dir = tempfile::tempdir().unwrap();
     let mut real = open(&me, &dir);
@@ -265,6 +273,9 @@ fn drafts_follow_the_server_and_are_replaced_in_place() {
 
 #[test]
 fn a_draft_from_the_server_reopens_in_the_composer() {
+    if !common::greenmail() {
+        return;
+    }
     let (me, _peer) = users("ro");
     let raw = format!(
         "From: {me}@localhost\r\nTo: Zed <zed@example.test>\r\nSubject: from another client\r\nMessage-ID: <other@client.test>\r\nIn-Reply-To: <parent@x.test>\r\nDate: Wed, 18 Nov 2026 10:31:00 +0000\r\n\r\ncontinue me\r\n"
@@ -313,6 +324,9 @@ fn a_draft_from_the_server_reopens_in_the_composer() {
 
 #[test]
 fn an_inline_image_survives_the_draft_undo_send_and_arrives_inline() {
+    if !common::greenmail() {
+        return;
+    }
     let (me, peer) = users("ri");
     let dir = tempfile::tempdir().unwrap();
     let mut real = open(&me, &dir);
@@ -372,6 +386,9 @@ fn an_inline_image_survives_the_draft_undo_send_and_arrives_inline() {
 
 #[test]
 fn an_attachment_round_trips_and_is_encrypted_while_queued() {
+    if !common::greenmail() {
+        return;
+    }
     let (me, peer) = users("ra");
     let dir = tempfile::tempdir().unwrap();
     let mut real = open(&me, &dir);
@@ -428,6 +445,9 @@ fn an_attachment_round_trips_and_is_encrypted_while_queued() {
 
 #[test]
 fn addresses_seen_in_synced_mail_and_sent_to_are_suggested() {
+    if !common::greenmail() {
+        return;
+    }
     let (me, peer) = users("rs");
     seed(&me, &peer);
     let dir = tempfile::tempdir().unwrap();
@@ -443,6 +463,9 @@ fn addresses_seen_in_synced_mail_and_sent_to_are_suggested() {
 fn kittest_formatted_message_reaches_the_server_with_both_parts() {
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
+    if !common::greenmail() {
+        return;
+    }
     let (me, peer) = users("fm");
     seed(&me, &peer);
     let dir = tempfile::tempdir().unwrap();
@@ -524,6 +547,9 @@ fn kittest_formatted_message_reaches_the_server_with_both_parts() {
 fn kittest_reply_through_the_composer_reaches_the_server_quoted() {
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
+    if !common::greenmail() {
+        return;
+    }
     let (me, peer) = users("rk");
     seed(&me, &peer);
     let dir = tempfile::tempdir().unwrap();
@@ -659,6 +685,9 @@ fn open_blind(me: &str, dir: &tempfile::TempDir) -> RealStore {
 
 #[test]
 fn snapshots_are_cleaned_even_when_the_server_search_by_message_id_finds_nothing() {
+    if !common::greenmail() {
+        return;
+    }
     let (me, _peer) = users("rb");
     let dir = tempfile::tempdir().unwrap();
     let mut real = open_blind(&me, &dir);
@@ -687,6 +716,9 @@ fn snapshots_are_cleaned_even_when_the_server_search_by_message_id_finds_nothing
 
 #[test]
 fn the_sent_message_is_one_conversation_with_one_card_after_autosaves_and_a_held_send() {
+    if !common::greenmail() {
+        return;
+    }
     let (me, peer) = users("rz");
     let dir = tempfile::tempdir().unwrap();
     let mut real = open(&me, &dir);
@@ -732,6 +764,9 @@ fn the_sent_message_is_one_conversation_with_one_card_after_autosaves_and_a_held
 
 #[test]
 fn autosaved_snapshots_leave_no_draft_behind_once_sent() {
+    if !common::greenmail() {
+        return;
+    }
     let (me, peer) = users("rq");
     let dir = tempfile::tempdir().unwrap();
     let mut real = open(&me, &dir);

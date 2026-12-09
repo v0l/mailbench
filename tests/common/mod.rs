@@ -33,6 +33,19 @@ pub fn docker_available() -> bool {
         .unwrap_or(false)
 }
 
+pub fn require_docker() -> bool {
+    std::env::var("MAILBENCH_REQUIRE_DOCKER").is_ok_and(|v| v == "1")
+}
+
+pub fn docker_missing(target: &str, required: bool) -> bool {
+    assert!(
+        !required,
+        "docker is required for {target} tests (MAILBENCH_REQUIRE_DOCKER=1)"
+    );
+    eprintln!("docker missing, skipping {target} test");
+    false
+}
+
 fn greenmail_ready() -> bool {
     Command::new("curl")
         .args([
@@ -113,8 +126,7 @@ pub fn greenmail() -> bool {
     }
     if !greenmail_ready() {
         if !docker_available() {
-            eprintln!("docker missing, skipping greenmail test");
-            return false;
+            return docker_missing("greenmail", require_docker());
         }
         clear_stopped("mailbench-greenmail");
         let _ = Command::new("docker")
@@ -155,8 +167,7 @@ pub fn dovecot() -> bool {
     }
     if !dovecot_ready() {
         if !docker_available() {
-            eprintln!("docker missing, skipping dovecot test");
-            return false;
+            return docker_missing("dovecot", require_docker());
         }
         let conf = format!(
             "{}/tests/fixtures/dovecot/dovecot.conf:/etc/dovecot/dovecot.conf:ro",
@@ -211,10 +222,6 @@ fn stalwart_ports() -> &'static StalwartPorts {
         .get()
         .and_then(|p| p.as_ref())
         .expect("call common::stalwart() first")
-}
-
-fn require_docker() -> bool {
-    std::env::var("MAILBENCH_REQUIRE_DOCKER").is_ok_and(|v| v == "1")
 }
 
 fn free_port() -> u16 {
@@ -343,11 +350,7 @@ fn stalwart_post(path: &str, body: &str) -> String {
 pub fn stalwart() -> bool {
     let started = STALWART.get_or_init(|| {
         if !docker_available() {
-            assert!(
-                !require_docker(),
-                "docker is required for stalwart tests (MAILBENCH_REQUIRE_DOCKER=1)"
-            );
-            eprintln!("docker missing, skipping stalwart test");
+            docker_missing("stalwart", require_docker());
             return None;
         }
         let ports = start_stalwart();
@@ -481,11 +484,7 @@ pub fn strfry() -> Option<String> {
     STRFRY
         .get_or_init(|| {
             if !docker_available() {
-                assert!(
-                    !require_docker(),
-                    "docker is required for strfry tests (MAILBENCH_REQUIRE_DOCKER=1)"
-                );
-                eprintln!("docker missing, skipping strfry test");
+                docker_missing("strfry", require_docker());
                 return None;
             }
             Some(start_strfry())
