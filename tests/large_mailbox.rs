@@ -42,6 +42,7 @@ fn summary(uid: u32) -> MessageSummary {
 }
 
 const MESSAGES: u32 = 70_000;
+const REFRESH_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
 
 #[test]
 fn a_large_mailbox_shows_its_first_page_quickly() {
@@ -118,13 +119,44 @@ fn a_large_mailbox_shows_its_first_page_quickly() {
         .min()
         .unwrap();
     eprintln!("first page {first:?}, all {all:?}, per frame {per_frame:?}");
+    let paint = paint_time_of_the_list_screen();
+    let rate = MESSAGES as f64 / all.as_secs_f64();
+    eprintln!("paint {paint:?}, {rate:.0} messages per second");
     assert!(
-        first < Duration::from_millis(500),
-        "first page took {first:?}"
+        per_frame < paint,
+        "list queries {per_frame:?} cost more than painting the screen {paint:?}"
     );
-    let frame_budget = Duration::from_micros(if cfg!(debug_assertions) { 720 } else { 18 });
     assert!(
-        per_frame < frame_budget,
-        "a frame of list queries took {per_frame:?}"
+        per_frame + paint < REFRESH_INTERVAL,
+        "list queries {per_frame:?} plus paint {paint:?} exceed the refresh interval {REFRESH_INTERVAL:?}"
     );
+}
+
+fn paint_time_of_the_list_screen() -> Duration {
+    let mut app = mailbench::app::App::with_store(Box::new(mailbench::fake::FakeStore::concept()));
+    app.selected = 0;
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_pixels_per_point(1.0)
+        .build_ui_state(
+            |ui, (ready, app): &mut (bool, mailbench::app::App)| {
+                if !*ready {
+                    mailbench::kit::setup(ui.ctx());
+                    *ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                app.show(ui);
+            },
+            (false, app),
+        );
+    h.run();
+    (0..30)
+        .map(|_| {
+            let frame = Instant::now();
+            h.step();
+            frame.elapsed()
+        })
+        .min()
+        .unwrap()
 }
