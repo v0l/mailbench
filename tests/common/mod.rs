@@ -344,35 +344,99 @@ pub fn stalwart() -> bool {
     true
 }
 
-pub const STRFRY_PORT: u16 = 7777;
+const STRFRY_READY_DEADLINE: Duration = Duration::from_secs(30);
 
-fn strfry_ready() -> bool {
-    TcpStream::connect_timeout(
-        &format!("127.0.0.1:{STRFRY_PORT}").parse().unwrap(),
+fn strfry_ready(port: u16) -> bool {
+    let Ok(mut s) = TcpStream::connect_timeout(
+        &format!("127.0.0.1:{port}").parse().unwrap(),
         Duration::from_secs(1),
-    )
-    .is_ok()
+    ) else {
+        return false;
+    };
+    let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+    let request = format!(
+        "GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+    );
+    if s.write_all(request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 64];
+    matches!(s.read(&mut buf), Ok(n) if buf[..n].starts_with(b"HTTP/1.1 101"))
 }
 
-pub fn strfry() -> Option<String> {
-    static LOCK: OnceLock<Mutex<bool>> = OnceLock::new();
-    let mut ok = LOCK
-        .get_or_init(|| Mutex::new(false))
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    if !*ok && !strfry_ready() {
-        if !docker_available() {
-            eprintln!("docker missing, skipping strfry test");
-            return None;
-        }
-        let publish = format!("127.0.0.1:{STRFRY_PORT}:7777");
-        let _ = Command::new("docker")
-            .args(["run", "-d", "--rm", "--name", "mailbench-strfry", "-p", &publish, "--entrypoint", "sh", "ghcr.io/hoytech/strfry:latest", "-c", "sed -i 's/bind = \"127.0.0.1\"/bind = \"0.0.0.0\"/; s|serviceUrl = \"\"|serviceUrl = \"ws://127.0.0.1:7777\"|' strfry.conf && exec ./strfry relay"])
-            .output();
-        wait("strfry", strfry_ready);
+fn container_logs(name: &str) -> String {
+    Command::new("docker")
+        .args(["logs", name])
+        .output()
+        .map(|o| {
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            )
+        })
+        .unwrap_or_default()
+}
+
+fn start_strfry() -> String {
+    let port = free_port();
+    let name = format!("mailbench-strfry-{}", std::process::id());
+    let guard = ContainerGuard(name.clone());
+    let script = format!(
+        "sed -i 's/bind = \"127.0.0.1\"/bind = \"0.0.0.0\"/; s|serviceUrl = \"\"|serviceUrl = \"ws://127.0.0.1:{port}\"|' strfry.conf && exec ./strfry relay"
+    );
+    let out = Command::new("docker")
+        .args([
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            &name,
+            "-p",
+            &format!("127.0.0.1:{port}:7777"),
+            "--entrypoint",
+            "sh",
+            "ghcr.io/hoytech/strfry:latest",
+            "-c",
+            &script,
+        ])
+        .output()
+        .expect("docker run");
+    assert!(
+        out.status.success(),
+        "docker run failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    remove_when_process_exits(&name);
+    let deadline = Instant::now() + STRFRY_READY_DEADLINE;
+    while !strfry_ready(port) {
+        assert!(
+            Instant::now() < deadline,
+            "strfry did not accept a websocket handshake in {STRFRY_READY_DEADLINE:?}; docker logs:\n{}",
+            container_logs(&name)
+        );
+        std::thread::sleep(Duration::from_millis(100));
     }
-    *ok = true;
-    Some(format!("ws://127.0.0.1:{STRFRY_PORT}"))
+    std::mem::forget(guard);
+    format!("ws://127.0.0.1:{port}")
+}
+
+static STRFRY: OnceLock<Option<String>> = OnceLock::new();
+
+pub fn strfry() -> Option<String> {
+    STRFRY
+        .get_or_init(|| {
+            if !docker_available() {
+                assert!(
+                    !require_docker(),
+                    "docker is required for strfry tests (MAILBENCH_REQUIRE_DOCKER=1)"
+                );
+                eprintln!("docker missing, skipping strfry test");
+                return None;
+            }
+            Some(start_strfry())
+        })
+        .clone()
 }
 
 pub fn create_stalwart_user(name: &str) {
