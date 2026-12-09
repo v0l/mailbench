@@ -15,6 +15,8 @@ fn image(key: &str) -> &'static str {
         .unwrap_or_else(|| panic!("no image {key} in tests/fixtures/images.env"))
 }
 
+pub const REFRESH_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
+
 pub const GM_IMAP: u16 = 3143;
 pub const GM_IMAPS: u16 = 3993;
 pub const GM_SMTP: u16 = 3025;

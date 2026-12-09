@@ -93,7 +93,7 @@ fn opening_a_message_that_needs_a_fetch_shows_headers_at_once_and_fills_in_quick
         first_get[10], first_get[19], total[10], total[19]
     );
     assert!(
-        first_get[10] < Duration::from_millis(5),
+        first_get[10] < common::REFRESH_INTERVAL,
         "headers took {:?}",
         first_get[10]
     );

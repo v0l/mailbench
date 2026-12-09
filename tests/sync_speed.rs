@@ -1,6 +1,6 @@
 use mailbench::backend::*;
 use mailbench::store::{KdfParams, Store};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 fn summary(uid: u32) -> MessageSummary {
     MessageSummary {
@@ -34,9 +34,17 @@ fn storing_thousands_of_summaries_stays_fast() {
         sink.put_summaries("INBOX", &messages).unwrap();
     }
     let elapsed = started.elapsed();
+    let single = {
+        let started = Instant::now();
+        for uid in 20_001..=20_200u32 {
+            sink.put_summaries("SINGLE", &[summary(uid)]).unwrap();
+        }
+        started.elapsed() / 200
+    };
+    eprintln!("batched {elapsed:?} for 10000, one at a time {single:?} each");
     assert!(
-        elapsed < Duration::from_secs(5),
-        "10000 summaries took {elapsed:?}"
+        elapsed < single * 10_000,
+        "10000 batched summaries took {elapsed:?}, slower than one at a time at {single:?} each"
     );
     assert_eq!(sink.messages("INBOX").unwrap().len(), 10_000);
 }

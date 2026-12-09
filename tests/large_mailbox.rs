@@ -4,6 +4,9 @@ use mailbench::real::{AccountSetup, RealStore};
 use mailbench::store::{KdfParams, Store, Unlock};
 use std::time::{Duration, Instant};
 
+mod common;
+use common::REFRESH_INTERVAL;
+
 struct Offline;
 
 #[async_trait::async_trait]
@@ -42,7 +45,6 @@ fn summary(uid: u32) -> MessageSummary {
 }
 
 const MESSAGES: u32 = 70_000;
-const REFRESH_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
 
 #[test]
 fn a_large_mailbox_shows_its_first_page_quickly() {

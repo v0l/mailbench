@@ -4,6 +4,8 @@ use mailbench::real::{AccountSetup, RealStore};
 use mailbench::store::{KdfParams, Store, Unlock};
 use std::time::{Duration, Instant};
 
+mod common;
+
 struct Offline;
 
 #[async_trait::async_trait]
@@ -143,7 +145,7 @@ fn opening_a_stored_message_in_a_large_mailbox_is_fast() {
     let best = p95s.iter().min().copied().unwrap();
     eprintln!("open p95 per round {p95s:?}");
     assert!(
-        best < Duration::from_millis(50),
+        best < common::REFRESH_INTERVAL,
         "opening a stored message took {best:?} at p95"
     );
 }
