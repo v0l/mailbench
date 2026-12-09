@@ -6,6 +6,15 @@ use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+const IMAGES: &str = include_str!("../fixtures/images.env");
+
+fn image(key: &str) -> &'static str {
+    IMAGES
+        .lines()
+        .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+        .unwrap_or_else(|| panic!("no image {key} in tests/fixtures/images.env"))
+}
+
 pub const GM_IMAP: u16 = 3143;
 pub const GM_IMAPS: u16 = 3993;
 pub const GM_SMTP: u16 = 3025;
@@ -75,12 +84,20 @@ fn dovecot_ready() -> bool {
         && TcpStream::connect(("127.0.0.1", DC_IMAPS)).is_ok()
 }
 
-fn wait(what: &str, ready: fn() -> bool) {
+fn wait(what: &str, container: &str, ready: fn() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(90);
     while !ready() {
-        assert!(Instant::now() < deadline, "{what} did not become ready");
+        assert!(
+            Instant::now() < deadline,
+            "{what} did not become ready\n{}",
+            container_report(container)
+        );
         std::thread::sleep(Duration::from_millis(300));
     }
+}
+
+fn clear_stopped(name: &str) {
+    let _ = Command::new("docker").args(["rm", name]).output();
 }
 
 pub fn greenmail() -> bool {
@@ -97,11 +114,11 @@ pub fn greenmail() -> bool {
             eprintln!("docker missing, skipping greenmail test");
             return false;
         }
+        clear_stopped("mailbench-greenmail");
         let _ = Command::new("docker")
             .args([
                 "run",
                 "-d",
-                "--rm",
                 "--name",
                 "mailbench-greenmail",
                 "-p",
@@ -116,10 +133,10 @@ pub fn greenmail() -> bool {
                 "127.0.0.1:8080:8080",
                 "-e",
                 "GREENMAIL_OPTS=-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0",
-                "greenmail/standalone:2.1.3",
+                image("GREENMAIL_IMAGE"),
             ])
             .output();
-        wait("greenmail", greenmail_ready);
+        wait("greenmail", "mailbench-greenmail", greenmail_ready);
     }
     *ok = true;
     true
@@ -143,11 +160,11 @@ pub fn dovecot() -> bool {
             "{}/tests/fixtures/dovecot/dovecot.conf:/etc/dovecot/dovecot.conf:ro",
             env!("CARGO_MANIFEST_DIR")
         );
+        clear_stopped("mailbench-dovecot");
         let _ = Command::new("docker")
             .args([
                 "run",
                 "-d",
-                "--rm",
                 "--name",
                 "mailbench-dovecot",
                 "-p",
@@ -156,10 +173,10 @@ pub fn dovecot() -> bool {
                 "127.0.0.1:3994:993",
                 "-v",
                 &conf,
-                "dovecot/dovecot:2.3-latest",
+                image("DOVECOT_IMAGE"),
             ])
             .output();
-        wait("dovecot", dovecot_ready);
+        wait("dovecot", "mailbench-dovecot", dovecot_ready);
     }
     *ok = true;
     true
@@ -251,7 +268,6 @@ fn start_stalwart() -> StalwartPorts {
         .args([
             "run",
             "-d",
-            "--rm",
             "--name",
             &name,
             "-p",
@@ -262,7 +278,7 @@ fn start_stalwart() -> StalwartPorts {
             &format!("127.0.0.1:{}:25", ports.smtp),
             "-v",
             &conf,
-            "stalwartlabs/stalwart:v0.13",
+            image("STALWART_IMAGE"),
         ])
         .output()
         .expect("docker run");
@@ -274,7 +290,11 @@ fn start_stalwart() -> StalwartPorts {
     remove_when_process_exits(&name);
     let deadline = Instant::now() + Duration::from_secs(90);
     while !stalwart_ready(ports.http) {
-        assert!(Instant::now() < deadline, "stalwart did not become ready");
+        assert!(
+            Instant::now() < deadline,
+            "stalwart did not become ready\n{}",
+            container_report(&name)
+        );
         std::thread::sleep(Duration::from_millis(300));
     }
     std::mem::forget(guard);
@@ -378,27 +398,59 @@ fn container_logs(name: &str) -> String {
         .unwrap_or_default()
 }
 
+fn container_report(name: &str) -> String {
+    let state = Command::new("docker")
+        .args([
+            "inspect",
+            "--format",
+            "{{.State.Status}} {{.State.ExitCode}} {{.State.Error}}",
+            name,
+        ])
+        .output()
+        .map(|o| {
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            )
+        })
+        .unwrap_or_default();
+    format!(
+        "container {name} state: {}\ndocker logs:\n{}",
+        state.trim(),
+        container_logs(name)
+    )
+}
+
 fn start_strfry() -> String {
     let port = free_port();
     let name = format!("mailbench-strfry-{}", std::process::id());
     let guard = ContainerGuard(name.clone());
-    let script = format!(
-        "sed -i 's/bind = \"127.0.0.1\"/bind = \"0.0.0.0\"/; s|serviceUrl = \"\"|serviceUrl = \"ws://127.0.0.1:{port}\"|' strfry.conf && exec ./strfry relay"
-    );
+    let conf_path = std::env::temp_dir().join(format!("{name}.conf"));
+    let template = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/strfry/strfry.conf"
+    ))
+    .unwrap();
+    std::fs::write(
+        &conf_path,
+        template.replace("SERVICE_URL", &format!("ws://127.0.0.1:{port}")),
+    )
+    .unwrap();
+    let conf = format!("{}:/etc/strfry.conf:ro", conf_path.display());
     let out = Command::new("docker")
         .args([
             "run",
             "-d",
-            "--rm",
             "--name",
             &name,
             "-p",
             &format!("127.0.0.1:{port}:7777"),
-            "--entrypoint",
-            "sh",
-            "ghcr.io/hoytech/strfry:latest",
-            "-c",
-            &script,
+            "-v",
+            &conf,
+            image("STRFRY_IMAGE"),
+            "--config=/etc/strfry.conf",
+            "relay",
         ])
         .output()
         .expect("docker run");
@@ -412,8 +464,8 @@ fn start_strfry() -> String {
     while !strfry_ready(port) {
         assert!(
             Instant::now() < deadline,
-            "strfry did not accept a websocket handshake in {STRFRY_READY_DEADLINE:?}; docker logs:\n{}",
-            container_logs(&name)
+            "strfry did not accept a websocket handshake in {STRFRY_READY_DEADLINE:?}\n{}",
+            container_report(&name)
         );
         std::thread::sleep(Duration::from_millis(100));
     }
