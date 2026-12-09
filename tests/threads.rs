@@ -111,7 +111,10 @@ fn a_reply_in_sent_joins_the_inbox_thread_as_one_row() {
     let inbox = Query::new(ms::Folder::Inbox);
     let started = Instant::now();
     while real.counts(&inbox).all < 2 || real.counts(&Query::new(ms::Folder::Sent)).all < 1 {
-        assert!(started.elapsed() < Duration::from_secs(30), "never loaded");
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "never loaded within the hang limit"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
     let page = real.list(&inbox, 0, 10);

@@ -99,7 +99,10 @@ fn first(real: &RealStore, folder: ms::Folder) -> ms::Summary {
     let query = Query::new(folder);
     let started = Instant::now();
     while real.counts(&query).all < 1 {
-        assert!(started.elapsed() < Duration::from_secs(30), "never loaded");
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "never loaded within the hang limit"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
     real.list(&query, 0, 10).items.remove(0)

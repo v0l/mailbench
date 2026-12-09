@@ -81,7 +81,10 @@ fn cards(messages: Vec<MessageSummary>) -> Vec<Vec<String>> {
     let query = Query::new(ms::Folder::Sent);
     let started = Instant::now();
     while real.counts(&query).all < 1 {
-        assert!(started.elapsed() < Duration::from_secs(30), "never loaded");
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "never loaded within the hang limit"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
     let page = real.list(&query, 0, 10);

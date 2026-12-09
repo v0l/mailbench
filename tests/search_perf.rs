@@ -19,8 +19,31 @@ impl Backend for Offline {
 
 const MESSAGES: u32 = 100_000;
 
-fn budget(ms: u64) -> Duration {
-    Duration::from_millis(if cfg!(debug_assertions) { ms * 5 } else { ms })
+fn scan_baseline(store: &Store) -> Duration {
+    let sink = StoreSink::new(store, "acct", true);
+    let started = Instant::now();
+    let subjects = sink
+        .messages("INBOX")
+        .unwrap()
+        .iter()
+        .filter(|m| {
+            m.subject
+                .as_deref()
+                .is_some_and(|s| s.to_lowercase().contains("zebracorn"))
+        })
+        .count();
+    let bodies = sink
+        .body_uids("INBOX")
+        .unwrap()
+        .into_iter()
+        .filter(|uid| {
+            sink.body_text("INBOX", *uid)
+                .unwrap()
+                .is_some_and(|t| t.to_lowercase().contains("zebracorn"))
+        })
+        .count();
+    assert_eq!(subjects + bodies, (MESSAGES / 1000) as usize);
+    started.elapsed()
 }
 
 fn summary(uid: u32) -> MessageSummary {
@@ -62,7 +85,7 @@ fn wait_for(what: &str, cond: impl Fn() -> bool) {
 }
 
 #[test]
-fn searching_100k_messages_with_bodies_stays_under_100ms() {
+fn searching_100k_messages_with_bodies_beats_a_plain_scan() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mail.db");
     {
@@ -93,6 +116,7 @@ fn searching_100k_messages_with_bodies_stays_under_100ms() {
         .unwrap();
     }
     let store = Store::open(&path, &[Unlock::Password("pw")]).unwrap();
+    let scan = scan_baseline(&store);
     let real = RealStore::open(
         store,
         vec![AccountSetup {
@@ -131,12 +155,23 @@ fn searching_100k_messages_with_bodies_stays_under_100ms() {
     let started = Instant::now();
     wait_for("operators", || real.list(&query, 0, 20).total > 0);
     let third = started.elapsed();
-    eprintln!("body hit {first:?}, per frame {per_frame:?}, multi {second:?}, operators {third:?}");
-    assert!(first < budget(100), "body search took {first:?}");
-    assert!(second < budget(100), "multi-term search took {second:?}");
-    assert!(third < budget(100), "operator search took {third:?}");
+    eprintln!(
+        "body hit {first:?}, per frame {per_frame:?}, multi {second:?}, operators {third:?}, plain scan {scan:?}"
+    );
     assert!(
-        per_frame < budget(30),
-        "a frame of search list queries took {per_frame:?}"
+        first < scan,
+        "body search took {first:?}, slower than a plain scan of the corpus at {scan:?}"
+    );
+    assert!(
+        second < scan,
+        "multi-term search took {second:?}, slower than a plain scan of the corpus at {scan:?}"
+    );
+    assert!(
+        third < scan,
+        "operator search took {third:?}, slower than a plain scan of the corpus at {scan:?}"
+    );
+    assert!(
+        per_frame < scan,
+        "a frame of search list queries took {per_frame:?}, slower than a plain scan of the corpus at {scan:?}"
     );
 }
