@@ -6,13 +6,29 @@ use std::sync::{Mutex, OnceLock};
 
 pub const LEVEL_ENV: &str = "MAILBENCH_LOG";
 pub const LEVELS: [&str; 5] = ["error", "warn", "info", "debug", "trace"];
-const KEEP: u32 = 4;
+const DEFAULT_KEEP: u32 = 4;
 const NONCE_LEN: usize = 24;
 const SEAL_AAD: &[u8] = b"mailbench log v1";
 const PATTERN: &str = "{d(%Y-%m-%dT%H:%M:%S%.3fZ)} {h({l})} {f}:{L} {m}{n}";
 const KEY_KIND: &str = "settings";
 const KEY_ID: &str = "log-key";
-const MAX_BYTES: u64 = 8 * 1024 * 1024;
+const BYTES_PER_SYNC: u64 = 128 * 1024;
+
+pub fn keep_from_env() -> u32 {
+    std::env::var("MAILBENCH_LOG_KEEP")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|v| *v > 0)
+        .unwrap_or(DEFAULT_KEEP)
+}
+
+pub fn max_bytes_from_env() -> u64 {
+    std::env::var("MAILBENCH_LOG_MAX_BYTES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|v| *v > 0)
+        .unwrap_or(BYTES_PER_SYNC)
+}
 
 static LEVEL: OnceLock<Mutex<Level>> = OnceLock::new();
 static HANDLE: OnceLock<Mutex<Option<log4rs::Handle>>> = OnceLock::new();
@@ -114,9 +130,9 @@ fn rotated_plain_pattern(dir: &Path) -> String {
     format!("{parent}/log.{{}}.plain")
 }
 
-fn rotated_plain_paths(dir: &Path) -> Vec<PathBuf> {
+fn rotated_plain_paths(dir: &Path, keep: u32) -> Vec<PathBuf> {
     let pattern = rotated_plain_pattern(dir);
-    (1..=KEEP)
+    (1..=keep)
         .map(|i| PathBuf::from(pattern.replace("{}", &i.to_string())))
         .collect()
 }
@@ -176,7 +192,7 @@ fn seal_file(from: &Path, to: &Path, key: &[u8; 32]) -> std::io::Result<()> {
 
 pub fn plain_files(dir: &Path) -> Vec<PathBuf> {
     let mut out = vec![plain_path(dir)];
-    out.extend(rotated_plain_paths(dir));
+    out.extend(rotated_plain_paths(dir, keep_from_env()));
     out
 }
 
@@ -231,16 +247,13 @@ pub fn install_panic_hook() {
 
 fn rolling_appender(dir: &Path) -> std::io::Result<log4rs::append::rolling_file::RollingFileAppender> {
     let plain = plain_path(dir);
+    let keep = keep_from_env();
     let pattern = log4rs::encode::pattern::PatternEncoder::new(PATTERN);
     let roller = log4rs::append::rolling_file::policy::compound::roll::fixed_window::FixedWindowRoller::builder()
-        .build(&rotated_plain_pattern(dir), KEEP)
+        .build(&rotated_plain_pattern(dir), keep)
         .expect("the rotation pattern is valid");
     let trigger = log4rs::append::rolling_file::policy::compound::trigger::size::SizeTrigger::new(
-        std::env::var("MAILBENCH_LOG_MAX_BYTES")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .filter(|v| *v > 0)
-            .unwrap_or(MAX_BYTES),
+        max_bytes_from_env(),
     );
     let policy = log4rs::append::rolling_file::policy::compound::CompoundPolicy::new(
         Box::new(trigger),
@@ -400,11 +413,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let pattern = rotated_plain_pattern(dir.path());
         assert!(pattern.contains("{}"));
-        let paths = rotated_plain_paths(dir.path());
-        assert_eq!(paths.len(), KEEP as usize);
+        let keep = keep_from_env();
+        let paths = rotated_plain_paths(dir.path(), keep);
+        assert_eq!(paths.len(), keep as usize);
         let mut seen = std::collections::HashSet::new();
         for p in &paths {
             assert!(seen.insert(p.clone()), "{p:?} repeats");
         }
+    }
+
+    #[test]
+    fn the_cap_is_a_measured_sync_not_a_guess() {
+        assert_eq!(max_bytes_from_env(), BYTES_PER_SYNC);
+        assert_eq!(keep_from_env(), DEFAULT_KEEP);
     }
 }
