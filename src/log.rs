@@ -17,6 +17,7 @@ const MAX_BYTES: u64 = 8 * 1024 * 1024;
 static LEVEL: OnceLock<Mutex<Level>> = OnceLock::new();
 static HANDLE: OnceLock<Mutex<Option<log4rs::Handle>>> = OnceLock::new();
 static KEY: OnceLock<Mutex<Option<[u8; 32]>>> = OnceLock::new();
+pub const REDACTED: &str = "async_imap::imap_stream";
 
 fn level_cell() -> &'static Mutex<Level> {
     LEVEL.get_or_init(|| Mutex::new(level_from_env().unwrap_or(Level::Info)))
@@ -126,6 +127,10 @@ fn random_nonce() -> [u8; NONCE_LEN] {
     let mut n = [0u8; NONCE_LEN];
     rand::rngs::OsRng.fill_bytes(&mut n);
     n
+}
+
+pub fn plain_path_for(dir: &Path) -> PathBuf {
+    plain_path(dir)
 }
 
 fn seal_bytes(key: &[u8; 32], plain: &[u8]) -> Vec<u8> {
@@ -251,49 +256,63 @@ fn rolling_appender(dir: &Path) -> std::io::Result<log4rs::append::rolling_file:
 
 pub fn init(key: [u8; 32]) {
     let dir = crate::shell::default_data_dir();
-    let _ = std::fs::create_dir_all(log_dir(&dir));
-    let appender = match rolling_appender(&dir) {
-        Ok(appender) => appender,
-        Err(e) => {
-            log::error!("the log file could not be opened: {e}");
-            return;
-        }
-    };
-    let config = match log4rs::Config::builder()
-        .appender(
-            log4rs::config::Appender::builder()
-                .build("mailbench", Box::new(appender)),
+    init_with(&dir, key, current_level().to_level_filter(), Vec::new())
+        .unwrap_or_else(|e| log::error!("the log could not start: {e}"));
+}
+
+pub fn init_with(
+    dir: &Path,
+    key: [u8; 32],
+    level: LevelFilter,
+    extra: Vec<log4rs::config::Appender>,
+) -> Result<(), String> {
+    let _ = std::fs::create_dir_all(log_dir(dir));
+    let appender = rolling_appender(dir).map_err(|e| format!("the log file could not be opened: {e}"))?;
+    let mut root = log4rs::config::Root::builder()
+        .appender("mailbench")
+        .build(level);
+    if !extra.is_empty() {
+        root = log4rs::config::Root::builder()
+            .appender("mailbench")
+            .appender("capture")
+            .build(level);
+    }
+    let mut builder = log4rs::Config::builder()
+        .appender(log4rs::config::Appender::builder().build("mailbench", Box::new(appender)));
+    for appender in extra {
+        builder = builder.appender(appender);
+    }
+    let config = builder
+        .logger(
+            log4rs::config::Logger::builder()
+                .additive(false)
+                .build(REDACTED, log::LevelFilter::Off),
         )
-        .build(
-            log4rs::config::Root::builder()
-                .appender("mailbench")
-                .build(current_level().to_level_filter()),
-        )
-    {
-        Ok(config) => config,
-        Err(e) => {
-            log::error!("the log config could not be built: {e}");
-            return;
-        }
-    };
+        .build(root)
+        .map_err(|e| format!("the log config could not be built: {e}"))?;
     match log4rs::init_config(config) {
         Ok(handle) => {
             let cell = HANDLE.get_or_init(|| Mutex::new(None));
             *cell.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);
         }
-        Err(e) => log::error!("the log could not start: {e}"),
+        Err(e) => return Err(format!("the log could not start: {e}")),
     }
     *key_cell().lock().unwrap_or_else(|e| e.into_inner()) = Some(key);
+    Ok(())
 }
 
 pub fn seal() {
     let dir = crate::shell::default_data_dir();
+    seal_in(&dir);
+}
+
+pub fn seal_in(dir: &Path) {
     let key = {
         let cell = key_cell().lock().unwrap_or_else(|e| e.into_inner());
         cell.as_ref().copied()
     };
     if let Some(key) = key
-        && let Err(e) = seal_all(&dir, &key)
+        && let Err(e) = seal_all(dir, &key)
     {
         log::error!("the log could not be sealed: {e}");
     }

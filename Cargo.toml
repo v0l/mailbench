@@ -75,6 +75,7 @@ tempfile = "3"
 egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.22"
+anyhow = "1.0.105"
 
 [profile.release]
 opt-level = 3
