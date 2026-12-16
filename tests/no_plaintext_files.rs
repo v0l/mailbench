@@ -16,6 +16,7 @@ const RECIPIENT: &str = "recipient-quokka@example.test";
 fn allowed(name: &str) -> bool {
     matches!(name, "mail.db" | "mail.db-wal" | "mail.db-shm")
         || name.ends_with(".sealed")
+        || name.starts_with("log")
         || name == "mcp.lock"
 }
 
