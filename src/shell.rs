@@ -3,6 +3,7 @@ use crate::app::App;
 use crate::autodetect::{self, Detected, Net, Provider, ServerSettings};
 use crate::backend::Security;
 use crate::kit::{form_footer, header_frame, pane_fill, title};
+use crate::log as applog;
 use crate::oauth;
 use crate::real::RealStore;
 use crate::store::{KdfParams, Keychain, Store, StoreError, Unlock};
@@ -1388,6 +1389,7 @@ impl Shell {
         if methods.keychain {
             match Store::open(&db, &[Unlock::Keychain(&*self.keychain)]) {
                 Ok(store) => {
+                    self.seed_if_asked(&store);
                     self.opened(store);
                     return;
                 }
@@ -1406,8 +1408,26 @@ impl Shell {
         self.screen = Screen::Unlock(UnlockForm::new(None, note, methods.password));
     }
 
+    fn seed_if_asked(&mut self, store: &Store) {
+        match crate::seed::run(&self.dir, store) {
+            Ok(notes) if !notes.is_empty() => {
+                log::info!("seed file applied: {}", notes.join(", "));
+            }
+            Ok(_) => {}
+            Err(e) => log::warn!("the seed file was not applied: {e}"),
+        }
+    }
+
     fn opened(&mut self, store: Store) {
         let accounts = accounts::mail_accounts(&store);
+        match applog::store_key(&store) {
+            Ok(key) => applog::init(key),
+            Err(e) => log::warn!("the log key could not be read: {e}"),
+        }
+        if let Some(level) = applog::level_from_store(&store) {
+            applog::set_level(level);
+        }
+        log::info!("mailbench {} started", env!("CARGO_PKG_VERSION"));
         self.store = Some(store);
         if accounts.is_empty() {
             self.screen = Screen::Add(Box::new(AddForm::new(true)), None);
@@ -1599,7 +1619,10 @@ impl Shell {
         };
         form.working = None;
         match result {
-            Ok(store) => self.opened(store),
+            Ok(store) => {
+                self.seed_if_asked(&store);
+                self.opened(store);
+            }
             Err(StoreError::WrongKey) => {
                 form.error = Some("Wrong password. Try again.".into());
                 form.password.clear();
@@ -1731,6 +1754,7 @@ impl Shell {
 impl Drop for Shell {
     fn drop(&mut self) {
         crate::attach::wipe_open_dir(&self.open_dir);
+        crate::log::seal();
     }
 }
 

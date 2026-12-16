@@ -847,7 +847,7 @@ impl Shared {
         };
         if std::env::var_os("MAILBENCH_OPEN_LOG").is_some() {
             let end = started.elapsed();
-            eprintln!(
+            log::debug!(
                 "open id={} store_read={:?} open_body={:?} headers_spoof={:?} pgp={:?} total={:?}",
                 e.id,
                 read,
@@ -1853,7 +1853,7 @@ fn builder(shared: Arc<Shared>) {
                 window = (std::time::Instant::now(), 0);
             }
             window.1 += 1;
-            eprintln!(
+            log::debug!(
                 "mailbench build #{} in window {} took {:?} reason {}",
                 shared.builds.load(Ordering::SeqCst),
                 window.1,

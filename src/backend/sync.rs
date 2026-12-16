@@ -76,6 +76,23 @@ pub async fn sync_folder_into<S: SyncSink + ?Sized>(
     filter: &SyncFilter,
     report: &mut SyncReport,
 ) -> Result<()> {
+    let started = std::time::Instant::now();
+    let result = sync_folder_inner(backend, sink, folder, filter, report).await;
+    log::debug!(
+        "sync folder {} {}ms",
+        folder,
+        started.elapsed().as_millis()
+    );
+    result
+}
+
+async fn sync_folder_inner<S: SyncSink + ?Sized>(
+    backend: &mut dyn Backend,
+    sink: &mut S,
+    folder: &str,
+    filter: &SyncFilter,
+    report: &mut SyncReport,
+) -> Result<()> {
     let state = backend.open_folder(folder).await?;
     let stored = sink.sync_token(folder)?;
     let valid = stored.filter(|t| t.uid_validity == state.token.uid_validity);
@@ -153,6 +170,27 @@ pub async fn sync_account<S: SyncSink + ?Sized>(
 }
 
 pub async fn sync_account_with<S: SyncSink + ?Sized>(
+    backend: &mut dyn Backend,
+    sink: &mut S,
+    filter: &SyncFilter,
+) -> Result<SyncReport> {
+    let started = std::time::Instant::now();
+    let result = sync_account_inner(backend, sink, filter).await;
+    match &result {
+        Ok(report) => log::info!(
+            "sync done folders={} added={} flags={} resets={} in {}ms",
+            report.folders,
+            report.added,
+            report.flag_changes,
+            report.resets,
+            started.elapsed().as_millis()
+        ),
+        Err(e) => log::warn!("sync failed after {}ms: {e}", started.elapsed().as_millis()),
+    }
+    result
+}
+
+async fn sync_account_inner<S: SyncSink + ?Sized>(
     backend: &mut dyn Backend,
     sink: &mut S,
     filter: &SyncFilter,

@@ -553,7 +553,7 @@ async fn drop_sent_drafts(
         }
     }
     if cleaned > 0 {
-        eprintln!("sync {account}: dropped {cleaned} drafts that were already sent");
+        log::info!("sync {account}: dropped {cleaned} drafts that were already sent");
     }
     cleaned
 }
@@ -599,7 +599,7 @@ pub(super) async fn serve_fetches(
                 .map(|_| super::display::has_attachments(&raw))
         });
         if std::env::var_os("MAILBENCH_OPEN_LOG").is_some() {
-            eprintln!(
+            log::debug!(
                 "fetch id={} queue_wait={:?} server_round_trip={:?} stored={:?}",
                 req.id,
                 wait,

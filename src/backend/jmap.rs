@@ -389,6 +389,71 @@ impl JmapBackend {
         }
     }
 
+    async fn send_inner(&mut self, message: &OutgoingMessage) -> Result<()> {
+        let recipients: Vec<&Address> = message
+            .to
+            .iter()
+            .chain(&message.cc)
+            .chain(&message.bcc)
+            .collect();
+        if recipients.is_empty() {
+            return Err(BackendError::Protocol("no recipients".into()));
+        }
+        let raw = render_message(message, false)?;
+        let identity = self.identity_for(&message.from.address).await?;
+        let drafts = self.mailbox_with_role(FolderRole::Drafts).await?;
+        let sent = self.mailbox_with_role(FolderRole::Sent).await?;
+        let staging = drafts
+            .clone()
+            .or_else(|| sent.clone())
+            .ok_or_else(|| BackendError::Protocol("no Drafts or Sent mailbox".into()))?;
+        let blob = self.upload(&raw).await?;
+        let account = self.account().await?;
+        let mut after = Map::new();
+        after.insert("keywords/$draft".into(), Value::Null);
+        if let (Some(d), Some(s)) = (&drafts, &sent) {
+            after.insert(format!("mailboxIds/{d}"), Value::Null);
+            after.insert(format!("mailboxIds/{s}"), json!(true));
+        }
+        let import = json!({"accountId": account, "emails": {"msg": {"blobId": blob, "mailboxIds": {staging: true}, "keywords": {"$draft": true, "$seen": true}}}});
+        let submit = json!({
+            "accountId": account,
+            "create": {"sub": {
+                "identityId": identity,
+                "emailId": "#msg",
+                "envelope": {
+                    "mailFrom": {"email": message.from.address},
+                    "rcptTo": recipients.iter().map(|a| json!({"email": a.address})).collect::<Vec<_>>(),
+                },
+            }},
+            "onSuccessUpdateEmail": {"#sub": Value::Object(after)},
+        });
+        let r = self
+            .request(vec![
+                ("Email/import", import),
+                ("EmailSubmission/set", submit),
+            ])
+            .await?;
+        if let Some(err) = r[0]["notCreated"].as_object().filter(|m| !m.is_empty()) {
+            return Err(BackendError::Protocol(format!(
+                "Email/import failed: {}",
+                Value::Object(err.clone())
+            )));
+        }
+        if let Some(err) = r[1]["notCreated"].as_object().filter(|m| !m.is_empty()) {
+            return Err(BackendError::Protocol(format!(
+                "EmailSubmission/set failed: {}",
+                Value::Object(err.clone())
+            )));
+        }
+        Ok(())
+    }
+
+    async fn check_inner(&mut self) -> Result<()> {
+        self.session = None;
+        self.session().await.map(|_| ())
+    }
+
     async fn session(&mut self) -> Result<Arc<Session>> {
         if let Some(s) = &self.session {
             return Ok(s.clone());
@@ -1072,68 +1137,17 @@ impl Backend for JmapBackend {
     }
 
     async fn send(&mut self, message: &OutgoingMessage) -> Result<()> {
-        let recipients: Vec<&Address> = message
-            .to
-            .iter()
-            .chain(&message.cc)
-            .chain(&message.bcc)
-            .collect();
-        if recipients.is_empty() {
-            return Err(BackendError::Protocol("no recipients".into()));
-        }
-        let raw = render_message(message, false)?;
-        let identity = self.identity_for(&message.from.address).await?;
-        let drafts = self.mailbox_with_role(FolderRole::Drafts).await?;
-        let sent = self.mailbox_with_role(FolderRole::Sent).await?;
-        let staging = drafts
-            .clone()
-            .or_else(|| sent.clone())
-            .ok_or_else(|| BackendError::Protocol("no Drafts or Sent mailbox".into()))?;
-        let blob = self.upload(&raw).await?;
-        let account = self.account().await?;
-        let mut after = Map::new();
-        after.insert("keywords/$draft".into(), Value::Null);
-        if let (Some(d), Some(s)) = (&drafts, &sent) {
-            after.insert(format!("mailboxIds/{d}"), Value::Null);
-            after.insert(format!("mailboxIds/{s}"), json!(true));
-        }
-        let import = json!({"accountId": account, "emails": {"msg": {"blobId": blob, "mailboxIds": {staging: true}, "keywords": {"$draft": true, "$seen": true}}}});
-        let submit = json!({
-            "accountId": account,
-            "create": {"sub": {
-                "identityId": identity,
-                "emailId": "#msg",
-                "envelope": {
-                    "mailFrom": {"email": message.from.address},
-                    "rcptTo": recipients.iter().map(|a| json!({"email": a.address})).collect::<Vec<_>>(),
-                },
-            }},
-            "onSuccessUpdateEmail": {"#sub": Value::Object(after)},
-        });
-        let r = self
-            .request(vec![
-                ("Email/import", import),
-                ("EmailSubmission/set", submit),
-            ])
-            .await?;
-        if let Some(err) = r[0]["notCreated"].as_object().filter(|m| !m.is_empty()) {
-            return Err(BackendError::Protocol(format!(
-                "Email/import failed: {}",
-                Value::Object(err.clone())
-            )));
-        }
-        if let Some(err) = r[1]["notCreated"].as_object().filter(|m| !m.is_empty()) {
-            return Err(BackendError::Protocol(format!(
-                "EmailSubmission/set failed: {}",
-                Value::Object(err.clone())
-            )));
-        }
-        Ok(())
+        let started = std::time::Instant::now();
+        let result = self.send_inner(message).await;
+        log::debug!("jmap send {}ms", started.elapsed().as_millis());
+        result
     }
 
     async fn check(&mut self) -> Result<()> {
-        self.session = None;
-        self.session().await.map(|_| ())
+        let started = std::time::Instant::now();
+        let result = self.check_inner().await;
+        log::debug!("jmap check {}ms", started.elapsed().as_millis());
+        result
     }
 
     async fn watch(&mut self, folder: &str) -> Result<Watch> {

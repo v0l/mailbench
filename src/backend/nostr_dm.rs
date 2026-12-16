@@ -633,6 +633,80 @@ impl NostrBackend {
         Ok(client)
     }
 
+    async fn check_inner(&mut self) -> Result<()> {
+        let client = self.client().await?;
+        let connected = client.relays().await.values().any(|r| r.is_connected());
+        if connected {
+            Ok(())
+        } else {
+            Err(BackendError::Connection("no relay reachable".into()))
+        }
+    }
+
+    async fn send_inner(&mut self, message: &OutgoingMessage) -> Result<()> {
+        if !message.attachments.is_empty() {
+            return Err(BackendError::Protocol(
+                "nostr messages cannot carry attachments yet".into(),
+            ));
+        }
+        let client = self.client().await?;
+        let me = self.public_key();
+        let mut recipients = Vec::new();
+        for a in message.to.iter().chain(&message.cc).chain(&message.bcc) {
+            recipients.push(self.resolve(&a.address).await?);
+        }
+        recipients.dedup();
+        if recipients.is_empty() {
+            return Err(BackendError::Protocol("no recipients".into()));
+        }
+        let mut tags: Vec<Tag> = recipients.iter().map(|k| Tag::public_key(*k)).collect();
+        if !message.subject.trim().is_empty() {
+            tags.push(Tag::parse(["subject", message.subject.trim()]).map_err(proto)?);
+        }
+        let parent = message
+            .in_reply_to
+            .as_deref()
+            .map(|s| s.trim().trim_matches(['<', '>']))
+            .and_then(|s| s.strip_suffix(&format!("@{DOMAIN}")))
+            .and_then(|h| EventId::from_hex(h).ok());
+        if let Some(p) = parent {
+            tags.push(Tag::event(p));
+        }
+        let mut rumor = EventBuilder::new(Kind::PrivateDirectMessage, message.body.clone())
+            .tags(tags)
+            .build(me);
+        rumor.ensure_id();
+        let mut targets: Vec<(PublicKey, Vec<String>)> = Vec::new();
+        for r in recipients.iter().filter(|r| **r != me) {
+            targets.push((*r, self.relays_for(r).await?));
+        }
+        targets.push((me, self.relays.clone()));
+        for (who, relays) in targets {
+            let wrap = EventBuilder::gift_wrap(&self.signer, &who, rumor.clone(), [])
+                .await
+                .map_err(proto)?;
+            let out = client.send_event_to(relays, &wrap).await.map_err(conn)?;
+            if out.success.is_empty() {
+                return Err(BackendError::Connection(
+                    "no relay accepted the message".into(),
+                ));
+            }
+        }
+        if let Some(id) = rumor.id {
+            self.msgs.entry(uid_of(&id)).or_insert_with(|| Dm {
+                id,
+                sender: me,
+                to: recipients.clone(),
+                created_at: rumor.created_at.as_secs() as i64,
+                subject: Some(message.subject.trim().to_string()).filter(|s| !s.is_empty()),
+                content: message.body.clone(),
+                reply_to: parent,
+                file: None,
+            });
+        }
+        Ok(())
+    }
+
     async fn has_inbox_list(&self, client: &Client) -> bool {
         let filter = Filter::new()
             .author(self.public_key())
@@ -922,13 +996,10 @@ impl Backend for NostrBackend {
     }
 
     async fn check(&mut self) -> Result<()> {
-        let client = self.client().await?;
-        let connected = client.relays().await.values().any(|r| r.is_connected());
-        if connected {
-            Ok(())
-        } else {
-            Err(BackendError::Connection("no relay reachable".into()))
-        }
+        let started = std::time::Instant::now();
+        let result = self.check_inner().await;
+        log::debug!("nostr check {}ms", started.elapsed().as_millis());
+        result
     }
 
     async fn list_folders(&mut self) -> Result<Vec<Folder>> {
@@ -1018,67 +1089,10 @@ impl Backend for NostrBackend {
     }
 
     async fn send(&mut self, message: &OutgoingMessage) -> Result<()> {
-        if !message.attachments.is_empty() {
-            return Err(BackendError::Protocol(
-                "nostr messages cannot carry attachments yet".into(),
-            ));
-        }
-        let client = self.client().await?;
-        let me = self.public_key();
-        let mut recipients = Vec::new();
-        for a in message.to.iter().chain(&message.cc).chain(&message.bcc) {
-            recipients.push(self.resolve(&a.address).await?);
-        }
-        recipients.dedup();
-        if recipients.is_empty() {
-            return Err(BackendError::Protocol("no recipients".into()));
-        }
-        let mut tags: Vec<Tag> = recipients.iter().map(|k| Tag::public_key(*k)).collect();
-        if !message.subject.trim().is_empty() {
-            tags.push(Tag::parse(["subject", message.subject.trim()]).map_err(proto)?);
-        }
-        let parent = message
-            .in_reply_to
-            .as_deref()
-            .map(|s| s.trim().trim_matches(['<', '>']))
-            .and_then(|s| s.strip_suffix(&format!("@{DOMAIN}")))
-            .and_then(|h| EventId::from_hex(h).ok());
-        if let Some(p) = parent {
-            tags.push(Tag::event(p));
-        }
-        let mut rumor = EventBuilder::new(Kind::PrivateDirectMessage, message.body.clone())
-            .tags(tags)
-            .build(me);
-        rumor.ensure_id();
-        let mut targets: Vec<(PublicKey, Vec<String>)> = Vec::new();
-        for r in recipients.iter().filter(|r| **r != me) {
-            targets.push((*r, self.relays_for(r).await?));
-        }
-        targets.push((me, self.relays.clone()));
-        for (who, relays) in targets {
-            let wrap = EventBuilder::gift_wrap(&self.signer, &who, rumor.clone(), [])
-                .await
-                .map_err(proto)?;
-            let out = client.send_event_to(relays, &wrap).await.map_err(conn)?;
-            if out.success.is_empty() {
-                return Err(BackendError::Connection(
-                    "no relay accepted the message".into(),
-                ));
-            }
-        }
-        if let Some(id) = rumor.id {
-            self.msgs.entry(uid_of(&id)).or_insert_with(|| Dm {
-                id,
-                sender: me,
-                to: recipients.clone(),
-                created_at: rumor.created_at.as_secs() as i64,
-                subject: Some(message.subject.trim().to_string()).filter(|s| !s.is_empty()),
-                content: message.body.clone(),
-                reply_to: parent,
-                file: None,
-            });
-        }
-        Ok(())
+        let started = std::time::Instant::now();
+        let result = self.send_inner(message).await;
+        log::debug!("nostr send {}ms", started.elapsed().as_millis());
+        result
     }
 }
 

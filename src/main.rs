@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 fn main() -> eframe::Result {
     let cli = Cli::parse();
+    mailbench::log::install_panic_hook();
     if cli.command.is_some() {
         if let Err(e) = run(&cli) {
             eprintln!("error: {e}");

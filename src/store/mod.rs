@@ -441,6 +441,10 @@ impl Store {
         &self.path
     }
 
+    pub fn store_id(&self) -> &str {
+        &self.store_id
+    }
+
     pub fn size_on_disk(&self) -> u64 {
         let wal = PathBuf::from(format!("{}-wal", self.path.display()));
         [self.path.clone(), wal]

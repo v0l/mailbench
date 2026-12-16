@@ -298,17 +298,27 @@ impl Backend for SmtpBackend {
             return Err(BackendError::Protocol("no recipients".into()));
         }
         let email = build_message(message)?;
-        self.transport()?.send(email).await.map_err(smtp_error)?;
-        Ok(())
+        let started = std::time::Instant::now();
+        let result = self
+            .transport()?
+            .send(email)
+            .await
+            .map(|_| ())
+            .map_err(smtp_error);
+        log::debug!("smtp send {}ms", started.elapsed().as_millis());
+        result
     }
 
     async fn check(&mut self) -> Result<()> {
-        match self.transport()?.test_connection().await {
+        let started = std::time::Instant::now();
+        let result = match self.transport()?.test_connection().await {
             Ok(true) => Ok(()),
             Ok(false) => Err(BackendError::Connection(
                 "the server closed the connection".into(),
             )),
             Err(e) => Err(smtp_error(e)),
-        }
+        };
+        log::debug!("smtp check {}ms", started.elapsed().as_millis());
+        result
     }
 }

@@ -11,6 +11,8 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use crate::log as applog;
+
 #[derive(Parser, Debug)]
 #[command(
     name = "mailbench",
@@ -54,7 +56,63 @@ pub enum Command {
     VerifySmime(VerifyArgs),
     #[command(subcommand)]
     Mcp(McpCmd),
+    #[command(subcommand)]
+    Log(LogCmd),
+    #[command(subcommand)]
+    Config(ConfigCmd),
+
     Drafts(JsonFlag),
+}
+
+#[derive(Subcommand, Debug)]
+pub enum LogCmd {
+    Path,
+    Tail(TailArgs),
+    Export(ExportArgs),
+    Level(LevelArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct TailArgs {
+    #[arg(long, default_value_t = 40)]
+    pub lines: usize,
+}
+
+#[derive(Args, Debug)]
+pub struct ExportArgs {
+    #[arg(value_name = "FILE")]
+    pub dest: PathBuf,
+}
+
+#[derive(Args, Debug)]
+pub struct LevelArgs {
+    pub level: String,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ConfigCmd {
+    Get(GetArgs),
+    Set(SetArgs),
+    Export(ExportArgs),
+    Import(ImportArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct GetArgs {
+    pub key: Option<String>,
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct ImportArgs {
+    pub file: PathBuf,
+}
+
+#[derive(Args, Debug)]
+pub struct SetArgs {
+    pub key: String,
+    pub value: String,
 }
 
 #[derive(Subcommand, Debug)]
@@ -831,6 +889,219 @@ fn mcp_status_cmd() -> Res<()> {
     Ok(())
 }
 
+fn log_path_cmd() -> Res<()> {
+    println!("{}", applog::path().display());
+    Ok(())
+}
+
+fn log_key(store: &Store) -> Res<[u8; 32]> {
+    Ok(applog::store_key(store)?)
+}
+
+fn log_tail_cmd(a: &TailArgs) -> Res<()> {
+    let store = open_store()?;
+    let key = log_key(&store)?;
+    let dir = default_data_dir();
+    let lines = applog::tail(&dir, &key, a.lines).map_err(|e| e.to_string())?;
+    for line in lines {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+fn log_export_cmd(a: &ExportArgs) -> Res<()> {
+    let store = open_store()?;
+    let key = log_key(&store)?;
+    let dir = default_data_dir();
+    let count = applog::export(&dir, &a.dest, &key).map_err(|e| e.to_string())?;
+    println!("{count} lines written to {}", a.dest.display());
+    Ok(())
+}
+
+fn log_level_cmd(a: &LevelArgs) -> Res<()> {
+    let level = applog::level_from_name(&a.level)
+        .ok_or_else(|| format!("unknown level {}, use {}", a.level, applog::LEVELS.join(", ")))?;
+    let store = open_store()?;
+    let raw = serde_json::to_vec(&json!({"log_level": applog::level_name(level)})).map_err(|e| e.to_string())?;
+    store
+        .put(crate::prefs::SETTINGS_KIND, "log", &raw)
+        .map_err(|e| format!("could not save the level: {e:?}"))?;
+    println!("level {} saved; it applies from the next start", applog::level_name(level));
+    Ok(())
+}
+
+fn log_cmd(c: &LogCmd) -> Res<()> {
+    match c {
+        LogCmd::Path => log_path_cmd(),
+        LogCmd::Tail(a) => log_tail_cmd(a),
+        LogCmd::Export(a) => log_export_cmd(a),
+        LogCmd::Level(a) => log_level_cmd(a),
+    }
+}
+
+const SECRET_KEYS: [&str; 4] = [
+    "credential",
+    "password",
+    "token",
+    "secret",
+];
+
+fn is_secret_key(key: &str) -> bool {
+    let lower = key.to_lowercase();
+    SECRET_KEYS.iter().any(|s| lower.contains(s))
+}
+
+fn redact(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (k, v) in map {
+                out.insert(k.clone(), if is_secret_key(k) { json!("(hidden)") } else { redact(v) });
+            }
+            Value::Object(out)
+        }
+        Value::Array(items) => Value::Array(items.iter().map(redact).collect()),
+        other => other.clone(),
+    }
+}
+
+fn config_dump(store: &Store) -> Value {
+    let mut out = serde_json::Map::new();
+    let prefs = crate::prefs::load(store);
+    out.insert("prefs".into(), json!(prefs));
+    let agents = crate::mcp::prefs::load(store);
+    out.insert("agents".into(), json!(agents));
+    let accounts: Vec<Value> = crate::accounts::mail_accounts(store)
+        .iter()
+        .map(|c| json!({"id": c.id, "name": c.name, "address": c.address, "imap": c.imap, "smtp": c.smtp}))
+        .collect();
+    out.insert("accounts".into(), Value::Array(accounts));
+    Value::Object(out)
+}
+
+fn config_key<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+    let mut current = v;
+    for part in key.split('.') {
+        current = current.get(part)?;
+    }
+    Some(current)
+}
+
+fn config_get_cmd(a: &GetArgs) -> Res<()> {
+    let store = open_store()?;
+    let dump = config_dump(&store);
+    match &a.key {
+        None => {
+            if a.json {
+                print_json(&redact(&dump));
+            } else {
+                println!("{}", serde_json::to_string_pretty(&redact(&dump)).unwrap_or_default());
+            }
+        }
+        Some(key) => {
+            let value = config_key(&dump, key)
+                .ok_or_else(|| format!("no setting {key}"))?;
+            if a.json {
+                print_json(&redact(value));
+            } else if let Value::String(s) = redact(value) {
+                println!("{s}");
+            } else {
+                println!("{}", serde_json::to_string_pretty(value).unwrap_or_default());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn config_set_cmd(a: &SetArgs) -> Res<()> {
+    let store = open_store()?;
+    if is_secret_key(&a.key) {
+        return Err(format!("{} is a secret and cannot be set here", a.key));
+    }
+    match a.key.as_str() {
+        "prefs.plain_text_only" | "plain_text_only" => {
+            let on = parse_bool(&a.value)?;
+            let mut prefs = crate::prefs::load(&store);
+            prefs.plain_text_only = on;
+            crate::prefs::save(&store, &prefs).map_err(|e| e)?;
+        }
+        "log_level" | "log" => {
+            let level = applog::level_from_name(&a.value)
+                .ok_or_else(|| format!("unknown level {}", a.value))?;
+            let raw = serde_json::to_vec(&json!({"log_level": applog::level_name(level)})).map_err(|e| e.to_string())?;
+            store.put(crate::prefs::SETTINGS_KIND, "log", &raw).map_err(|e| format!("{e:?}"))?;
+        }
+        other => return Err(format!("no setting {other}; see `mailbench config get` for the list")),
+    }
+    println!("{} = {}", a.key, a.value);
+    Ok(())
+}
+
+fn parse_bool(text: &str) -> Res<bool> {
+    match text.trim().to_lowercase().as_str() {
+        "true" | "1" | "on" | "yes" => Ok(true),
+        "false" | "0" | "off" | "no" => Ok(false),
+        other => Err(format!("{other} is not true or false")),
+    }
+}
+
+fn config_export_cmd(a: &ExportArgs) -> Res<()> {
+    let store = open_store()?;
+    let text = serde_json::to_string_pretty(&redact(&config_dump(&store)))
+        .map_err(|e| e.to_string())?;
+    std::fs::write(&a.dest, format!("{text}\n")).map_err(|e| e.to_string())?;
+    println!("settings written to {}", a.dest.display());
+    Ok(())
+}
+
+fn config_import_cmd(a: &ImportArgs) -> Res<()> {
+    let text = std::fs::read_to_string(&a.file).map_err(|e| format!("{}: {e}", a.file.display()))?;
+    let value: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", a.file.display()))?;
+    let store = open_store()?;
+    if let Some(prefs) = value.get("prefs") {
+        let parsed: crate::prefs::Prefs =
+            serde_json::from_value(prefs.clone()).map_err(|e| e.to_string())?;
+        crate::prefs::save(&store, &parsed).map_err(|e| e)?;
+    }
+    if let Some(agents) = value.get("agents") {
+        let parsed: crate::mcp::prefs::AgentPrefs =
+            serde_json::from_value(agents.clone()).map_err(|e| e.to_string())?;
+        crate::mcp::prefs::save(&store, &parsed).map_err(|e| e)?;
+    }
+    if let Some(accounts) = value.get("accounts").and_then(Value::as_array) {
+        for account in accounts {
+            let id = account["id"].as_str().ok_or("an account has no id")?;
+            let existing = crate::accounts::load_all(&store)
+                .into_iter()
+                .find(|c| c.id == id);
+            let Some(mut cfg) = existing else {
+                return Err(format!("no account {id} to import settings into"));
+            };
+            if let Some(name) = account["name"].as_str() {
+                cfg.name = name.to_string();
+            }
+            if let Some(imap) = account.get("imap") {
+                cfg.imap = serde_json::from_value(imap.clone()).map_err(|e| e.to_string())?;
+            }
+            if let Some(smtp) = account.get("smtp") {
+                cfg.smtp = serde_json::from_value(smtp.clone()).map_err(|e| e.to_string())?;
+            }
+            crate::accounts::save(&store, &cfg).map_err(|e| format!("{e:?}"))?;
+        }
+    }
+    println!("settings imported from {}", a.file.display());
+    Ok(())
+}
+
+fn config_cmd(c: &ConfigCmd) -> Res<()> {
+    match c {
+        ConfigCmd::Get(a) => config_get_cmd(a),
+        ConfigCmd::Set(a) => config_set_cmd(a),
+        ConfigCmd::Export(a) => config_export_cmd(a),
+        ConfigCmd::Import(a) => config_import_cmd(a),
+    }
+}
+
 fn is_agent(real: &RealStore, id: MessageId) -> bool {
     let mut agent = false;
     until(Duration::from_secs(15), || match real.get(id) {
@@ -887,6 +1158,8 @@ pub fn run(cli: &Cli) -> Res<()> {
         Command::Mcp(McpCmd::Allow(a)) => mcp_allow_cmd(cli, a),
         Command::Mcp(McpCmd::Status) => mcp_status_cmd(),
         Command::Mcp(McpCmd::Audit(a)) => mcp_audit_cmd(a),
+        Command::Log(c) => log_cmd(c),
+        Command::Config(c) => config_cmd(c),
         Command::Drafts(f) => drafts_cmd(cli, f.json),
         Command::Accounts(f) => accounts_cmd(cli, f.json),
         Command::Folders(f) => folders_cmd(cli, f.json),
