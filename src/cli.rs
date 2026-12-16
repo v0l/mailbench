@@ -890,7 +890,7 @@ fn mcp_status_cmd() -> Res<()> {
 }
 
 fn log_path_cmd() -> Res<()> {
-    println!("{}", applog::path().display());
+    println!("{}", applog::path_in(&default_data_dir()).display());
     Ok(())
 }
 

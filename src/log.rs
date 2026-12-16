@@ -333,6 +333,10 @@ pub fn path() -> PathBuf {
     plain_path(&crate::shell::default_data_dir())
 }
 
+pub fn path_in(dir: &Path) -> PathBuf {
+    plain_path(dir)
+}
+
 fn last(items: &[String], lines: usize) -> Vec<String> {
     let start = items.len().saturating_sub(lines);
     items[start..].to_vec()
