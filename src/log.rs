@@ -58,8 +58,7 @@ pub fn level_from_store(store: &crate::store::Store) -> Option<Level> {
     let raw = store
         .get(crate::prefs::SETTINGS_KIND, "log")
         .ok()
-        .flatten();
-    let Some(raw) = raw else { return None };
+        .flatten()?;
     let value: serde_json::Value = serde_json::from_slice(&raw).ok()?;
     level_from_name(value.get("log_level")?.as_str()?)
 }
@@ -195,13 +194,12 @@ pub fn seal_all(dir: &Path, key: &[u8; 32]) -> std::io::Result<()> {
 }
 
 pub fn store_key(store: &crate::store::Store) -> Result<[u8; 32], String> {
-    if let Some(raw) = store.get(KEY_KIND, KEY_ID).map_err(|e| format!("{e:?}"))? {
-        if raw.len() == 32 {
+    if let Some(raw) = store.get(KEY_KIND, KEY_ID).map_err(|e| format!("{e:?}"))?
+        && raw.len() == 32 {
             let mut out = [0u8; 32];
             out.copy_from_slice(&raw);
             return Ok(out);
         }
-    }
     use rand::RngCore;
     let mut key = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut key);

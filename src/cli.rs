@@ -895,7 +895,7 @@ fn log_path_cmd() -> Res<()> {
 }
 
 fn log_key(store: &Store) -> Res<[u8; 32]> {
-    Ok(applog::store_key(store)?)
+    applog::store_key(store)
 }
 
 fn log_tail_cmd(a: &TailArgs) -> Res<()> {
@@ -1023,7 +1023,7 @@ fn config_set_cmd(a: &SetArgs) -> Res<()> {
             let on = parse_bool(&a.value)?;
             let mut prefs = crate::prefs::load(&store);
             prefs.plain_text_only = on;
-            crate::prefs::save(&store, &prefs).map_err(|e| e)?;
+            crate::prefs::save(&store, &prefs)?;
         }
         "log_level" | "log" => {
             let level = applog::level_from_name(&a.value)
@@ -1061,12 +1061,12 @@ fn config_import_cmd(a: &ImportArgs) -> Res<()> {
     if let Some(prefs) = value.get("prefs") {
         let parsed: crate::prefs::Prefs =
             serde_json::from_value(prefs.clone()).map_err(|e| e.to_string())?;
-        crate::prefs::save(&store, &parsed).map_err(|e| e)?;
+        crate::prefs::save(&store, &parsed)?;
     }
     if let Some(agents) = value.get("agents") {
         let parsed: crate::mcp::prefs::AgentPrefs =
             serde_json::from_value(agents.clone()).map_err(|e| e.to_string())?;
-        crate::mcp::prefs::save(&store, &parsed).map_err(|e| e)?;
+        crate::mcp::prefs::save(&store, &parsed)?;
     }
     if let Some(accounts) = value.get("accounts").and_then(Value::as_array) {
         for account in accounts {

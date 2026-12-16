@@ -263,9 +263,9 @@ pub(super) fn serve(shared: Arc<Shared>, jobs: Receiver<SearchJob>) {
 
 fn run(shared: &Arc<Shared>, text: &str) {
     let started = std::time::Instant::now();
-    let result = run_inner(shared, text);
+    run_inner(shared, text);
     log::debug!("search {}ms", started.elapsed().as_millis());
-    result
+    
 }
 
 fn run_inner(shared: &Arc<Shared>, text: &str) {
