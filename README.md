@@ -32,9 +32,27 @@ mailbench read <id> --text
 mailbench search "from:acme has:attachment" --json
 mailbench send --to a@b.c --subject Hi --body-file note.txt
 mailbench archive|flag|mark-read|unread <id>...
+mailbench log path|tail|export FILE|level NAME
+mailbench config get|set KEY VALUE|export FILE|import FILE
 ```
 
 The CLI opens the same encrypted store as the app (WAL, so both can run at once). It unlocks with the keychain, then `MAILBENCH_PASSWORD`, then a prompt. The agent skill is in `skills/mailbench/SKILL.md`.
+
+## Logging
+
+The log goes to `log/log.plain` in the data dir while the app runs and is sealed (XChaCha20Poly1305, key held in the encrypted store) into `log/log.sealed` and rotated `log.1.sealed` to `log.4.sealed` on exit and at rotation. It is encrypted like everything else on disk because a mail client's diagnostics carry addresses and server names, and the non-goal list forbids plain text at rest. The level comes from `MAILBENCH_LOG` (error, warn, info, debug, trace) or `mailbench log level`, and the store overrides it at the next start. Message bodies, addresses beyond a hash, passwords, OAuth tokens and credential headers never reach a log line; `tests/log_canary.rs` proves it over live IMAP and SMTP traffic, and async-imap's own wire tracing (which contains the LOGIN password) is switched off by target.
+
+The file part uses log4rs, chosen over the alternatives below for size rotation with a kept count and a maintained release line. The `log` facade stays the interface, so the sink can change without touching call sites.
+
+| crate | licence | last release | platforms | build cost |
+|---|---|---|---|---|
+| log4rs 1.4 | Apache-2.0/MIT | Sep 2025 | Linux, macOS, Windows, Android | medium, pulls serde and chrono |
+| tracing-appender 0.2 | MIT | Dec 2026 | all, but time based rotation only | low, but needs the tracing tree |
+| fern 0.7 | Apache-2.0/MIT | Dec 2024 | all | low, but no rotation at all |
+
+log4rs wins on rotation by size with a kept count, which is what the rules ask for; tracing-appender rotates by time and fern does not rotate.
+
+A `mailbench.toml` in the data dir seeds the store once: `log_level`, `[prefs]`, `[agents]` and `[[accounts]]` (id, address, hosts and ports; never a password). After it is applied the file is renamed `mailbench.toml.seeded` and the encrypted store is the only source of truth; the GUI never writes settings back to the file.
 
 ## Agents over MCP
 
