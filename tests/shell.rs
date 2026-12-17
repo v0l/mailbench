@@ -90,8 +90,42 @@ fn harness(shell: Shell) -> Harness<'static, State> {
     harness_sized(shell, egui::vec2(1280.0, 800.0))
 }
 
+fn software_setup() -> eframe::egui_wgpu::WgpuSetup {
+    use eframe::egui_wgpu::{WgpuSetup, wgpu};
+    static SHARED: std::sync::OnceLock<eframe::egui_wgpu::WgpuSetupExisting> =
+        std::sync::OnceLock::new();
+    let existing = SHARED.get_or_init(|| {
+        let WgpuSetup::CreateNew(mut create) = egui_kittest::wgpu::default_wgpu_setup() else {
+            unreachable!()
+        };
+        create.instance_descriptor.backends = wgpu::Backends::VULKAN;
+        create.native_adapter_selector = Some(Arc::new(|adapters, _| {
+            adapters
+                .iter()
+                .find(|a| a.get_info().device_type == wgpu::DeviceType::Cpu)
+                .cloned()
+                .ok_or_else(|| "no software adapter".to_owned())
+        }));
+        let state = egui_kittest::wgpu::create_render_state(
+            WgpuSetup::CreateNew(create),
+            eframe::egui_wgpu::RendererOptions::PREDICTABLE,
+        );
+        eframe::egui_wgpu::WgpuSetupExisting {
+            instance: state.instance.clone(),
+            adapter: state.adapter.clone(),
+            device: state.device.clone(),
+            queue: state.queue.clone(),
+        }
+    });
+    WgpuSetup::Existing(existing.clone())
+}
+
+fn gpu_builder<S>() -> egui_kittest::HarnessBuilder<S> {
+    Harness::builder().wgpu_setup(software_setup())
+}
+
 fn harness_sized(shell: Shell, size: egui::Vec2) -> Harness<'static, State> {
-    Harness::builder()
+    gpu_builder()
         .with_size(size)
         .with_pixels_per_point(1.0)
         .build_ui_state(
@@ -145,6 +179,29 @@ fn first_run_with_password(h: &mut Harness<'static, State>, pw: &str) {
     h.get_by_label("continue").click();
     h.run();
     h.run();
+}
+
+#[test]
+fn renderers_created_from_many_threads_at_once_do_not_crash() {
+    let barrier = Arc::new(std::sync::Barrier::new(32));
+    let threads: Vec<_> = (0..32)
+        .map(|_| {
+            let barrier = barrier.clone();
+            std::thread::spawn(move || {
+                barrier.wait();
+                let mut h = gpu_builder()
+                    .with_size(egui::vec2(200.0, 100.0))
+                    .build_ui(|ui| {
+                        ui.label("x");
+                    });
+                h.run();
+                h.render().expect("render").width()
+            })
+        })
+        .collect();
+    for t in threads {
+        assert_eq!(t.join().expect("renderer thread"), 200);
+    }
 }
 
 fn dir() -> tempfile::TempDir {
