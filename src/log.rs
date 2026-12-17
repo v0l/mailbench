@@ -112,12 +112,8 @@ pub fn set_level(level: Level) {
     handle.set_config(config);
 }
 
-pub fn log_dir(dir: &Path) -> PathBuf {
-    dir.join("log")
-}
-
 fn plain_path(dir: &Path) -> PathBuf {
-    log_dir(dir).with_extension("plain")
+    dir.join("log.plain")
 }
 
 const ROTATED_NAME: &str = "log.{}.plain";
@@ -291,7 +287,7 @@ pub fn init_with(
     level: LevelFilter,
     extra: Vec<log4rs::config::Appender>,
 ) -> Result<(), String> {
-    let _ = std::fs::create_dir_all(log_dir(dir));
+    let _ = std::fs::create_dir_all(dir);
     let appender = rolling_appender(dir).map_err(|e| format!("the log file could not be opened: {e}"))?;
     let mut root = log4rs::config::Root::builder()
         .appender("mailbench")

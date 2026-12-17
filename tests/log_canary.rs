@@ -7,7 +7,6 @@ use mailbench::real::{AccountSetup, RealStore};
 use mailbench::runtime::block_on;
 use mailbench::store::{KdfParams, Store};
 use log::Record;
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -138,10 +137,6 @@ fn captured_text(capture: &Capture) -> String {
         .join("\n")
 }
 
-fn log_dir_of(data: &Path) -> std::path::PathBuf {
-    mailbench::log::log_dir(data)
-}
-
 #[test]
 fn the_log_holds_no_mail_secrets_over_imap_and_smtp_traffic() {
     if !common::greenmail() {
@@ -186,12 +181,22 @@ fn the_log_holds_no_mail_secrets_over_imap_and_smtp_traffic() {
     }
     drop(real);
 
-    let dir = log_dir_of(data.path());
-    mailbench::log::seal_in(&dir);
+    let plain_bytes = std::fs::metadata(mailbench::log::path_in(data.path()))
+        .map(|m| m.len())
+        .unwrap_or(0);
+    assert!(
+        plain_bytes <= mailbench::log::max_bytes_from_env(),
+        "one sync wrote {plain_bytes} bytes, more than the rotation cap {}",
+        mailbench::log::max_bytes_from_env()
+    );
+    mailbench::log::seal_in(data.path());
 
     let mut found = String::new();
-    for entry in std::fs::read_dir(&dir).unwrap() {
+    for entry in std::fs::read_dir(data.path()).unwrap() {
         let entry = entry.unwrap();
+        if !entry.file_name().to_string_lossy().starts_with("log") {
+            continue;
+        }
         let bytes = std::fs::read(entry.path()).unwrap();
         found.push_str(&String::from_utf8_lossy(&bytes));
         found.push('\n');
