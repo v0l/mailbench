@@ -13,7 +13,6 @@ use std::time::{Duration, Instant};
 mod common;
 
 const PASSWORD: &str = "canary-secret-password";
-const SERVER_PASSWORD: &str = "secret";
 const TOKEN: &str = "ya29.canary-oauth-token";
 const SUBJECT: &str = "canary-subject-zebra";
 const BODY: &str = "canary body text quokka";
@@ -77,7 +76,7 @@ fn send_one(name: &str) {
         Security::Plain,
         Auth::Password {
             user: name.into(),
-            password: SERVER_PASSWORD.into(),
+            password: PASSWORD.into(),
         },
     ));
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -150,7 +149,7 @@ fn the_log_holds_no_mail_secrets_over_imap_and_smtp_traffic() {
             .unwrap()
             .subsec_nanos()
     );
-    common::create_greenmail_user(&name);
+    common::create_greenmail_user_with(&name, PASSWORD);
     send_one(&name);
 
     let data = tempfile::tempdir().unwrap();
@@ -184,10 +183,15 @@ fn the_log_holds_no_mail_secrets_over_imap_and_smtp_traffic() {
     let plain_bytes = std::fs::metadata(mailbench::log::path_in(data.path()))
         .map(|m| m.len())
         .unwrap_or(0);
+    println!("one sync wrote {plain_bytes} bytes of log");
+    println!(
+        "{}",
+        std::fs::read_to_string(mailbench::log::path_in(data.path())).unwrap_or_default()
+    );
     assert!(
-        plain_bytes <= mailbench::log::max_bytes_from_env(),
-        "one sync wrote {plain_bytes} bytes, more than the rotation cap {}",
-        mailbench::log::max_bytes_from_env()
+        plain_bytes <= mailbench::log::BYTES_PER_SYNC,
+        "one sync wrote {plain_bytes} bytes, more than the measured {} per sync the rotation is sized from",
+        mailbench::log::BYTES_PER_SYNC
     );
     mailbench::log::seal_in(data.path());
 

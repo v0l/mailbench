@@ -922,10 +922,7 @@ fn log_level_cmd(a: &LevelArgs) -> Res<()> {
     let level = applog::level_from_name(&a.level)
         .ok_or_else(|| format!("unknown level {}, use {}", a.level, applog::LEVELS.join(", ")))?;
     let store = open_store()?;
-    let raw = serde_json::to_vec(&json!({"log_level": applog::level_name(level)})).map_err(|e| e.to_string())?;
-    store
-        .put(crate::prefs::SETTINGS_KIND, "log", &raw)
-        .map_err(|e| format!("could not save the level: {e:?}"))?;
+    applog::save_level(&store, level).map_err(|e| format!("could not save the level: {e}"))?;
     println!("level {} saved; it applies from the next start", applog::level_name(level));
     Ok(())
 }
@@ -971,6 +968,13 @@ fn config_dump(store: &Store) -> Value {
     out.insert("prefs".into(), json!(prefs));
     let agents = crate::mcp::prefs::load(store);
     out.insert("agents".into(), json!(agents));
+    out.insert(
+        "log".into(),
+        json!({
+            "level": applog::level_name(applog::level_from_store(store).unwrap_or(applog::current_level())),
+            "keep": applog::keep_from_store(store).unwrap_or_else(applog::default_keep),
+        }),
+    );
     let accounts: Vec<Value> = crate::accounts::mail_accounts(store)
         .iter()
         .map(|c| json!({"id": c.id, "name": c.name, "address": c.address, "imap": c.imap, "smtp": c.smtp}))
@@ -1025,11 +1029,19 @@ fn config_set_cmd(a: &SetArgs) -> Res<()> {
             prefs.plain_text_only = on;
             crate::prefs::save(&store, &prefs)?;
         }
-        "log_level" | "log" => {
+        "log_level" | "log.level" | "log" => {
             let level = applog::level_from_name(&a.value)
                 .ok_or_else(|| format!("unknown level {}", a.value))?;
-            let raw = serde_json::to_vec(&json!({"log_level": applog::level_name(level)})).map_err(|e| e.to_string())?;
-            store.put(crate::prefs::SETTINGS_KIND, "log", &raw).map_err(|e| format!("{e:?}"))?;
+            applog::save_level(&store, level)?;
+        }
+        "log_keep" | "log.keep" => {
+            let keep: u32 = a
+                .value
+                .parse()
+                .ok()
+                .filter(|v| *v > 0)
+                .ok_or_else(|| format!("{} is not a count above zero", a.value))?;
+            applog::save_keep(&store, keep)?;
         }
         other => return Err(format!("no setting {other}; see `mailbench config get` for the list")),
     }
@@ -1067,6 +1079,16 @@ fn config_import_cmd(a: &ImportArgs) -> Res<()> {
         let parsed: crate::mcp::prefs::AgentPrefs =
             serde_json::from_value(agents.clone()).map_err(|e| e.to_string())?;
         crate::mcp::prefs::save(&store, &parsed)?;
+    }
+    if let Some(log) = value.get("log") {
+        if let Some(level) = log.get("level").and_then(Value::as_str) {
+            let parsed = applog::level_from_name(level)
+                .ok_or_else(|| format!("unknown level {level}"))?;
+            applog::save_level(&store, parsed)?;
+        }
+        if let Some(keep) = log.get("keep").and_then(Value::as_u64) {
+            applog::save_keep(&store, u32::try_from(keep).map_err(|e| e.to_string())?)?;
+        }
     }
     if let Some(accounts) = value.get("accounts").and_then(Value::as_array) {
         for account in accounts {

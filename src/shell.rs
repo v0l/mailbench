@@ -1420,6 +1420,9 @@ impl Shell {
 
     fn opened(&mut self, store: Store) {
         let accounts = accounts::mail_accounts(&store);
+        if let Some(keep) = applog::keep_from_store(&store) {
+            applog::set_keep(keep);
+        }
         match applog::store_key(&store) {
             Ok(key) => applog::init(key),
             Err(e) => log::warn!("the log key could not be read: {e}"),

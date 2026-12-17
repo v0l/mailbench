@@ -6,20 +6,70 @@ use std::sync::{Mutex, OnceLock};
 
 pub const LEVEL_ENV: &str = "MAILBENCH_LOG";
 pub const LEVELS: [&str; 5] = ["error", "warn", "info", "debug", "trace"];
-const DEFAULT_KEEP: u32 = 4;
 const NONCE_LEN: usize = 24;
 const SEAL_AAD: &[u8] = b"mailbench log v1";
 const PATTERN: &str = "{d(%Y-%m-%dT%H:%M:%S%.3fZ)} {h({l})} {f}:{L} {m}{n}";
 const KEY_KIND: &str = "settings";
 const KEY_ID: &str = "log-key";
-const BYTES_PER_SYNC: u64 = 128 * 1024;
+pub const BYTES_PER_SYNC: u64 = 128 * 1024;
+const SYNCS_PER_FILE: u64 = 8;
+const SYNCS_RETAINED: u64 = 32;
+
+static KEEP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn default_keep() -> u32 {
+    let per_file = max_bytes_from_env();
+    (SYNCS_RETAINED * BYTES_PER_SYNC).div_ceil(per_file).max(1) as u32
+}
 
 pub fn keep_from_env() -> u32 {
+    let stored = KEEP.load(std::sync::atomic::Ordering::Relaxed);
     std::env::var("MAILBENCH_LOG_KEEP")
         .ok()
         .and_then(|v| v.parse().ok())
         .filter(|v| *v > 0)
-        .unwrap_or(DEFAULT_KEEP)
+        .or(Some(stored).filter(|v| *v > 0))
+        .unwrap_or_else(default_keep)
+}
+
+pub fn keep_from_store(store: &crate::store::Store) -> Option<u32> {
+    let raw = store
+        .get(crate::prefs::SETTINGS_KIND, "log")
+        .ok()
+        .flatten()?;
+    let value: serde_json::Value = serde_json::from_slice(&raw).ok()?;
+    value.get("log_keep")?.as_u64()?.try_into().ok().filter(|v| *v > 0)
+}
+
+pub fn save_setting(
+    store: &crate::store::Store,
+    key: &str,
+    value: serde_json::Value,
+) -> Result<(), String> {
+    let mut current: serde_json::Value = store
+        .get(crate::prefs::SETTINGS_KIND, "log")
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_slice(&raw).ok())
+        .filter(serde_json::Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}));
+    current[key] = value;
+    let raw = serde_json::to_vec(&current).map_err(|e| e.to_string())?;
+    store
+        .put(crate::prefs::SETTINGS_KIND, "log", &raw)
+        .map_err(|e| format!("{e:?}"))
+}
+
+pub fn save_level(store: &crate::store::Store, level: Level) -> Result<(), String> {
+    save_setting(store, "log_level", serde_json::json!(level_name(level)))
+}
+
+pub fn save_keep(store: &crate::store::Store, keep: u32) -> Result<(), String> {
+    save_setting(store, "log_keep", serde_json::json!(keep))
+}
+
+pub fn set_keep(keep: u32) {
+    KEEP.store(keep, std::sync::atomic::Ordering::Relaxed);
 }
 
 pub fn max_bytes_from_env() -> u64 {
@@ -27,7 +77,7 @@ pub fn max_bytes_from_env() -> u64 {
         .ok()
         .and_then(|v| v.parse().ok())
         .filter(|v| *v > 0)
-        .unwrap_or(BYTES_PER_SYNC)
+        .unwrap_or(BYTES_PER_SYNC * SYNCS_PER_FILE)
 }
 
 static LEVEL: OnceLock<Mutex<Level>> = OnceLock::new();
@@ -445,8 +495,15 @@ mod tests {
     }
 
     #[test]
-    fn the_cap_is_a_measured_sync_not_a_guess() {
-        assert_eq!(max_bytes_from_env(), BYTES_PER_SYNC);
-        assert_eq!(keep_from_env(), DEFAULT_KEEP);
+    fn the_cap_and_kept_count_come_from_the_measured_sync() {
+        assert_eq!(max_bytes_from_env(), BYTES_PER_SYNC * SYNCS_PER_FILE);
+        assert_eq!(
+            default_keep() as u64 * max_bytes_from_env(),
+            SYNCS_RETAINED * BYTES_PER_SYNC
+        );
+        assert_eq!(keep_from_env(), default_keep());
+        set_keep(9);
+        assert_eq!(keep_from_env(), 9);
+        set_keep(0);
     }
 }

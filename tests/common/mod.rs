@@ -510,6 +510,10 @@ pub fn create_stalwart_user(name: &str) {
 }
 
 pub fn create_greenmail_user(name: &str) {
+    create_greenmail_user_with(name, "secret")
+}
+
+pub fn create_greenmail_user_with(name: &str, password: &str) {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let out = Command::new("curl")
@@ -522,7 +526,7 @@ pub fn create_greenmail_user(name: &str) {
                 "-H",
                 "content-type: application/json",
                 "-d",
-                &format!(r#"{{"login":"{name}","email":"{name}@localhost","password":"secret"}}"#),
+                &format!(r#"{{"login":"{name}","email":"{name}@localhost","password":"{password}"}}"#),
             ])
             .output()
             .unwrap();

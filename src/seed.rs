@@ -13,6 +13,8 @@ pub struct Seed {
     #[serde(default)]
     pub log_level: Option<String>,
     #[serde(default)]
+    pub log_keep: Option<u32>,
+    #[serde(default)]
     pub prefs: PrefsSeed,
     #[serde(default)]
     pub agents: AgentsSeed,
@@ -93,12 +95,14 @@ pub fn mark_applied(store: &Store) -> Result<(), String> {
 pub fn apply(store: &Store, seed: &Seed) -> Result<Vec<String>, String> {
     let mut notes = Vec::new();
     if let Some(level) = &seed.log_level {
-        let raw = serde_json::to_vec(&serde_json::json!({"log_level": level}))
-            .map_err(|e| e.to_string())?;
-        store
-            .put(crate::prefs::SETTINGS_KIND, "log", &raw)
-            .map_err(|e| e.to_string())?;
+        let parsed = crate::log::level_from_name(level)
+            .ok_or_else(|| format!("unknown log level {level}"))?;
+        crate::log::save_level(store, parsed)?;
         notes.push(format!("log level {level}"));
+    }
+    if let Some(keep) = seed.log_keep {
+        crate::log::save_keep(store, keep)?;
+        notes.push(format!("log keep {keep}"));
     }
     if seed.prefs.theme.is_some() || seed.prefs.plain_text_only.is_some() {
         let mut prefs = crate::prefs::load(store);
