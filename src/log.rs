@@ -120,21 +120,33 @@ fn plain_path(dir: &Path) -> PathBuf {
     log_dir(dir).with_extension("plain")
 }
 
+const ROTATED_NAME: &str = "log.{}.plain";
+
 fn rotated_plain_pattern(dir: &Path) -> String {
-    let base = log_dir(dir);
-    let parent = base
-        .parent()
-        .unwrap_or(Path::new("."))
-        .to_string_lossy()
-        .into_owned();
-    format!("{parent}/log.{{}}.plain")
+    dir.join(ROTATED_NAME).to_string_lossy().into_owned()
 }
 
-fn rotated_plain_paths(dir: &Path, keep: u32) -> Vec<PathBuf> {
-    let pattern = rotated_plain_pattern(dir);
-    (1..=keep)
-        .map(|i| PathBuf::from(pattern.replace("{}", &i.to_string())))
-        .collect()
+fn rotation_index(name: &str, extension: &str) -> Option<u32> {
+    let (head, tail) = ROTATED_NAME.split_once("{}")?;
+    let tail = tail.replace(".plain", &format!(".{extension}"));
+    name.strip_prefix(head)?
+        .strip_suffix(tail.as_str())?
+        .parse()
+        .ok()
+}
+
+fn rotated_paths(dir: &Path, extension: &str) -> Vec<PathBuf> {
+    let mut found: Vec<(u32, PathBuf)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let index = rotation_index(entry.file_name().to_str()?, extension)?;
+            Some((index, entry.path()))
+        })
+        .collect();
+    found.sort_by_key(|(index, _)| std::cmp::Reverse(*index));
+    found.into_iter().map(|(_, path)| path).collect()
 }
 
 fn random_nonce() -> [u8; NONCE_LEN] {
@@ -183,17 +195,19 @@ pub fn derive_key(secret: &[u8]) -> [u8; 32] {
 fn seal_file(from: &Path, to: &Path, key: &[u8; 32]) -> std::io::Result<()> {
     let data = std::fs::read(from)?;
     let bytes = seal_bytes(key, &data);
-    let tmp = from.with_extension("tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, to)?;
+    std::fs::write(to, bytes)?;
     std::fs::remove_file(from).ok();
     Ok(())
 }
 
-pub fn plain_files(dir: &Path) -> Vec<PathBuf> {
-    let mut out = vec![plain_path(dir)];
-    out.extend(rotated_plain_paths(dir, keep_from_env()));
+fn log_files(dir: &Path, extension: &str) -> Vec<PathBuf> {
+    let mut out = rotated_paths(dir, extension);
+    out.push(plain_path(dir).with_extension(extension));
     out
+}
+
+pub fn plain_files(dir: &Path) -> Vec<PathBuf> {
+    log_files(dir, "plain")
 }
 
 fn sealed_for(plain: &Path) -> PathBuf {
@@ -351,8 +365,7 @@ pub fn tail(dir: &Path, key: &[u8; 32], lines: usize) -> std::io::Result<Vec<Str
         }
     }
     if all.is_empty() {
-        for plain in plain_files(dir) {
-            let sealed = sealed_for(&plain);
+        for sealed in log_files(dir, "sealed") {
             if sealed.exists() {
                 let blob = std::fs::read(&sealed)?;
                 let text = unseal(key, &blob).ok_or_else(|| {
@@ -413,17 +426,26 @@ mod tests {
     }
 
     #[test]
-    fn the_rotation_pattern_names_each_kept_file_once() {
+    fn rotated_files_are_listed_from_the_directory_oldest_first() {
         let dir = tempfile::tempdir().unwrap();
-        let pattern = rotated_plain_pattern(dir.path());
-        assert!(pattern.contains("{}"));
-        let keep = keep_from_env();
-        let paths = rotated_plain_paths(dir.path(), keep);
-        assert_eq!(paths.len(), keep as usize);
-        let mut seen = std::collections::HashSet::new();
-        for p in &paths {
-            assert!(seen.insert(p.clone()), "{p:?} repeats");
+        for name in [
+            "log.1.plain",
+            "log.3.plain",
+            "log.2.plain",
+            "log.1.sealed",
+            "other.plain",
+        ] {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
         }
+        let names: Vec<String> = plain_files(dir.path())
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            ["log.3.plain", "log.2.plain", "log.1.plain", "log.plain"]
+        );
+        assert_eq!(rotated_paths(dir.path(), "sealed").len(), 1);
     }
 
     #[test]
