@@ -1,0 +1,27 @@
+pkgname=mailbench-bin
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc='A keyboard-first desktop mail client for builders'
+arch=('x86_64' 'aarch64')
+url='https://github.com/v0l/mailbench'
+license=('GPL-3.0-only')
+depends=('glibc' 'gcc-libs' 'dbus' 'fontconfig' 'openssl-3' 'hicolor-icon-theme')
+provides=('mailbench')
+conflicts=('mailbench')
+options=('!debug')
+_asset=mailbench-v$pkgver
+_raw=https://raw.githubusercontent.com/v0l/mailbench/v$pkgver
+source=("mailbench-$pkgver.desktop::$_raw/packaging/linux/mailbench.desktop"
+        "mailbench-$pkgver.png::$_raw/assets/icon-512.png")
+sha256sums=('SKIP' 'SKIP')
+source_x86_64=("$_asset-x86_64-unknown-linux-gnu.tar.gz::https://github.com/v0l/mailbench/releases/download/v$pkgver/$_asset-x86_64-unknown-linux-gnu.tar.gz")
+source_aarch64=("$_asset-aarch64-unknown-linux-gnu.tar.gz::https://github.com/v0l/mailbench/releases/download/v$pkgver/$_asset-aarch64-unknown-linux-gnu.tar.gz")
+sha256sums_x86_64=('@SHA256_X86_64@')
+sha256sums_aarch64=('@SHA256_AARCH64@')
+
+package() {
+    install -Dm755 "$srcdir/$_asset-$CARCH-unknown-linux-gnu/mailbench" "$pkgdir/usr/bin/mailbench"
+    install -Dm644 "$srcdir/$_asset-$CARCH-unknown-linux-gnu/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 "$srcdir/mailbench-$pkgver.desktop" "$pkgdir/usr/share/applications/mailbench.desktop"
+    install -Dm644 "$srcdir/mailbench-$pkgver.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/mailbench.png"
+}
