@@ -966,9 +966,7 @@ fn keys_panel_fits_at_phone_width() {
 }
 
 fn out_dir() -> PathBuf {
-    let d = std::env::var_os("SCREENS_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens"));
+    let d = common::screens_dir();
     std::fs::create_dir_all(&d).unwrap();
     d
 }

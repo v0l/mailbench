@@ -1,3 +1,5 @@
+mod common;
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mailbench::app::App;
@@ -413,9 +415,7 @@ fn go_archive_chord_and_unread_filter() {
 }
 
 fn out_dir() -> PathBuf {
-    let d = std::env::var_os("SCREENS_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens"));
+    let d = common::screens_dir();
     std::fs::create_dir_all(&d).unwrap();
     d
 }

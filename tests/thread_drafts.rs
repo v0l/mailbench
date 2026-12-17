@@ -1,3 +1,5 @@
+mod common;
+
 use egui_kittest::Harness;
 use mailbench::app::App;
 use mailbench::backend::*;
@@ -278,7 +280,7 @@ fn render_real_draft_screens() {
                 h.run();
             }
             let img = h.render().expect("render");
-            let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens");
+            let dir = common::screens_dir();
             img.save(dir.join(format!("thread-real-{tag}{suffix}.png")))
                 .unwrap();
         }

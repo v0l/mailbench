@@ -1,3 +1,5 @@
+mod common;
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use mailbench::app::App;
@@ -62,9 +64,7 @@ impl Backend for Gated {
 type State = (bool, App);
 
 fn out_dir() -> PathBuf {
-    let d = std::env::var_os("SCREENS_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("folders_syncing"));
+    let d = common::screens_dir();
     std::fs::create_dir_all(&d).unwrap();
     d
 }

@@ -1,9 +1,10 @@
+mod common;
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mailbench::app::App;
 use mailbench::fake::{ConvSpec, FakeStore};
 use mailbench::mailstore::*;
-use std::path::PathBuf;
 
 const ME: &str = "mara.ilves@kestrel-instruments.example";
 const LONG_TAIL: [&str; 6] = [
@@ -488,7 +489,7 @@ fn render_draft_card_screens() {
 }
 
 fn shot(h: &mut Harness<'static, (bool, App)>, name: &str) {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens");
+    let dir = common::screens_dir();
     let img = h.render().expect("render");
     img.save(dir.join(name)).unwrap();
 }

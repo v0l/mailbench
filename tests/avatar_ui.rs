@@ -1,10 +1,11 @@
+mod common;
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mailbench::app::App;
 use mailbench::fake::FakeStore;
 use mailbench::mailstore::*;
 use mailbench::prefs::RemoteImages;
-use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 const PINK: [u8; 3] = [230, 20, 140];
@@ -63,9 +64,7 @@ fn harness(
 
 fn pink_pixels(h: &mut Harness<'static, (bool, App)>, name: &str) -> usize {
     let img = h.render().expect("render");
-    let dir = std::env::var_os("SCREENS_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens"));
+    let dir = common::screens_dir();
     std::fs::create_dir_all(&dir).unwrap();
     img.save(dir.join(name)).unwrap();
     img.pixels()

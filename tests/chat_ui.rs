@@ -1,3 +1,5 @@
+mod common;
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mailbench::app::App;
@@ -749,7 +751,7 @@ fn the_replying_to_preview_shows_in_a_picture_at_both_widths() {
                 .count()
                 > 0
         );
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/screens");
+        let dir = common::screens_dir();
         r.h.render().expect("render").save(dir.join(name)).unwrap();
     }
 }
@@ -841,7 +843,7 @@ fn shots(size: egui::Vec2, name: &str) {
     r.handle.typing(&crew, "ann", true);
     settle(&mut r.h);
     settle(&mut r.h);
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/screens");
+    let dir = common::screens_dir();
     r.h.render().expect("render").save(dir.join(name)).unwrap();
 }
 

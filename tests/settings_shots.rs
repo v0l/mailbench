@@ -1,3 +1,5 @@
+mod common;
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mailbench::accounts::{self, AccountConfig, Credential};
@@ -102,9 +104,7 @@ fn work(port: u16) -> AccountConfig {
 }
 
 fn out_dir() -> std::path::PathBuf {
-    let d = std::env::var_os("SCREENS_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("settings-shots"));
+    let d = common::screens_dir();
     std::fs::create_dir_all(&d).unwrap();
     d
 }

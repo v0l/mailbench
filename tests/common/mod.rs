@@ -15,6 +15,14 @@ fn image(key: &str) -> &'static str {
         .unwrap_or_else(|| panic!("no image {key} in tests/fixtures/images.env"))
 }
 
+pub fn screens_dir() -> std::path::PathBuf {
+    let d = std::env::var_os("SCREENS_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("screens"));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
 pub const REFRESH_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
 
 pub const GM_IMAP: u16 = 3143;

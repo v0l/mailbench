@@ -1,3 +1,5 @@
+mod common;
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mailbench::app::App;
@@ -46,9 +48,7 @@ fn harness(size: egui::Vec2) -> Harness<'static, (bool, App)> {
 }
 
 fn save(h: &mut Harness<'static, (bool, App)>, name: &str) {
-    let dir = std::env::var_os("SCREENS_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens"));
+    let dir = common::screens_dir();
     std::fs::create_dir_all(&dir).unwrap();
     h.render().expect("render").save(dir.join(name)).unwrap();
 }

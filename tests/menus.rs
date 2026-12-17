@@ -1,3 +1,5 @@
+mod common;
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mailbench::app::App;
@@ -558,9 +560,7 @@ fn chat_message_menu_width_is_bounded_and_does_not_grow_with_the_window() {
 }
 
 fn out_dir() -> PathBuf {
-    let d = std::env::var_os("SCREENS_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screens"));
+    let d = common::screens_dir();
     std::fs::create_dir_all(&d).unwrap();
     d
 }
