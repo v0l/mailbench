@@ -5,7 +5,6 @@ use egui_kittest::kittest::Queryable;
 use mailbench::app::App;
 use mailbench::fake::FakeStore;
 use mailbench::mailstore::Folder;
-use std::path::PathBuf;
 
 const REASON: &str = "550 5.1.1 no such user typo@example.test";
 
