@@ -71,6 +71,10 @@ jobs:
             sha256sum "$name.zip" > "$name.zip.sha256"
           else
             cp "../target/${{ matrix.target }}/release/mailbench" "$name/"
+            if [ "$RUNNER_OS" = Linux ]; then
+              cp ../packaging/linux/mailbench.desktop "$name/"
+              cp ../assets/icon-512.png "$name/mailbench.png"
+            fi
             tar czf "$name.tar.gz" "$name"
             shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
           fi
