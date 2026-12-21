@@ -68,6 +68,7 @@ pub enum Command {
 pub enum LogCmd {
     Path,
     Tail(TailArgs),
+    SinceCrash,
     Export(ExportArgs),
     Level(LevelArgs),
 }
@@ -806,6 +807,12 @@ fn mcp_serve_cmd(a: &ServeArgs) -> Res<()> {
     } else {
         Some(a.port)
     };
+    if let Ok(key) = applog::store_key(&store) {
+        applog::init(key);
+        applog::startup_block(&dir);
+        applog::start_run(&dir);
+        applog::start_resource_log(crate::real::sync_interval());
+    }
     let running = crate::mcp::runner::start(&store, &dir, port, true)?;
     for addr in &running.server.addrs {
         eprintln!("listening on http://{addr}/mcp");
@@ -909,6 +916,19 @@ fn log_tail_cmd(a: &TailArgs) -> Res<()> {
     Ok(())
 }
 
+fn log_since_crash_cmd() -> Res<()> {
+    let store = open_store()?;
+    let key = log_key(&store)?;
+    let lines = applog::since_crash(&default_data_dir(), &key).map_err(|e| e.to_string())?;
+    if lines.is_empty() {
+        println!("no panic and no unclean exit on record");
+    }
+    for line in lines {
+        println!("{line}");
+    }
+    Ok(())
+}
+
 fn log_export_cmd(a: &ExportArgs) -> Res<()> {
     let store = open_store()?;
     let key = log_key(&store)?;
@@ -939,6 +959,7 @@ fn log_cmd(c: &LogCmd) -> Res<()> {
     match c {
         LogCmd::Path => log_path_cmd(),
         LogCmd::Tail(a) => log_tail_cmd(a),
+        LogCmd::SinceCrash => log_since_crash_cmd(),
         LogCmd::Export(a) => log_export_cmd(a),
         LogCmd::Level(a) => log_level_cmd(a),
     }

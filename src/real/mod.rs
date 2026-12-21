@@ -24,6 +24,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const OUTBOX: &str = "outbox";
 const QUICK_PAGE: usize = 500;
 const BUILD_PAGE: usize = 200;
+pub fn sync_interval() -> Duration {
+    worker::POLL
+}
+
 const FETCH_RETRY: Duration = Duration::from_secs(5);
 const LOCAL: &str = "local";
 const ATTACH: &str = "attach";

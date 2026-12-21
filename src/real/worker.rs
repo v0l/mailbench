@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 const RETURNING: &str = "$Returning";
-const POLL: Duration = Duration::from_secs(60);
+pub(super) const POLL: Duration = Duration::from_secs(60);
 const RETRY: Duration = Duration::from_secs(5);
 const REFRESH: Duration = Duration::from_millis(1500);
 const PICTURE_REFRESH: Duration = Duration::from_secs(1800);
