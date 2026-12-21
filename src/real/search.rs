@@ -265,7 +265,6 @@ fn run(shared: &Arc<Shared>, text: &str) {
     let started = std::time::Instant::now();
     run_inner(shared, text);
     log::debug!("search {}ms", started.elapsed().as_millis());
-    
 }
 
 fn run_inner(shared: &Arc<Shared>, text: &str) {

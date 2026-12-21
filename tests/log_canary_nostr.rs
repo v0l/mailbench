@@ -36,8 +36,7 @@ fn the_log_holds_no_mail_secrets_over_nostr_traffic() {
     let url = block_on(relay.url()).to_string();
     let alice_secret = "01".repeat(32);
     let bob_secret = "02".repeat(32);
-    let mut alice =
-        NostrBackend::new(NostrConfig::new(&alice_secret, vec![url.clone()])).unwrap();
+    let mut alice = NostrBackend::new(NostrConfig::new(&alice_secret, vec![url.clone()])).unwrap();
     let mut bob = NostrBackend::new(NostrConfig::new(&bob_secret, vec![url])).unwrap();
 
     let data = tempfile::tempdir().unwrap();
@@ -83,7 +82,9 @@ fn the_log_holds_no_mail_secrets_over_nostr_traffic() {
     for entry in std::fs::read_dir(data.path()).unwrap() {
         let entry = entry.unwrap();
         if entry.file_name().to_string_lossy().starts_with("log") {
-            found.push_str(&String::from_utf8_lossy(&std::fs::read(entry.path()).unwrap()));
+            found.push_str(&String::from_utf8_lossy(
+                &std::fs::read(entry.path()).unwrap(),
+            ));
         }
     }
     assert!(!found.is_empty(), "the log holds no lines at all");

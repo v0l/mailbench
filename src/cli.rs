@@ -919,11 +919,19 @@ fn log_export_cmd(a: &ExportArgs) -> Res<()> {
 }
 
 fn log_level_cmd(a: &LevelArgs) -> Res<()> {
-    let level = applog::level_from_name(&a.level)
-        .ok_or_else(|| format!("unknown level {}, use {}", a.level, applog::LEVELS.join(", ")))?;
+    let level = applog::level_from_name(&a.level).ok_or_else(|| {
+        format!(
+            "unknown level {}, use {}",
+            a.level,
+            applog::LEVELS.join(", ")
+        )
+    })?;
     let store = open_store()?;
     applog::save_level(&store, level).map_err(|e| format!("could not save the level: {e}"))?;
-    println!("level {} saved; it applies from the next start", applog::level_name(level));
+    println!(
+        "level {} saved; it applies from the next start",
+        applog::level_name(level)
+    );
     Ok(())
 }
 
@@ -936,12 +944,7 @@ fn log_cmd(c: &LogCmd) -> Res<()> {
     }
 }
 
-const SECRET_KEYS: [&str; 4] = [
-    "credential",
-    "password",
-    "token",
-    "secret",
-];
+const SECRET_KEYS: [&str; 4] = ["credential", "password", "token", "secret"];
 
 fn is_secret_key(key: &str) -> bool {
     let lower = key.to_lowercase();
@@ -953,7 +956,14 @@ fn redact(value: &Value) -> Value {
         Value::Object(map) => {
             let mut out = serde_json::Map::new();
             for (k, v) in map {
-                out.insert(k.clone(), if is_secret_key(k) { json!("(hidden)") } else { redact(v) });
+                out.insert(
+                    k.clone(),
+                    if is_secret_key(k) {
+                        json!("(hidden)")
+                    } else {
+                        redact(v)
+                    },
+                );
             }
             Value::Object(out)
         }
@@ -999,18 +1009,23 @@ fn config_get_cmd(a: &GetArgs) -> Res<()> {
             if a.json {
                 print_json(&redact(&dump));
             } else {
-                println!("{}", serde_json::to_string_pretty(&redact(&dump)).unwrap_or_default());
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&redact(&dump)).unwrap_or_default()
+                );
             }
         }
         Some(key) => {
-            let value = config_key(&dump, key)
-                .ok_or_else(|| format!("no setting {key}"))?;
+            let value = config_key(&dump, key).ok_or_else(|| format!("no setting {key}"))?;
             if a.json {
                 print_json(&redact(value));
             } else if let Value::String(s) = redact(value) {
                 println!("{s}");
             } else {
-                println!("{}", serde_json::to_string_pretty(value).unwrap_or_default());
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(value).unwrap_or_default()
+                );
             }
         }
     }
@@ -1043,7 +1058,11 @@ fn config_set_cmd(a: &SetArgs) -> Res<()> {
                 .ok_or_else(|| format!("{} is not a count above zero", a.value))?;
             applog::save_keep(&store, keep)?;
         }
-        other => return Err(format!("no setting {other}; see `mailbench config get` for the list")),
+        other => {
+            return Err(format!(
+                "no setting {other}; see `mailbench config get` for the list"
+            ));
+        }
     }
     println!("{} = {}", a.key, a.value);
     Ok(())
@@ -1059,16 +1078,18 @@ fn parse_bool(text: &str) -> Res<bool> {
 
 fn config_export_cmd(a: &ExportArgs) -> Res<()> {
     let store = open_store()?;
-    let text = serde_json::to_string_pretty(&redact(&config_dump(&store)))
-        .map_err(|e| e.to_string())?;
+    let text =
+        serde_json::to_string_pretty(&redact(&config_dump(&store))).map_err(|e| e.to_string())?;
     std::fs::write(&a.dest, format!("{text}\n")).map_err(|e| e.to_string())?;
     println!("settings written to {}", a.dest.display());
     Ok(())
 }
 
 fn config_import_cmd(a: &ImportArgs) -> Res<()> {
-    let text = std::fs::read_to_string(&a.file).map_err(|e| format!("{}: {e}", a.file.display()))?;
-    let value: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", a.file.display()))?;
+    let text =
+        std::fs::read_to_string(&a.file).map_err(|e| format!("{}: {e}", a.file.display()))?;
+    let value: Value =
+        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", a.file.display()))?;
     let store = open_store()?;
     if let Some(prefs) = value.get("prefs") {
         let parsed: crate::prefs::Prefs =
@@ -1082,8 +1103,8 @@ fn config_import_cmd(a: &ImportArgs) -> Res<()> {
     }
     if let Some(log) = value.get("log") {
         if let Some(level) = log.get("level").and_then(Value::as_str) {
-            let parsed = applog::level_from_name(level)
-                .ok_or_else(|| format!("unknown level {level}"))?;
+            let parsed =
+                applog::level_from_name(level).ok_or_else(|| format!("unknown level {level}"))?;
             applog::save_level(&store, parsed)?;
         }
         if let Some(keep) = log.get("keep").and_then(Value::as_u64) {

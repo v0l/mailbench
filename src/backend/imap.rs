@@ -522,18 +522,26 @@ impl Backend for ImapBackend {
     async fn list_folders(&mut self) -> Result<Vec<Folder>> {
         self.ensure().await?;
         let s = self.session();
-        span!("imap", "list", timed!(self, async {
-            let names: Vec<Name> = s.list(Some(""), Some("*")).await?.try_collect().await?;
-            Ok::<_, BackendError>(names.iter().map(folder_of).collect())
-        }))
+        span!(
+            "imap",
+            "list",
+            timed!(self, async {
+                let names: Vec<Name> = s.list(Some(""), Some("*")).await?.try_collect().await?;
+                Ok::<_, BackendError>(names.iter().map(folder_of).collect())
+            })
+        )
     }
 
     async fn create_folder(&mut self, name: &str) -> Result<()> {
         self.ensure().await?;
         let s = self.session();
-        span!("imap", "create", timed!(self, async {
-            s.create(name).await.map_err(BackendError::from)
-        }))
+        span!(
+            "imap",
+            "create",
+            timed!(self, async {
+                s.create(name).await.map_err(BackendError::from)
+            })
+        )
     }
 
     async fn rename_folder(&mut self, from: &str, to: &str) -> Result<()> {
@@ -542,9 +550,13 @@ impl Backend for ImapBackend {
             self.selected = None;
         }
         let s = self.session();
-        span!("imap", "rename", timed!(self, async {
-            s.rename(from, to).await.map_err(BackendError::from)
-        }))
+        span!(
+            "imap",
+            "rename",
+            timed!(self, async {
+                s.rename(from, to).await.map_err(BackendError::from)
+            })
+        )
     }
 
     async fn delete_folder(&mut self, name: &str) -> Result<()> {
@@ -553,9 +565,13 @@ impl Backend for ImapBackend {
             self.selected = None;
         }
         let s = self.session();
-        span!("imap", "delete", timed!(self, async {
-            s.delete(name).await.map_err(BackendError::from)
-        }))
+        span!(
+            "imap",
+            "delete",
+            timed!(self, async {
+                s.delete(name).await.map_err(BackendError::from)
+            })
+        )
     }
 
     async fn open_folder(&mut self, folder: &str) -> Result<FolderState> {
@@ -570,27 +586,31 @@ impl Backend for ImapBackend {
         self.select(folder).await?;
         let set = uid_set(uids);
         let s = self.session();
-        span!("imap", "fetch_summaries", timed!(self, async {
-            let query = format!(
-                "(UID FLAGS{} RFC822.SIZE {HEADER_FIELDS})",
-                gmail_item(&caps)
-            );
-            let stream = s.uid_fetch(&set, &query).await?;
-            let fetches: Vec<Fetch> = stream.try_collect().await?;
-            let mut out: Vec<MessageSummary> = fetches
-                .iter()
-                .filter_map(|f| {
-                    Some(summarize(
-                        f.uid?,
-                        parse_fetch_flags(f),
-                        f.size,
-                        header_bytes(f),
-                    ))
-                })
-                .collect();
-            out.sort_by_key(|m| m.uid);
-            Ok::<_, BackendError>(out)
-        }))
+        span!(
+            "imap",
+            "fetch_summaries",
+            timed!(self, async {
+                let query = format!(
+                    "(UID FLAGS{} RFC822.SIZE {HEADER_FIELDS})",
+                    gmail_item(&caps)
+                );
+                let stream = s.uid_fetch(&set, &query).await?;
+                let fetches: Vec<Fetch> = stream.try_collect().await?;
+                let mut out: Vec<MessageSummary> = fetches
+                    .iter()
+                    .filter_map(|f| {
+                        Some(summarize(
+                            f.uid?,
+                            parse_fetch_flags(f),
+                            f.size,
+                            header_bytes(f),
+                        ))
+                    })
+                    .collect();
+                out.sort_by_key(|m| m.uid);
+                Ok::<_, BackendError>(out)
+            })
+        )
     }
 
     async fn changed_flags(
@@ -611,33 +631,41 @@ impl Backend for ImapBackend {
             _ => format!("({items})"),
         };
         let s = self.session();
-        span!("imap", "changed_flags", timed!(self, async {
-            let fetches: Vec<Fetch> = s.uid_fetch(&range, &query).await?.try_collect().await?;
-            let mut out: Vec<(u32, Flags)> = fetches
-                .iter()
-                .filter_map(|f| Some((f.uid?, parse_fetch_flags(f))))
-                .filter(|(u, _)| *u < below)
-                .collect();
-            out.sort_by_key(|(u, _)| *u);
-            Ok::<_, BackendError>(out)
-        }))
+        span!(
+            "imap",
+            "changed_flags",
+            timed!(self, async {
+                let fetches: Vec<Fetch> = s.uid_fetch(&range, &query).await?.try_collect().await?;
+                let mut out: Vec<(u32, Flags)> = fetches
+                    .iter()
+                    .filter_map(|f| Some((f.uid?, parse_fetch_flags(f))))
+                    .filter(|(u, _)| *u < below)
+                    .collect();
+                out.sort_by_key(|(u, _)| *u);
+                Ok::<_, BackendError>(out)
+            })
+        )
     }
 
     async fn fetch(&mut self, folder: &str, uid: u32) -> Result<Vec<u8>> {
         self.select(folder).await?;
         let s = self.session();
-        span!("imap", "fetch", timed!(self, async {
-            let fetches: Vec<Fetch> = s
-                .uid_fetch(uid.to_string(), "(UID BODY.PEEK[])")
-                .await?
-                .try_collect()
-                .await?;
-            fetches
-                .iter()
-                .find(|f| f.uid == Some(uid))
-                .and_then(|f| f.body().map(<[u8]>::to_vec))
-                .ok_or_else(|| BackendError::Protocol(format!("message {uid} not found")))
-        }))
+        span!(
+            "imap",
+            "fetch",
+            timed!(self, async {
+                let fetches: Vec<Fetch> = s
+                    .uid_fetch(uid.to_string(), "(UID BODY.PEEK[])")
+                    .await?
+                    .try_collect()
+                    .await?;
+                fetches
+                    .iter()
+                    .find(|f| f.uid == Some(uid))
+                    .and_then(|f| f.body().map(<[u8]>::to_vec))
+                    .ok_or_else(|| BackendError::Protocol(format!("message {uid} not found")))
+            })
+        )
     }
 
     async fn set_flags(&mut self, folder: &str, uids: &[u32], update: &FlagUpdate) -> Result<()> {
@@ -652,10 +680,14 @@ impl Backend for ImapBackend {
         };
         let set = uid_set(uids);
         let s = self.session();
-        span!("imap", "set_flags", timed!(self, async {
-            let _: Vec<Fetch> = s.uid_store(&set, &query).await?.try_collect().await?;
-            Ok::<_, BackendError>(())
-        }))
+        span!(
+            "imap",
+            "set_flags",
+            timed!(self, async {
+                let _: Vec<Fetch> = s.uid_store(&set, &query).await?.try_collect().await?;
+                Ok::<_, BackendError>(())
+            })
+        )
     }
 
     async fn move_messages(&mut self, folder: &str, uids: &[u32], destination: &str) -> Result<()> {
@@ -666,20 +698,24 @@ impl Backend for ImapBackend {
         self.select(folder).await?;
         let set = uid_set(uids);
         let s = self.session();
-        span!("imap", "move", timed!(self, async {
-            if caps.move_command {
-                s.uid_mv(&set, destination).await?;
-            } else {
-                s.uid_copy(&set, destination).await?;
-                let _: Vec<Fetch> = s
-                    .uid_store(&set, "+FLAGS.SILENT (\\Deleted)")
-                    .await?
-                    .try_collect()
-                    .await?;
-                expunge(s, &caps, &set).await?;
-            }
-            Ok::<_, BackendError>(())
-        }))
+        span!(
+            "imap",
+            "move",
+            timed!(self, async {
+                if caps.move_command {
+                    s.uid_mv(&set, destination).await?;
+                } else {
+                    s.uid_copy(&set, destination).await?;
+                    let _: Vec<Fetch> = s
+                        .uid_store(&set, "+FLAGS.SILENT (\\Deleted)")
+                        .await?
+                        .try_collect()
+                        .await?;
+                    expunge(s, &caps, &set).await?;
+                }
+                Ok::<_, BackendError>(())
+            })
+        )
     }
 
     async fn delete_messages(&mut self, folder: &str, uids: &[u32]) -> Result<()> {
@@ -690,45 +726,61 @@ impl Backend for ImapBackend {
         self.select(folder).await?;
         let set = uid_set(uids);
         let s = self.session();
-        span!("imap", "delete_messages", timed!(self, async {
-            let _: Vec<Fetch> = s
-                .uid_store(&set, "+FLAGS.SILENT (\\Deleted)")
-                .await?
-                .try_collect()
-                .await?;
-            expunge(s, &caps, &set).await
-        }))
+        span!(
+            "imap",
+            "delete_messages",
+            timed!(self, async {
+                let _: Vec<Fetch> = s
+                    .uid_store(&set, "+FLAGS.SILENT (\\Deleted)")
+                    .await?
+                    .try_collect()
+                    .await?;
+                expunge(s, &caps, &set).await
+            })
+        )
     }
 
     async fn search(&mut self, folder: &str, query: &str) -> Result<Vec<u32>> {
         self.reselect(folder).await?;
         let s = self.session();
-        span!("imap", "search", timed!(self, async {
-            let mut v: Vec<u32> = s.uid_search(query).await?.into_iter().collect();
-            v.sort_unstable();
-            Ok::<_, BackendError>(v)
-        }))
+        span!(
+            "imap",
+            "search",
+            timed!(self, async {
+                let mut v: Vec<u32> = s.uid_search(query).await?.into_iter().collect();
+                v.sort_unstable();
+                Ok::<_, BackendError>(v)
+            })
+        )
     }
 
     async fn append(&mut self, folder: &str, raw: &[u8]) -> Result<()> {
         self.ensure().await?;
         let s = self.session();
-        span!("imap", "append", timed!(self, async {
-            s.append(folder, None, None, raw)
-                .await
-                .map_err(BackendError::from)
-        }))
+        span!(
+            "imap",
+            "append",
+            timed!(self, async {
+                s.append(folder, None, None, raw)
+                    .await
+                    .map_err(BackendError::from)
+            })
+        )
     }
 
     async fn append_flagged(&mut self, folder: &str, flags: &Flags, raw: &[u8]) -> Result<()> {
         self.ensure().await?;
         let s = self.session();
         let list = flag_list(flags);
-        span!("imap", "append", timed!(self, async {
-            s.append(folder, Some(list.as_str()), None, raw)
-                .await
-                .map_err(BackendError::from)
-        }))
+        span!(
+            "imap",
+            "append",
+            timed!(self, async {
+                s.append(folder, Some(list.as_str()), None, raw)
+                    .await
+                    .map_err(BackendError::from)
+            })
+        )
     }
 
     fn sent_copy_by_server(&self) -> bool {

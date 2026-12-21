@@ -234,7 +234,10 @@ smtp = { host = "smtp.work.example", port = 465 }
         )
         .unwrap();
         let notes = run(dir.path(), &store).unwrap();
-        assert_eq!(notes, vec!["log level debug", "plain_text_only true", "account work"]);
+        assert_eq!(
+            notes,
+            vec!["log level debug", "plain_text_only true", "account work"]
+        );
         assert!(!seed_path(dir.path()).exists());
         assert!(seed_path(dir.path()).with_extension("toml.seeded").exists());
         assert!(applied(&store));
