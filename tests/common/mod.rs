@@ -534,7 +534,9 @@ pub fn create_greenmail_user_with(name: &str, password: &str) {
                 "-H",
                 "content-type: application/json",
                 "-d",
-                &format!(r#"{{"login":"{name}","email":"{name}@localhost","password":"{password}"}}"#),
+                &format!(
+                    r#"{{"login":"{name}","email":"{name}@localhost","password":"{password}"}}"#
+                ),
             ])
             .output()
             .unwrap();

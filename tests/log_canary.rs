@@ -1,3 +1,4 @@
+use log::Record;
 use mailbench::accounts::{self, AccountConfig, Credential};
 use mailbench::autodetect::ServerSettings;
 use mailbench::backend::*;
@@ -6,7 +7,6 @@ use mailbench::notify::{Notice, Notifier};
 use mailbench::real::{AccountSetup, RealStore};
 use mailbench::runtime::block_on;
 use mailbench::store::{KdfParams, Store};
-use log::Record;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -32,18 +32,17 @@ impl log::Log for Capture {
     }
     fn log(&self, record: &Record) {
         if self.enabled(record.metadata()) {
-            self.0.lock().unwrap().push((
-                record.target().to_string(),
-                record.args().to_string(),
-            ));
+            self.0
+                .lock()
+                .unwrap()
+                .push((record.target().to_string(), record.args().to_string()));
         }
     }
     fn flush(&self) {}
 }
 
 fn capture_appender(capture: Arc<Capture>) -> log4rs::config::Appender {
-    log4rs::config::Appender::builder()
-        .build("capture", Box::new(capture))
+    log4rs::config::Appender::builder().build("capture", Box::new(capture))
 }
 
 struct Silent;
@@ -211,10 +210,7 @@ fn the_log_holds_no_mail_secrets_over_imap_and_smtp_traffic() {
         "the log holds no lines at all"
     );
     for needle in [PASSWORD, TOKEN, SUBJECT, BODY, &format!("{name}@localhost")] {
-        assert!(
-            !found.contains(needle),
-            "{needle} found in the sealed log"
-        );
+        assert!(!found.contains(needle), "{needle} found in the sealed log");
         assert!(
             !captured.contains(needle),
             "{needle} found in the captured log lines"

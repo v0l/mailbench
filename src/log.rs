@@ -38,7 +38,12 @@ pub fn keep_from_store(store: &crate::store::Store) -> Option<u32> {
         .ok()
         .flatten()?;
     let value: serde_json::Value = serde_json::from_slice(&raw).ok()?;
-    value.get("log_keep")?.as_u64()?.try_into().ok().filter(|v| *v > 0)
+    value
+        .get("log_keep")?
+        .as_u64()?
+        .try_into()
+        .ok()
+        .filter(|v| *v > 0)
 }
 
 pub fn save_setting(
@@ -141,16 +146,15 @@ pub fn set_level(level: Level) {
     *level_cell().lock().unwrap_or_else(|e| e.into_inner()) = level;
     let cell = HANDLE.get_or_init(|| Mutex::new(None));
     let handle = cell.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(handle) = handle.as_ref() else { return };
+    let Some(handle) = handle.as_ref() else {
+        return;
+    };
     let dir = crate::shell::default_data_dir();
     let Ok(appender) = rolling_appender(&dir) else {
         return;
     };
     let Ok(config) = log4rs::Config::builder()
-        .appender(
-            log4rs::config::Appender::builder()
-                .build("mailbench", Box::new(appender)),
-        )
+        .appender(log4rs::config::Appender::builder().build("mailbench", Box::new(appender)))
         .build(
             log4rs::config::Root::builder()
                 .appender("mailbench")
@@ -212,7 +216,13 @@ fn seal_bytes(key: &[u8; 32], plain: &[u8]) -> Vec<u8> {
     let mut out = nonce.to_vec();
     out.extend(
         cipher
-            .encrypt(XNonce::from_slice(&nonce), Payload { msg: plain, aad: SEAL_AAD })
+            .encrypt(
+                XNonce::from_slice(&nonce),
+                Payload {
+                    msg: plain,
+                    aad: SEAL_AAD,
+                },
+            )
             .expect("encryption cannot fail"),
     );
     out
@@ -224,7 +234,13 @@ fn unseal(key: &[u8; 32], blob: &[u8]) -> Option<Vec<u8>> {
     }
     let (nonce, ct) = blob.split_at(NONCE_LEN);
     XChaCha20Poly1305::new(Key::from_slice(key))
-        .decrypt(XNonce::from_slice(nonce), Payload { msg: ct, aad: SEAL_AAD })
+        .decrypt(
+            XNonce::from_slice(nonce),
+            Payload {
+                msg: ct,
+                aad: SEAL_AAD,
+            },
+        )
         .ok()
 }
 
@@ -271,11 +287,12 @@ pub fn seal_all(dir: &Path, key: &[u8; 32]) -> std::io::Result<()> {
 
 pub fn store_key(store: &crate::store::Store) -> Result<[u8; 32], String> {
     if let Some(raw) = store.get(KEY_KIND, KEY_ID).map_err(|e| format!("{e:?}"))?
-        && raw.len() == 32 {
-            let mut out = [0u8; 32];
-            out.copy_from_slice(&raw);
-            return Ok(out);
-        }
+        && raw.len() == 32
+    {
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&raw);
+        return Ok(out);
+    }
     use rand::RngCore;
     let mut key = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut key);
@@ -482,7 +499,9 @@ pub fn install_panic_hook() {
     }));
 }
 
-fn rolling_appender(dir: &Path) -> std::io::Result<log4rs::append::rolling_file::RollingFileAppender> {
+fn rolling_appender(
+    dir: &Path,
+) -> std::io::Result<log4rs::append::rolling_file::RollingFileAppender> {
     let plain = plain_path(dir);
     let keep = keep_from_env();
     let pattern = log4rs::encode::pattern::PatternEncoder::new(PATTERN);
@@ -515,7 +534,8 @@ pub fn init_with(
     extra: Vec<log4rs::config::Appender>,
 ) -> Result<(), String> {
     let _ = std::fs::create_dir_all(dir);
-    let appender = rolling_appender(dir).map_err(|e| format!("the log file could not be opened: {e}"))?;
+    let appender =
+        rolling_appender(dir).map_err(|e| format!("the log file could not be opened: {e}"))?;
     let mut root = log4rs::config::Root::builder()
         .appender("mailbench")
         .build(level);

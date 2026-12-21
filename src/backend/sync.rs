@@ -78,11 +78,7 @@ pub async fn sync_folder_into<S: SyncSink + ?Sized>(
 ) -> Result<()> {
     let started = std::time::Instant::now();
     let result = sync_folder_inner(backend, sink, folder, filter, report).await;
-    log::debug!(
-        "sync folder {} {}ms",
-        folder,
-        started.elapsed().as_millis()
-    );
+    log::debug!("sync folder {} {}ms", folder, started.elapsed().as_millis());
     result
 }
 
