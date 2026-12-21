@@ -70,7 +70,11 @@ fn counts(roots: &[&str], needles: &[&str]) -> BTreeMap<String, usize> {
             .map(|l| needles.iter().map(|n| l.matches(n).count()).sum::<usize>())
             .sum();
         if n > 0 {
-            let rel = file.strip_prefix(base).unwrap().to_string_lossy().into_owned();
+            let rel = file
+                .strip_prefix(base)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
             out.insert(rel, n);
         }
     }

@@ -96,7 +96,8 @@ fn with_attachment(to: &str, n: usize, bytes: usize) -> Vec<u8> {
 }
 
 fn huge_html(to: &str, n: usize, bytes: usize) -> Vec<u8> {
-    let cell = "<div style=\"margin:1px;color:#123\"><table><tr><td><b>cell</b></td></tr></table></div>";
+    let cell =
+        "<div style=\"margin:1px;color:#123\"><table><tr><td><b>cell</b></td></tr></table></div>";
     let body = cell.repeat(bytes / cell.len());
     format!(
         "{}Content-Type: text/html; charset=utf-8\r\n\r\n<html><body>{body}</body></html>",
@@ -128,12 +129,7 @@ fn seed_the_soak_store() {
     let name = format!("soak{}", std::process::id());
     common::create_greenmail_user(&name);
     std::fs::create_dir_all(&dir).unwrap();
-    let store = Store::create(
-        &dir.join("mail.db"),
-        None,
-        Some(("pw", KdfParams::fast())),
-    )
-    .unwrap();
+    let store = Store::create(&dir.join("mail.db"), None, Some(("pw", KdfParams::fast()))).unwrap();
     accounts::save(&store, &config(&name)).unwrap();
     let mut total = 0usize;
     for n in 0..count {
