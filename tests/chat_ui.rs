@@ -116,11 +116,12 @@ fn room_list_shows_unread_badges_pinned_first_and_newest_first() {
 #[test]
 fn opening_a_room_marks_it_read_after_the_dwell_and_the_divider_sits_at_the_marker() {
     let mut r = rig_with(wide(), None, seed_basic);
+    view(&mut r).dwell = Duration::from_secs(3600);
     open_crew(&mut r);
     assert_eq!(view(&mut r).divider, Some(MessageId::new("m1")));
     r.h.get_by_label_contains("new messages");
     assert_eq!(view(&mut r).ctrl.state.room(&crew()).unwrap().unread, 2);
-    std::thread::sleep(Duration::from_millis(300));
+    view(&mut r).dwell = Duration::ZERO;
     settle(&mut r.h);
     settle(&mut r.h);
     assert_eq!(view(&mut r).ctrl.state.room(&crew()).unwrap().unread, 0);
@@ -130,7 +131,8 @@ fn opening_a_room_marks_it_read_after_the_dwell_and_the_divider_sits_at_the_mark
 fn sending_adds_a_sending_message_then_sent() {
     let mut r = rig_with(wide(), None, seed_basic);
     open_crew(&mut r);
-    r.handle.set_lag(Duration::from_millis(200));
+    let lag = Duration::from_millis(200);
+    r.handle.set_lag(lag);
     view(&mut r).draft = "On my way".into();
     view(&mut r).submit();
     r.h.run_steps(2);
@@ -143,8 +145,19 @@ fn sending_adds_a_sending_message_then_sent() {
         .clone();
     assert_eq!(sending.delivery, Delivery::Sending);
     assert!(sending.is_local());
-    std::thread::sleep(Duration::from_millis(400));
-    settle(&mut r.h);
+    let deadline = std::time::Instant::now() + lag * 20;
+    while view(&mut r)
+        .ctrl
+        .state
+        .thread(&crew())
+        .last()
+        .unwrap()
+        .delivery
+        != Delivery::Sent
+        && std::time::Instant::now() < deadline
+    {
+        settle(&mut r.h);
+    }
     let last = view(&mut r)
         .ctrl
         .state

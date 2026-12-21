@@ -346,7 +346,7 @@ fn marker_paths(dir: &Path) -> Vec<PathBuf> {
 pub fn stale_markers(dir: &Path) -> Vec<(PathBuf, String)> {
     let mut out = Vec::new();
     for path in marker_paths(dir) {
-        let Ok(file) = std::fs::OpenOptions::new()
+        let Ok(mut file) = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
             .open(&path)
@@ -354,7 +354,8 @@ pub fn stale_markers(dir: &Path) -> Vec<(PathBuf, String)> {
             continue;
         };
         if file.try_lock().is_ok() {
-            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let mut text = String::new();
+            let _ = std::io::Read::read_to_string(&mut file, &mut text);
             out.push((path, text.trim().to_string()));
         }
     }
@@ -676,14 +677,21 @@ mod tests {
     #[test]
     fn a_marker_without_a_live_process_is_reported_as_a_crash() {
         let dir = tempfile::tempdir().unwrap();
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let dead = child.id();
+        child.wait().unwrap();
         std::fs::write(
-            marker_path(dir.path(), 999_999),
-            "pid 999999 version 0 started 1",
+            marker_path(dir.path(), dead),
+            format!("pid {dead} version 0 started 1"),
         )
         .unwrap();
         let lines = since_crash(dir.path(), &key()).unwrap();
         assert!(lines[0].contains("ended uncleanly"), "{lines:?}");
-        assert!(lines[0].contains("pid 999999"));
+        assert!(lines[0].contains(&format!("pid {dead}")), "{lines:?}");
     }
 
     #[test]
