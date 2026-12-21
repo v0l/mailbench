@@ -1430,7 +1430,9 @@ impl Shell {
         if let Some(level) = applog::level_from_store(&store) {
             applog::set_level(level);
         }
-        log::info!("mailbench {} started", env!("CARGO_PKG_VERSION"));
+        applog::startup_block(&self.dir);
+        applog::start_run(&self.dir);
+        applog::start_resource_log(crate::real::sync_interval());
         self.store = Some(store);
         if accounts.is_empty() {
             self.screen = Screen::Add(Box::new(AddForm::new(true)), None);
@@ -1758,6 +1760,7 @@ impl Drop for Shell {
     fn drop(&mut self) {
         crate::attach::wipe_open_dir(&self.open_dir);
         crate::log::seal();
+        crate::log::end_run();
     }
 }
 

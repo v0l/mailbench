@@ -285,6 +285,179 @@ pub fn store_key(store: &crate::store::Store) -> Result<[u8; 32], String> {
     Ok(key)
 }
 
+static PANICKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static MARKER: Mutex<Option<RunMarker>> = Mutex::new(None);
+const MARKER_PREFIX: &str = "run.";
+const MARKER_SUFFIX: &str = ".marker";
+const UNCLEAN: &str = "ended uncleanly";
+const PANIC_MARK: &str = " panic at ";
+const CRASH_CONTEXT_LINES: usize = 60;
+
+pub struct RunMarker {
+    file: std::fs::File,
+    path: PathBuf,
+}
+
+impl RunMarker {
+    fn remove(self) {
+        let _ = std::fs::remove_file(&self.path);
+        drop(self.file);
+    }
+}
+
+fn marker_path(dir: &Path, pid: u32) -> PathBuf {
+    dir.join(format!("{MARKER_PREFIX}{pid}{MARKER_SUFFIX}"))
+}
+
+fn marker_paths(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with(MARKER_PREFIX) && n.ends_with(MARKER_SUFFIX))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+pub fn stale_markers(dir: &Path) -> Vec<(PathBuf, String)> {
+    let mut out = Vec::new();
+    for path in marker_paths(dir) {
+        let Ok(file) = std::fs::OpenOptions::new().read(true).write(true).open(&path) else {
+            continue;
+        };
+        if file.try_lock().is_ok() {
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            out.push((path, text.trim().to_string()));
+        }
+    }
+    out
+}
+
+pub fn start_run(dir: &Path) {
+    for (path, info) in stale_markers(dir) {
+        log::warn!("the previous run {UNCLEAN}: {info}");
+        let _ = std::fs::remove_file(path);
+    }
+    let path = marker_path(dir, std::process::id());
+    let opened = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .read(true)
+        .write(true)
+        .open(&path);
+    let Ok(file) = opened else {
+        log::warn!("the run marker {} could not be written", path.display());
+        return;
+    };
+    let started = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let info = format!(
+        "pid {} version {} started {started}",
+        std::process::id(),
+        env!("CARGO_PKG_VERSION")
+    );
+    let _ = std::fs::write(&path, info);
+    if let Err(e) = file.lock() {
+        log::warn!("the run marker could not be locked: {e}");
+    }
+    *MARKER.lock().unwrap_or_else(|e| e.into_inner()) = Some(RunMarker { file, path });
+}
+
+pub fn end_run() {
+    if PANICKED.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let marker = MARKER.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(marker) = marker {
+        marker.remove();
+    }
+}
+
+pub fn startup_block(dir: &Path) {
+    log::info!(
+        "mailbench {} pid {} {} {} data {} level {}",
+        env!("CARGO_PKG_VERSION"),
+        std::process::id(),
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        dir.display(),
+        level_name(current_level())
+    );
+}
+
+#[cfg(target_os = "linux")]
+fn proc_field(status: &str, key: &str) -> Option<u64> {
+    status
+        .lines()
+        .find_map(|l| l.strip_prefix(key))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|v| v.parse().ok())
+}
+
+#[cfg(target_os = "linux")]
+pub fn resource_line() -> Option<String> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let rss_kb = proc_field(&status, "VmRSS:")?;
+    let threads = proc_field(&status, "Threads:")?;
+    let fds = std::fs::read_dir("/proc/self/fd").ok()?.count();
+    let limits = std::fs::read_to_string("/proc/self/limits").unwrap_or_default();
+    let fd_limit = limits
+        .lines()
+        .find(|l| l.starts_with("Max open files"))
+        .and_then(|l| l.split_whitespace().nth(3))
+        .unwrap_or("?");
+    Some(format!(
+        "resources rss_kb={rss_kb} threads={threads} fds={fds} fd_limit={fd_limit}"
+    ))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn resource_line() -> Option<String> {
+    None
+}
+
+pub fn start_resource_log(interval: std::time::Duration) {
+    let spawned = std::thread::Builder::new()
+        .name("resource-log".into())
+        .spawn(move || {
+            loop {
+                if let Some(line) = resource_line() {
+                    log::info!("{line}");
+                }
+                std::thread::sleep(interval);
+            }
+        });
+    if let Err(e) = spawned {
+        log::warn!("the resource log could not start: {e}");
+    }
+}
+
+pub fn since_crash(dir: &Path, key: &[u8; 32]) -> std::io::Result<Vec<String>> {
+    let mut out: Vec<String> = stale_markers(dir)
+        .into_iter()
+        .map(|(_, info)| format!("run marker left behind, the process {UNCLEAN}: {info}"))
+        .collect();
+    let lines = tail(dir, key, usize::MAX).unwrap_or_default();
+    let at = lines
+        .iter()
+        .rposition(|l| l.contains(PANIC_MARK) || l.contains(UNCLEAN));
+    match at {
+        Some(i) => out.extend(lines[i..].iter().take(CRASH_CONTEXT_LINES).cloned()),
+        None if out.is_empty() => {}
+        None => out.extend(last(&lines, CRASH_CONTEXT_LINES)),
+    }
+    Ok(out)
+}
+
 pub fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -300,7 +473,11 @@ pub fn install_panic_hook() {
             "panic".into()
         };
         let backtrace = std::backtrace::Backtrace::force_capture();
-        log::error!("panic at {at}: {payload}\n{backtrace}");
+        PANICKED.store(true, std::sync::atomic::Ordering::SeqCst);
+        let thread = std::thread::current();
+        let name = thread.name().unwrap_or("unnamed");
+        log::error!("panic at {at}: {payload} (thread {name})\n{backtrace}");
+        log::logger().flush();
         previous(info);
     }));
 }
@@ -447,6 +624,55 @@ pub fn export(dir: &Path, dest: &Path, key: &[u8; 32]) -> std::io::Result<usize>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_panic_on_a_worker_thread_leaves_its_line_in_the_log() {
+        let dir = tempfile::tempdir().unwrap();
+        init_with(dir.path(), key(), LevelFilter::Info, Vec::new()).unwrap();
+        install_panic_hook();
+        let joined = std::thread::Builder::new()
+            .name("sync-worker".into())
+            .spawn(|| {
+                let data: Vec<u8> = Vec::new();
+                let _ = data[3];
+            })
+            .unwrap()
+            .join();
+        assert!(joined.is_err());
+        let _ = std::panic::take_hook();
+        let text = std::fs::read_to_string(plain_path(dir.path())).unwrap();
+        assert!(text.contains("panic at"), "{text}");
+        assert!(text.contains("thread sync-worker"), "{text}");
+        assert!(text.contains("stack backtrace") || text.contains("0:"), "{text}");
+    }
+
+    #[test]
+    fn a_marker_without_a_live_process_is_reported_as_a_crash() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(marker_path(dir.path(), 999_999), "pid 999999 version 0 started 1").unwrap();
+        let lines = since_crash(dir.path(), &key()).unwrap();
+        assert!(lines[0].contains("ended uncleanly"), "{lines:?}");
+        assert!(lines[0].contains("pid 999999"));
+    }
+
+    #[test]
+    fn a_live_run_and_a_clean_end_leave_no_crash_record() {
+        let dir = tempfile::tempdir().unwrap();
+        start_run(dir.path());
+        assert!(stale_markers(dir.path()).is_empty());
+        assert_eq!(marker_paths(dir.path()).len(), 1);
+        end_run();
+        assert!(marker_paths(dir.path()).is_empty());
+        assert!(since_crash(dir.path(), &key()).unwrap().is_empty());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_resource_line_reads_this_process() {
+        let line = resource_line().unwrap();
+        assert!(line.contains("rss_kb=") && line.contains("threads=") && line.contains("fds="));
+        assert!(!line.contains("fd_limit=?"), "{line}");
+    }
 
     fn key() -> [u8; 32] {
         derive_key(b"test-secret")
