@@ -165,7 +165,14 @@ impl Rig {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
             self.settle();
-            if !self.h.state_mut().1.settings_form().unwrap().offers_pending() {
+            if !self
+                .h
+                .state_mut()
+                .1
+                .settings_form()
+                .unwrap()
+                .offers_pending()
+            {
                 return;
             }
             assert!(

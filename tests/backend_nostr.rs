@@ -301,7 +301,7 @@ async fn mock_bunker(user: &Keys, relay: &str) -> String {
     tokio::spawn(async move {
         let _ = signer.serve(ApproveAll).await;
     });
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    common::bunker_answers(&uri, std::time::Duration::from_secs(30)).await;
     uri
 }
 

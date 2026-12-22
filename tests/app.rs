@@ -695,9 +695,7 @@ fn mark_read_never_keeps_a_clicked_message_unread() {
     h.get_by_label_contains(&subject).click();
     h.run();
     h.run();
-    let dwell = std::time::Duration::from_secs(u64::from(
-        h.state().1.prefs.reading.mark_read_secs,
-    ));
+    let dwell = std::time::Duration::from_secs(u64::from(h.state().1.prefs.reading.mark_read_secs));
     common::run_for(&mut h, dwell * 2);
     assert!(is_unread(&h.state().1, id));
 }

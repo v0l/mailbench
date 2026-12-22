@@ -6,13 +6,12 @@ tests/avatar.rs	std::thread::sleep(Duration::from_millis(10));	poll step inside 
 tests/avatar.rs	std::thread::sleep(Duration::from_millis(2));	poll step inside a loop bounded by a deadline or a state check
 tests/avatar.rs	std::thread::sleep(Duration::from_millis(20));	poll step inside a loop bounded by a deadline or a state check
 tests/avatar.rs	std::thread::sleep(Duration::from_millis(5));	poll step inside a loop bounded by a deadline or a state check
-tests/backend_dovecot.rs	tokio::time::sleep(Duration::from_millis(1500)).await;	fixed sleep in an in-process test, tracked in issue 3197
+tests/backend_dovecot.rs	tokio::time::sleep(Duration::from_millis(1500)).await;	waits on a live server or container in an ignored test, tracked in issue 3202
 tests/backend_greenmail.rs	tokio::time::sleep(Duration::from_millis(200)).await;	live mail server test, waits on the remote server
-tests/backend_greenmail.rs	tokio::time::sleep(Duration::from_millis(500)).await;	fixed sleep in an in-process test, tracked in issue 3197
+tests/backend_greenmail.rs	tokio::time::sleep(Duration::from_millis(500)).await;	waits on a live server or container in an ignored test, tracked in issue 3202
 tests/backend_jmap.rs	tokio::time::sleep(Duration::from_millis(200)).await;	live mail server test, waits on the remote server
-tests/backend_jmap.rs	tokio::time::sleep(Duration::from_millis(500)).await;	fixed sleep in an in-process test, tracked in issue 3197
+tests/backend_jmap.rs	tokio::time::sleep(Duration::from_millis(500)).await;	waits on a live server or container in an ignored test, tracked in issue 3202
 tests/backend_nostr.rs	tokio::time::sleep(std::time::Duration::from_millis(250)).await;	live mail server test, waits on the remote server
-tests/backend_nostr.rs	tokio::time::sleep(std::time::Duration::from_millis(500)).await;	fixed sleep in an in-process test, tracked in issue 3197
 tests/backend_store.rs	tokio::time::sleep(Duration::from_millis(200)).await;	live mail server test, waits on the remote server
 tests/build_coalesce.rs	std::thread::sleep(Duration::from_millis(2));	poll step inside a loop bounded by a deadline or a state check
 tests/build_coalesce.rs	std::thread::sleep(Duration::from_millis(20));	poll step inside a loop bounded by a deadline or a state check
@@ -37,8 +36,8 @@ tests/large_mailbox.rs	std::thread::sleep(Duration::from_millis(5));	poll step i
 tests/log_canary.rs	std::thread::sleep(Duration::from_millis(100));	poll step inside a loop bounded by a deadline or a state check
 tests/log_canary.rs	std::thread::sleep(Duration::from_millis(500));	poll step inside a loop bounded by a deadline or a state check
 tests/mcp_greenmail.rs	std::thread::sleep(Duration::from_millis(150));	live mail server test, waits on the remote server
-tests/mcp_greenmail.rs	std::thread::sleep(Duration::from_secs(2));	fixed sleep in an in-process test, tracked in issue 3197
-tests/mcp_greenmail.rs	std::thread::sleep(Duration::from_secs(3));	fixed sleep in an in-process test, tracked in issue 3197
+tests/mcp_greenmail.rs	std::thread::sleep(Duration::from_secs(2));	waits on a live server or container in an ignored test, tracked in issue 3202
+tests/mcp_greenmail.rs	std::thread::sleep(Duration::from_secs(3));	waits on a live server or container in an ignored test, tracked in issue 3202
 tests/mcp_serve_process.rs	match rx.recv_timeout(Duration::from_millis(200)) {	deadline bound of a poll or measurement, not a fixed wait
 tests/mcp_serve_process.rs	std::thread::sleep(Duration::from_millis(300));	poll step inside a loop bounded by a deadline or a state check
 tests/mcp_serve_process.rs	std::thread::sleep(Duration::from_millis(500));	poll step inside a loop bounded by a deadline or a state check
@@ -55,17 +54,17 @@ tests/open_wipe_process.rs	std::thread::sleep(Duration::from_millis(50));	poll s
 tests/real_bulk.rs	std::thread::sleep(Duration::from_millis(100));	ignored live server test, waits on the remote server not on app state
 tests/real_composer.rs	std::thread::sleep(Duration::from_millis(100));	ignored live server test, waits on the remote server not on app state
 tests/real_composer.rs	std::thread::sleep(Duration::from_millis(150));	ignored live server test, waits on the remote server not on app state
-tests/real_composer.rs	std::thread::sleep(Duration::from_millis(1500));	fixed sleep in an in-process test, tracked in issue 3197
-tests/real_composer.rs	std::thread::sleep(Duration::from_millis(800));	fixed sleep in an in-process test, tracked in issue 3197
-tests/real_composer.rs	std::thread::sleep(Duration::from_secs(3));	fixed sleep in an in-process test, tracked in issue 3197
+tests/real_composer.rs	std::thread::sleep(Duration::from_millis(1500));	waits on a live server or container in an ignored test, tracked in issue 3202
+tests/real_composer.rs	std::thread::sleep(Duration::from_millis(800));	waits on a live server or container in an ignored test, tracked in issue 3202
+tests/real_composer.rs	std::thread::sleep(Duration::from_secs(3));	waits on a live server or container in an ignored test, tracked in issue 3202
 tests/real_drafts_stalwart.rs	std::thread::sleep(Duration::from_millis(150));	ignored live server test, waits on the remote server not on app state
-tests/real_drafts_stalwart.rs	std::thread::sleep(Duration::from_secs(2));	fixed sleep in an in-process test, tracked in issue 3197
+tests/real_drafts_stalwart.rs	std::thread::sleep(Duration::from_secs(2));	waits on a live server or container in an ignored test, tracked in issue 3202
 tests/real_drafts_stalwart.rs	std::thread::sleep(Duration::from_secs(3));	ignored live server test, waits on the remote server not on app state
 tests/real_folders.rs	std::thread::sleep(Duration::from_millis(50));	ignored live server test, waits on the remote server not on app state
-tests/real_folders.rs	tokio::time::sleep(Duration::from_millis(800)).await;	fixed sleep in an in-process test, tracked in issue 3197
-tests/real_folders.rs	tokio::time::sleep(Duration::from_secs(60)).await;	fixed sleep in an in-process test, tracked in issue 3197
+tests/real_folders.rs	tokio::time::sleep(Duration::from_millis(800)).await;	simulated slow backend in a mock, the sleep is the behaviour under test
+tests/real_folders.rs	tokio::time::sleep(Duration::from_secs(60)).await;	simulated slow backend in a mock, the sleep is the behaviour under test
 tests/real_nostr.rs	std::thread::sleep(Duration::from_millis(100));	ignored live server test, waits on the remote server not on app state
-tests/real_nostr.rs	std::thread::sleep(Duration::from_millis(1500));	fixed sleep in an in-process test, tracked in issue 3197
+tests/real_nostr.rs	std::thread::sleep(Duration::from_millis(1500));	waits on a live server or container in an ignored test, tracked in issue 3202
 tests/real_store.rs	std::thread::sleep(Duration::from_millis(100));	ignored live server test, waits on the remote server not on app state
 tests/real_store.rs	std::thread::sleep(Duration::from_millis(200));	ignored live server test, waits on the remote server not on app state
 tests/real_store.rs	std::thread::sleep(Duration::from_millis(50));	ignored live server test, waits on the remote server not on app state

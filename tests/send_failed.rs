@@ -191,7 +191,8 @@ fn a_connection_error_keeps_the_send_queued_and_is_not_marked_failed() {
     r.real.append(ms::Folder::Sent, letter()).unwrap();
     until("the first attempt", || r.sends.load(Ordering::SeqCst) >= 1);
     let seen = r.real.sync_cycles();
-    r.real.sync_now();    until("the attempt's sync cycle to finish", || {
+    r.real.sync_now();
+    until("the attempt's sync cycle to finish", || {
         r.real.sync_cycles() > seen
     });
     assert_eq!(r.real.pending(), 1);

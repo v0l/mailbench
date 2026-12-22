@@ -551,26 +551,29 @@ pub fn create_greenmail_user_with(name: &str, password: &str) {
     }
 }
 
-pub fn wait_for_bunker(bunker_uri: &str, budget: Duration) {
+pub async fn bunker_answers(bunker_uri: &str, budget: Duration) {
     use nostr_connect::prelude::*;
     let deadline = Instant::now() + budget;
     loop {
         let uri = NostrConnectURI::parse(bunker_uri).unwrap();
-        let attempt = Duration::from_secs(2);
-        let ready = nostr_connect::client::NostrConnect::new(
+        let ready = match nostr_connect::client::NostrConnect::new(
             uri,
             nostr_sdk::Keys::generate(),
-            attempt,
+            Duration::from_secs(2),
             None,
-        )
-        .ok()
-        .map(|c| mailbench::runtime::block_on(async move { c.get_public_key().await.is_ok() }))
-        .unwrap_or(false);
+        ) {
+            Ok(c) => c.get_public_key().await.is_ok(),
+            Err(_) => false,
+        };
         if ready {
             return;
         }
         assert!(Instant::now() < deadline, "the bunker never answered");
     }
+}
+
+pub fn wait_for_bunker(bunker_uri: &str, budget: Duration) {
+    mailbench::runtime::block_on(bunker_answers(bunker_uri, budget));
 }
 
 pub fn run_until<S>(
