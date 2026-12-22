@@ -650,8 +650,15 @@ pub fn export(dir: &Path, dest: &Path, key: &[u8; 32]) -> std::io::Result<usize>
 mod tests {
     use super::*;
 
+    static PROCESS_GLOBALS: Mutex<()> = Mutex::new(());
+
+    fn own_process_globals() -> std::sync::MutexGuard<'static, ()> {
+        PROCESS_GLOBALS.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     #[test]
     fn a_panic_on_a_worker_thread_leaves_its_line_in_the_log() {
+        let _globals = own_process_globals();
         let dir = tempfile::tempdir().unwrap();
         init_with(dir.path(), key(), LevelFilter::Info, Vec::new()).unwrap();
         install_panic_hook();
@@ -665,6 +672,7 @@ mod tests {
             .join();
         assert!(joined.is_err());
         let _ = std::panic::take_hook();
+        PANICKED.store(false, std::sync::atomic::Ordering::SeqCst);
         let text = std::fs::read_to_string(plain_path(dir.path())).unwrap();
         assert!(text.contains("panic at"), "{text}");
         assert!(text.contains("thread sync-worker"), "{text}");
@@ -696,6 +704,7 @@ mod tests {
 
     #[test]
     fn a_live_run_and_a_clean_end_leave_no_crash_record() {
+        let _globals = own_process_globals();
         let dir = tempfile::tempdir().unwrap();
         start_run(dir.path());
         assert!(stale_markers(dir.path()).is_empty());

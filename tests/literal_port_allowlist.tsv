@@ -1,0 +1,19 @@
+src/htmlview.rs	assert!(res.fetch_capped("http://127.0.0.1:1/a").is_none());	port 1 is reserved tcpmux and never listens, the test needs a refused connection
+src/htmlview.rs	assert!(res.fetch_capped("http://127.0.0.1:1/b").is_none());	port 1 is reserved tcpmux and never listens, the test needs a refused connection
+src/htmlview.rs	assert!(res.fetch_capped("http://127.0.0.1:1/c").is_none());	port 1 is reserved tcpmux and never listens, the test needs a refused connection
+src/htmlview.rs	html: "<body style=\"margin:0\"><img src=\"cid:logo@x\" width=20 height=20><img src=\"https://127.0.0.1:1/p.png\" width=20 height=20></body>".into(),	port 1 never listens, the image must fail to load
+src/oauth.rs	"http://127.0.0.1:5555",	string only checked in a built auth url, nothing binds or dials it
+src/oauth.rs	token_url: "http://127.0.0.1:1/token".into(),	port 1 never listens, the exchange must be refused
+tests/common/mod.rs	"127.0.0.1:3025:3025",	docker publish of the one shared named greenmail container, started once under a lock and reused
+tests/common/mod.rs	"127.0.0.1:3143:3143",	docker publish of the one shared named greenmail container, started once under a lock and reused
+tests/common/mod.rs	"127.0.0.1:3144:143",	docker publish of the one shared named dovecot container, started once under a lock and reused
+tests/common/mod.rs	"127.0.0.1:3465:3465",	docker publish of the one shared named greenmail container, started once under a lock and reused
+tests/common/mod.rs	"127.0.0.1:3993:3993",	docker publish of the one shared named greenmail container, started once under a lock and reused
+tests/common/mod.rs	"127.0.0.1:3994:993",	docker publish of the one shared named dovecot container, started once under a lock and reused
+tests/common/mod.rs	"127.0.0.1:8080:8080",	docker publish of the one shared named greenmail container, started once under a lock and reused
+tests/mcp_transport.rs	"127.0.0.1:1",	host header value checked by the origin guard, nothing binds it
+tests/mcp_transport.rs	"localhost:7480",	host header value checked by the origin guard, nothing binds it
+tests/mcp_transport.rs	origin: Some("http://localhost:7480"),	origin header value checked by the origin guard, nothing binds it
+tests/settings.rs	accounts::nostr_config(&"0a".repeat(32), vec!["ws://127.0.0.1:1".into()]).unwrap();	port 1 never listens, the config is only stored
+tests/settings_page.rs	let mut c = accounts::jmap_config("http://127.0.0.1:1/jmap", "ann@fast.test", "ann", "pw");	port 1 never listens, the config is only stored
+tests/settings_page.rs	let mut c = accounts::nostr_config(&"0a".repeat(32), vec!["ws://127.0.0.1:1".into()]).unwrap();	port 1 never listens, the config is only stored

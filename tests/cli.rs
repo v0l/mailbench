@@ -349,8 +349,7 @@ fn nostr_config(secret: &str, relay: &str) -> AccountConfig {
 
 #[test]
 fn send_works_for_a_nostr_account_and_refuses_attachments() {
-    use nostr_relay_builder::MockRelay;
-    let relay = block_on(MockRelay::run()).unwrap();
+    let relay = block_on(common::relay());
     let url = block_on(relay.url()).to_string();
     let alice = "01".repeat(32);
     let bob_secret = "02".repeat(32);
@@ -427,8 +426,7 @@ impl nostr_connect::prelude::NostrConnectSignerActions for ApproveAll {
 #[test]
 fn send_works_for_a_bunker_account_and_refuses_attachments() {
     use nostr_connect::prelude::*;
-    use nostr_relay_builder::MockRelay;
-    let relay = block_on(MockRelay::run()).unwrap();
+    let relay = block_on(common::relay());
     let url = block_on(relay.url()).to_string();
     let alice = nostr_sdk::Keys::parse(&"01".repeat(32)).unwrap();
     let signer = NostrConnectRemoteSigner::new(

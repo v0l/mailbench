@@ -240,6 +240,20 @@ fn free_port() -> u16 {
         .port()
 }
 
+pub async fn relay() -> nostr_relay_builder::LocalRelay {
+    use nostr_relay_builder::{Error, LocalRelay, RelayBuilder};
+    let mut last = None;
+    for _ in 0..50 {
+        let relay = LocalRelay::new(RelayBuilder::default().port(free_port()));
+        match relay.run().await {
+            Ok(()) => return relay,
+            Err(Error::IO(e)) if e.kind() == std::io::ErrorKind::AddrInUse => last = Some(e),
+            Err(e) => panic!("relay failed to start: {e}"),
+        }
+    }
+    panic!("no free relay port after 50 tries: {last:?}")
+}
+
 struct ContainerGuard(String);
 
 impl Drop for ContainerGuard {

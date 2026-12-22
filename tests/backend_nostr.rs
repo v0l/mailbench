@@ -3,7 +3,6 @@ mod common;
 use mailbench::accounts::{self, AccountConfig, Credential};
 use mailbench::backend::Backend;
 use mailbench::backend::*;
-use nostr_relay_builder::MockRelay;
 use nostr_sdk::prelude::*;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -62,7 +61,7 @@ async fn summaries_when_ready(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn two_accounts_exchange_dms_and_a_reply_threads() {
-    let relay = MockRelay::run().await.unwrap();
+    let relay = common::relay().await;
     let url = relay.url().await.to_string();
     let mut alice = backend(1, &url).await;
     let mut bob = backend(2, &url).await;
@@ -105,7 +104,7 @@ async fn two_accounts_exchange_dms_and_a_reply_threads() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_second_session_backfills_the_history_from_the_relay() {
-    let relay = MockRelay::run().await.unwrap();
+    let relay = common::relay().await;
     let url = relay.url().await.to_string();
     let mut alice = backend(1, &url).await;
     let bob = backend(2, &url).await;
@@ -159,7 +158,7 @@ async fn legacy_dms_are_read_into_inbox_and_sent(url: &str, alice_keys: Keys, bo
 
 #[tokio::test(flavor = "multi_thread")]
 async fn legacy_nip04_dms_are_read_into_inbox_and_sent() {
-    let relay = MockRelay::run().await.unwrap();
+    let relay = common::relay().await;
     legacy_dms_are_read_into_inbox_and_sent(
         &relay.url().await.to_string(),
         Keys::generate(),
@@ -219,7 +218,7 @@ fn serve_once(body: Vec<u8>) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_kind_15_file_on_a_private_address_is_not_fetched() {
-    let relay = MockRelay::run().await.unwrap();
+    let relay = common::relay().await;
     let url = relay.url().await.to_string();
     let (key, nonce) = ([3u8; 32], [4u8; 12]);
     let file_url = serve_once(encrypt_file(&key, &nonce, b"attached words").unwrap());
@@ -252,7 +251,7 @@ async fn a_kind_15_file_on_a_private_address_is_not_fetched() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_dm_body_word_is_found_by_search_after_sync() {
     use mailbench::store::{KdfParams, Store};
-    let relay = MockRelay::run().await.unwrap();
+    let relay = common::relay().await;
     let url = relay.url().await.to_string();
     let mut alice = backend(1, &url).await;
     let mut bob = backend(2, &url).await;
@@ -307,7 +306,7 @@ async fn mock_bunker(user: &Keys, relay: &str) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bunker_account_sends_and_opens_dms_without_an_nsec() {
-    let relay = MockRelay::run().await.unwrap();
+    let relay = common::relay().await;
     let url = relay.url().await.to_string();
     let alice_keys = Keys::parse(&secret(1)).unwrap();
     let bunker = mock_bunker(&alice_keys, &url).await;

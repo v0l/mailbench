@@ -382,7 +382,7 @@ fn renaming_a_nostr_account_in_settings_shows_everywhere_and_survives_a_restart(
 
 fn relay_with_profile(secret: &str, name: &str) -> String {
     mailbench::runtime::block_on(async {
-        let relay = nostr_relay_builder::MockRelay::run().await.unwrap();
+        let relay = common::relay().await;
         let url = relay.url().await.to_string();
         let keys = nostr_sdk::Keys::parse(secret).unwrap();
         let client = nostr_sdk::Client::new(keys);
