@@ -1,6 +1,6 @@
 mod common;
 
-use common::{relay_on, RELAY_PORT_COLLISION_RETRIES};
+use common::{RELAY_PORT_COLLISION_RETRIES, relay_on};
 
 fn taken_port() -> (std::net::TcpListener, u16) {
     let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
