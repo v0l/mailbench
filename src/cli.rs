@@ -74,6 +74,10 @@ pub struct BenchSelectArgs {
     pub mailbox: u32,
     #[arg(long, default_value_t = 30)]
     pub selections: u32,
+    #[arg(long, default_value_t = 1500)]
+    pub rows: usize,
+    #[arg(long)]
+    pub syncing: bool,
     #[arg(long)]
     pub json: bool,
     #[arg(long)]
@@ -1244,6 +1248,8 @@ fn bench_select_cmd(a: &BenchSelectArgs) -> Res<()> {
         let report = bench(&Plan {
             mailbox: a.mailbox,
             selections: a.selections,
+            rows: a.rows,
+            syncing: a.syncing,
             kind,
         })?;
         if !a.json {

@@ -348,6 +348,7 @@ fn tree_shape(account: usize, folders: &[Remote]) -> Vec<TreeFolder> {
 
 pub(crate) struct Shared {
     store: Mutex<Store>,
+    reader: Option<Mutex<Store>>,
     pub accounts: Vec<AccountMeta>,
     states: Mutex<Vec<(SyncState, Option<String>)>>,
     ctx: Mutex<Option<egui::Context>>,
@@ -394,6 +395,60 @@ pub(crate) struct Shared {
     pictures: Mutex<Vec<Option<String>>>,
     avatars: crate::avatar::Avatars,
     build_hook: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    deferred: Mutex<std::collections::VecDeque<FlagWrite>>,
+    deferred_wake: Condvar,
+}
+
+#[derive(Clone)]
+struct FlagWrite {
+    index: usize,
+    account: String,
+    folder: String,
+    uid: u32,
+    validity: u32,
+    seen: Option<bool>,
+    flagged: Option<bool>,
+    server: bool,
+}
+
+fn flag_writer(shared: Arc<Shared>) {
+    loop {
+        let next = lock(&shared.deferred).front().cloned();
+        let stopping = shared.stop.load(Ordering::SeqCst);
+        let Some(write) = next else {
+            if stopping {
+                return;
+            }
+            let queue = lock(&shared.deferred);
+            let _ = shared
+                .deferred_wake
+                .wait_timeout(queue, Duration::from_millis(250));
+            continue;
+        };
+        let done = {
+            let store = shared.lock_store();
+            let Some(write) = lock(&shared.deferred).front().cloned() else {
+                continue;
+            };
+            let done = if stopping {
+                shared.write_flags(&store, &write)
+            } else {
+                store.without_waiting(|| shared.write_flags(&store, &write))
+            };
+            if done.is_ok() || stopping {
+                lock(&shared.deferred).pop_front();
+            }
+            done
+        };
+        match done {
+            Ok(()) => shared.kick(write.index),
+            Err(e) if stopping => log::error!("a read or flag mark was not saved: {e:?}"),
+            Err(e) => {
+                log::debug!("select stage=flag_write_retry cause={e:?}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
 }
 
 struct Pending {
@@ -484,6 +539,10 @@ fn stable_id(key: &str) -> u64 {
 }
 
 impl Shared {
+    fn lock_reader(&self) -> MutexGuard<'_, Store> {
+        lock(self.reader.as_ref().unwrap_or(&self.store))
+    }
+
     pub fn lock_store(&self) -> MutexGuard<'_, Store> {
         lock(&self.store)
     }
@@ -785,7 +844,7 @@ impl Shared {
         let mut note = None;
         let mut inner: Option<Vec<u8>> = None;
         let opened = crypt::encrypted_kind(raw).map(|_| {
-            let store = self.lock_store();
+            let store = self.lock_reader();
             crypt::open_encrypted(&store, raw, "")
         });
         match opened.flatten() {
@@ -817,7 +876,7 @@ impl Shared {
         let started = std::time::Instant::now();
         self.body_reads.fetch_add(1, Ordering::Relaxed);
         let raw = {
-            let store = self.lock_store();
+            let store = self.lock_reader();
             StoreSink::new(&store, &self.accounts[e.account].id, true)
                 .body(&e.server_folder, e.uid)
                 .ok()
@@ -1084,6 +1143,11 @@ impl Shared {
     }
 
     fn enqueue(&self, store: &Store, op: &Op) -> Result<(), StoreError> {
+        self.flush_deferred(store);
+        self.put_op(store, op)
+    }
+
+    fn put_op(&self, store: &Store, op: &Op) -> Result<(), StoreError> {
         let n = self.seq.fetch_add(1, Ordering::SeqCst);
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -1289,7 +1353,7 @@ impl Shared {
     }
 
     fn local_with_attachments(&self, local: &str) -> Option<(LocalMsg, Vec<Attachment>)> {
-        let store = self.lock_store();
+        let store = self.lock_reader();
         let raw = store.get(LOCAL, local).ok().flatten()?;
         let msg: LocalMsg = serde_json::from_slice(&raw).ok()?;
         let mut attachments = Vec::new();
@@ -1449,8 +1513,84 @@ impl Shared {
             .unwrap_or_else(|| default_name(&ms::Folder::Sent).to_string())
     }
 
+    fn write_or_defer(&self, write: FlagWrite) {
+        let mut queue = lock(&self.deferred);
+        if queue.is_empty()
+            && let Ok(store) = self.store.try_lock()
+            && store
+                .without_waiting(|| self.write_flags(&store, &write))
+                .is_ok()
+        {
+            drop(store);
+            self.kick(write.index);
+            return;
+        }
+        queue.push_back(write);
+        self.deferred_wake.notify_all();
+    }
+
+    fn flush_deferred(&self, store: &Store) {
+        let mut queue = lock(&self.deferred);
+        while let Some(write) = queue.front() {
+            if let Err(e) = self.write_flags(store, write) {
+                log::error!("a read or flag mark was not saved: {e:?}");
+                return;
+            }
+            queue.pop_front();
+        }
+    }
+
+    fn write_flags(&self, store: &Store, write: &FlagWrite) -> Result<(), StoreError> {
+        let mut sink = StoreSink::new(store, &write.account, true);
+        let found = sink
+            .summary(&write.folder, write.uid)
+            .map_err(backend_err)?;
+        let Some(base) = found.map(|m| m.flags) else {
+            return Ok(());
+        };
+        if write.server {
+            let uid_validity = sink
+                .sync_token(&write.folder)
+                .map_err(backend_err)?
+                .map_or(write.validity, |t| t.uid_validity);
+            return self.put_op(
+                store,
+                &Op::Flags {
+                    account: write.account.clone(),
+                    folder: write.folder.clone(),
+                    uid: write.uid,
+                    uid_validity,
+                    seen: write.seen,
+                    flagged: write.flagged,
+                    base_seen: base.seen,
+                    base_flagged: base.flagged,
+                },
+            );
+        }
+        let mut flags = base;
+        flags.seen = write.seen.unwrap_or(flags.seen);
+        flags.flagged = write.flagged.unwrap_or(flags.flagged);
+        sink.put_flags(&write.folder, &[(write.uid, flags)])
+            .map(|_| ())
+            .map_err(backend_err)
+    }
+
     fn build(&self, quick: bool) -> Cache {
-        let ops = Self::outbox_in(&self.lock_store());
+        let unwritten: Vec<FlagWrite> = lock(&self.deferred).iter().cloned().collect();
+        let mut ops = Self::outbox_in(&self.lock_store());
+        ops.extend(unwritten.into_iter().map(|w| {
+            let op = Op::Flags {
+                account: w.account,
+                folder: w.folder,
+                uid: w.uid,
+                uid_validity: w.validity,
+                seen: w.seen,
+                flagged: w.flagged,
+                base_seen: false,
+                base_flagged: false,
+            };
+            (String::new(), op)
+        }));
         let known = lock(&self.known_attachments).clone();
         let mut cache = Cache::default();
         let mut meta: Vec<(Option<String>, Vec<String>)> = Vec::new();
@@ -1878,6 +2018,8 @@ fn builder(shared: Arc<Shared>) {
         {
             let mut current = lock(&shared.cache);
             if shared.user_gen.load(Ordering::SeqCst) != user {
+                drop(current);
+                shared.refresh();
                 continue;
             }
             *current = fresh;
@@ -1964,7 +2106,13 @@ impl RealStore {
                 sender: a.sender.clone(),
             })
             .collect::<Vec<_>>();
+        let reader = store
+            .try_clone()
+            .inspect_err(|e| log::error!("no second store connection, reads will wait: {e:?}"))
+            .ok()
+            .map(Mutex::new);
         let shared = Arc::new(Shared {
+            reader,
             store: Mutex::new(store),
             states: Mutex::new(vec![(SyncState::Syncing, None); metas.len()]),
             accounts: metas,
@@ -2012,6 +2160,8 @@ impl RealStore {
             pictures: Mutex::new(vec![None; accounts.len()]),
             avatars: Default::default(),
             build_hook: Mutex::new(None),
+            deferred: Mutex::default(),
+            deferred_wake: Condvar::new(),
         });
         {
             let store = shared.lock_store();
@@ -2031,6 +2181,8 @@ impl RealStore {
         let mut tasks = Vec::new();
         let background = shared.clone();
         threads.push(std::thread::spawn(move || builder(background)));
+        let writer = shared.clone();
+        threads.push(std::thread::spawn(move || flag_writer(writer)));
         let (parse_tx, parse_rx) = channel();
         *lock(&shared.parser) = Some(parse_tx);
         let parsing = shared.clone();
@@ -2164,6 +2316,23 @@ impl RealStore {
     }
 
     #[doc(hidden)]
+    pub fn occupy_store(
+        &self,
+        release: std::sync::mpsc::Receiver<()>,
+        limit: Duration,
+    ) -> JoinHandle<bool> {
+        let shared = self.shared.clone();
+        let (held_tx, held) = channel();
+        let holder = std::thread::spawn(move || {
+            let _store = shared.lock_store();
+            let _ = held_tx.send(());
+            release.recv_timeout(limit).is_ok()
+        });
+        let _ = held.recv();
+        holder
+    }
+
+    #[doc(hidden)]
     pub fn request_rebuild(&self) {
         self.shared.refresh();
     }
@@ -2183,7 +2352,8 @@ impl RealStore {
     }
 
     pub fn pending(&self) -> usize {
-        Shared::outbox_in(&self.shared.lock_store()).len()
+        let unwritten = lock(&self.shared.deferred).len();
+        unwritten + Shared::outbox_in(&self.shared.lock_store()).len()
     }
 
     pub fn failed_sends(&self) -> usize {
@@ -2221,7 +2391,7 @@ impl RealStore {
         if e.local.is_some() {
             return Ok(None);
         }
-        let store = self.shared.lock_store();
+        let store = self.shared.lock_reader();
         StoreSink::new(&store, &self.shared.accounts[e.account].id, true)
             .body(&e.server_folder, e.uid)
             .map_err(backend_err)
@@ -2254,8 +2424,8 @@ impl Drop for RealStore {
 
 impl MailStore for RealStore {
     fn avatar(&self, url: &str, fetch: bool) -> Option<Arc<Vec<u8>>> {
-        let store = self.shared.lock_store();
-        self.shared.avatars.get(&store, url, fetch)
+        let store = self.shared.lock_reader();
+        store.without_waiting(|| self.shared.avatars.get(&store, url, fetch))
     }
 
     fn accounts(&self) -> Vec<AccountInfo> {
@@ -2490,7 +2660,7 @@ impl MailStore for RealStore {
                 continue;
             }
             let stored = {
-                let store = self.shared.lock_store();
+                let store = self.shared.lock_reader();
                 StoreSink::new(&store, &self.shared.accounts[e.account].id, true)
                     .body_size(&e.server_folder, e.uid)
                     .unwrap_or(0)
@@ -2506,7 +2676,7 @@ impl MailStore for RealStore {
         let e = self.entry(id)?;
         let mut local_meta = (None, Vec::new());
         let body = if let Some(local) = &e.local {
-            let store = self.shared.lock_store();
+            let store = self.shared.lock_reader();
             let msg = store
                 .get(LOCAL, local)
                 .ok()
@@ -2602,7 +2772,7 @@ impl MailStore for RealStore {
                 .unwrap_or_default());
         }
         let raw = {
-            let store = self.shared.lock_store();
+            let store = self.shared.lock_reader();
             StoreSink::new(&store, &self.shared.accounts[e.account].id, true)
                 .body(&e.server_folder, e.uid)
                 .map_err(backend_err)?
@@ -2613,13 +2783,6 @@ impl MailStore for RealStore {
     }
 
     fn set_flags(&mut self, id: MessageId, change: FlagChange) -> Result<(), StoreError> {
-        let started = std::time::Instant::now();
-        self.shared.catch_up();
-        log::debug!(
-            "select stage=flag_catch_up id={} took={:?}",
-            id.0,
-            started.elapsed()
-        );
         let e = self.entry(id)?;
         if e.local.is_some() {
             return Ok(());
@@ -2630,47 +2793,16 @@ impl MailStore for RealStore {
             return Ok(());
         }
         let account = self.shared.accounts[e.account].id.clone();
-        if !self.shared.caps_of(e.account).server_flags {
-            self.shared
-                .apply_flags(&account, &e.server_folder, e.uid, seen, flagged);
-            self.shared.user_gen.fetch_add(1, Ordering::SeqCst);
-            self.shared.patch(e.id, |x| {
-                if let Some(s) = seen {
-                    x.unread = !s;
-                }
-                if let Some(f) = flagged {
-                    x.flagged = f;
-                }
-            });
-            self.shared.repaint();
-            return Ok(());
-        }
-        let validity = self
-            .shared
-            .validity(&account, &e.server_folder)
-            .unwrap_or(e.validity);
-        {
-            let store = self.shared.lock_store();
-            let sink = StoreSink::new(&store, &account, true);
-            let base = sink
-                .summary(&e.server_folder, e.uid)
-                .map_err(backend_err)?
-                .ok_or(StoreError::NotFound)?
-                .flags;
-            self.shared.enqueue(
-                &store,
-                &Op::Flags {
-                    account,
-                    folder: e.server_folder.clone(),
-                    uid: e.uid,
-                    uid_validity: validity,
-                    seen,
-                    flagged,
-                    base_seen: base.seen,
-                    base_flagged: base.flagged,
-                },
-            )?;
-        }
+        self.shared.write_or_defer(FlagWrite {
+            index: e.account,
+            account,
+            folder: e.server_folder.clone(),
+            uid: e.uid,
+            validity: e.validity,
+            seen,
+            flagged,
+            server: self.shared.caps_of(e.account).server_flags,
+        });
         self.shared.user_gen.fetch_add(1, Ordering::SeqCst);
         self.shared.patch(e.id, |x| {
             if let Some(s) = seen {
@@ -2680,7 +2812,6 @@ impl MailStore for RealStore {
                 x.flagged = f;
             }
         });
-        self.shared.kick(e.account);
         self.shared.repaint();
         Ok(())
     }

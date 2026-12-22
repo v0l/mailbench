@@ -58,6 +58,8 @@ pub enum StoreError {
 
 pub type Result<T> = std::result::Result<T, StoreError>;
 
+const BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 pub trait Keychain {
     fn get(&self, account: &str) -> Result<Option<Vec<u8>>>;
     fn set(&self, account: &str, secret: &[u8]) -> Result<()>;
@@ -326,6 +328,13 @@ impl Store {
             keychain: count(WRAP_KEYCHAIN)?,
             password: count(WRAP_PASSWORD)?,
         })
+    }
+
+    pub fn without_waiting<T>(&self, f: impl FnOnce() -> T) -> T {
+        let _ = self.conn.busy_timeout(std::time::Duration::ZERO);
+        let out = f();
+        let _ = self.conn.busy_timeout(BUSY_WAIT);
+        out
     }
 
     pub fn transaction<T, E: From<StoreError>>(
@@ -680,9 +689,8 @@ impl Store {
 }
 
 fn tune(conn: &Connection) -> Result<()> {
-    conn.execute_batch(
-        "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;",
-    )?;
+    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
+    conn.busy_timeout(BUSY_WAIT)?;
     Ok(())
 }
 

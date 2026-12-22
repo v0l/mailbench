@@ -193,7 +193,9 @@ impl Avatars {
             return;
         }
         for (key, png) in done {
-            let _ = store.put(KIND, &key, &pack(&png));
+            if store.put(KIND, &key, &pack(&png)).is_err() {
+                lock(&self.inner.done).push((key, png));
+            }
         }
         evict(store);
     }

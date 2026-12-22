@@ -1,4 +1,5 @@
 use mailbench::backend::*;
+use mailbench::mailstore::{FlagChange, Folder as MailFolder, MailStore, Query};
 use mailbench::real::{AccountSetup, RealStore};
 use mailbench::store::{KdfParams, Store};
 use std::sync::Arc;
@@ -56,6 +57,73 @@ fn settle(real: &RealStore) -> u64 {
         }
     }
     last
+}
+
+#[test]
+fn a_build_discarded_by_marking_read_is_built_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
+    let mut sink = StoreSink::new(&store, "acct", true);
+    sink.put_folders(&[Folder {
+        name: "INBOX".into(),
+        delimiter: None,
+        role: Some(FolderRole::Inbox),
+        selectable: true,
+    }])
+    .unwrap();
+    sink.put_summaries(
+        "INBOX",
+        &[MessageSummary {
+            uid: 1,
+            ..Default::default()
+        }],
+    )
+    .unwrap();
+    let mut real = RealStore::open(
+        store,
+        vec![AccountSetup {
+            id: "acct".into(),
+            name: "test".into(),
+            address: "me@example.test".into(),
+            sender: String::new(),
+            backend: Box::new(Offline),
+        }],
+    );
+    let before = settle(&real);
+    let id = real.list(&Query::new(MailFolder::Inbox), 0, 1).items[0].id;
+    let (entered_tx, entered) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let gate = std::sync::Mutex::new((entered_tx, released));
+    let held = AtomicBool::new(false);
+    real.on_build(Arc::new(move || {
+        if !held.swap(true, Ordering::SeqCst) {
+            let gate = gate.lock().unwrap();
+            gate.0.send(()).unwrap();
+            gate.1.recv().unwrap();
+        }
+    }));
+    real.request_rebuild();
+    entered.recv().unwrap();
+    real.set_flags(
+        id,
+        FlagChange {
+            unread: Some(false),
+            flagged: None,
+        },
+    )
+    .unwrap();
+    release.send(()).unwrap();
+    let after = settle(&real);
+    assert!(
+        after - before >= 2,
+        "the discarded build was never redone: {} builds",
+        after - before
+    );
 }
 
 #[test]

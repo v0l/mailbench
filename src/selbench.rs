@@ -40,6 +40,8 @@ pub struct Plan {
     pub mailbox: u32,
     pub selections: u32,
     pub kind: Kind,
+    pub rows: usize,
+    pub syncing: bool,
 }
 
 pub const STAGES: [&str; 9] = [
@@ -62,6 +64,7 @@ pub struct Report {
     pub samples: Vec<[Duration; STAGES.len()]>,
     pub body_reads: u64,
     pub builds: u64,
+    pub blocked_waits: u64,
     pub total: Duration,
 }
 
@@ -104,6 +107,7 @@ impl Report {
             "total_ms": ms_of(self.total),
             "cache_builds": self.builds,
             "body_reads": self.body_reads,
+            "blocked_waits": self.blocked_waits,
             "per_selection_ms": ms_of(self.per_selection()),
         })
     }
@@ -127,11 +131,12 @@ impl Report {
             ));
         }
         out.push_str(&format!(
-            "total_ms={:.3} per_selection_ms={:.3} cache_builds={} body_reads={}\n",
+            "total_ms={:.3} per_selection_ms={:.3} cache_builds={} body_reads={} blocked_waits={}\n",
             ms_of(self.total),
             ms_of(self.per_selection()),
             self.builds,
-            self.body_reads
+            self.body_reads,
+            self.blocked_waits
         ));
         out
     }
@@ -143,13 +148,35 @@ fn ms_of(d: Duration) -> f64 {
 
 struct Offline;
 
+fn imap_like() -> Capabilities {
+    Capabilities {
+        server_folders: true,
+        server_search: true,
+        server_flags: true,
+        ..Default::default()
+    }
+}
+
 #[async_trait::async_trait]
 impl Backend for Offline {
     fn kind(&self) -> &'static str {
         "offline"
     }
 
+    async fn capabilities(&mut self) -> Result<Capabilities> {
+        Ok(imap_like())
+    }
+
     async fn list_folders(&mut self) -> Result<Vec<Folder>> {
+        Err(BackendError::Connection("offline".into()))
+    }
+
+    async fn set_flags(
+        &mut self,
+        _folder: &str,
+        _uids: &[u32],
+        _update: &FlagUpdate,
+    ) -> Result<()> {
         Err(BackendError::Connection("offline".into()))
     }
 }
@@ -208,8 +235,8 @@ fn plain_body(uid: u32) -> Vec<u8> {
     format!("{}{text}", headers(uid, "text/plain; charset=utf-8")).into_bytes()
 }
 
-fn html_body(uid: u32) -> Vec<u8> {
-    let rows: String = (0..1500)
+fn html_body(uid: u32, rows: usize) -> Vec<u8> {
+    let rows: String = (0..rows)
         .map(|n| {
             format!(
                 "<tr><td style=\"padding:4px;color:#333\"><a href=\"https://example.test/p/{n}\">Offer {n} for {uid}</a></td><td><img src=\"https://cdn.example.test/i{n}.png\" width=\"40\" height=\"40\"></td><td style=\"font-size:12px\">Some description text for the item number {n} that wraps around</td></tr>"
@@ -245,10 +272,10 @@ fn attachments_body(uid: u32) -> Vec<u8> {
     out.into_bytes()
 }
 
-fn body_for(kind: Kind, uid: u32) -> Vec<u8> {
+fn body_for(kind: Kind, uid: u32, rows: usize) -> Vec<u8> {
     match kind {
         Kind::Plain | Kind::Thread => plain_body(uid),
-        Kind::Html => html_body(uid),
+        Kind::Html => html_body(uid, rows),
         Kind::Attachments => attachments_body(uid),
     }
 }
@@ -295,7 +322,7 @@ fn build(path: &std::path::Path, plan: &Plan) -> std::result::Result<(), String>
     )
     .map_err(err)?;
     for uid in first_open..=top {
-        sink.put_body("INBOX", uid, &body_for(plan.kind, uid))
+        sink.put_body("INBOX", uid, &body_for(plan.kind, uid, plan.rows))
             .map_err(err)?;
     }
     Ok(())
@@ -383,6 +410,9 @@ pub fn run(plan: &Plan) -> std::result::Result<Report, String> {
         let (raw, d) = timed(|| real.raw(*id));
         s[5] = d;
         raw.map_err(|e| format!("{e:?}"))?;
+        if plan.syncing {
+            real.request_rebuild();
+        }
         let (marked, d) = timed(|| {
             real.set_flags(
                 *id,
@@ -417,6 +447,7 @@ pub fn run(plan: &Plan) -> std::result::Result<Report, String> {
     }
     report.total = walk.elapsed();
     report.body_reads = real.body_reads();
+    report.blocked_waits = real.blocked_waits();
     report.builds = real.builds() - builds_before;
     Ok(report)
 }
