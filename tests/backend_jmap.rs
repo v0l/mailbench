@@ -280,13 +280,16 @@ async fn watch_reports_new_mail_over_event_source() {
     let Some(name) = user() else { return };
     let mut watcher = jmap(&name);
     let mut watch = watcher.watch("Inbox").await.unwrap();
-    tokio::time::sleep(Duration::from_millis(500)).await;
     let mut sender = jmap(&name);
-    sender.send(&mail(&name, &name, "pushed")).await.unwrap();
-    let event = tokio::time::timeout(Duration::from_secs(20), watch.events.recv())
-        .await
-        .expect("event in time")
-        .expect("channel open");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let event = loop {
+        sender.send(&mail(&name, &name, "pushed")).await.unwrap();
+        if let Ok(event) = tokio::time::timeout(Duration::from_secs(2), watch.events.recv()).await
+        {
+            break event.expect("channel open");
+        }
+        assert!(Instant::now() < deadline, "no push event");
+    };
     assert_eq!(
         event,
         Event::FolderChanged {

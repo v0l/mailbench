@@ -127,9 +127,19 @@ async fn uidvalidity_change_forces_full_resync() {
     assert_eq!(sink.messages["Box"].len(), 2);
     let old_validity = sink.tokens["Box"].uid_validity;
 
-    raw.delete_folder("Box").await.unwrap();
-    tokio::time::sleep(Duration::from_millis(1500)).await;
-    raw.create_folder("Box").await.unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        raw.delete_folder("Box").await.unwrap();
+        raw.create_folder("Box").await.unwrap();
+        let state = raw.sync_folder("Box", None).await.unwrap();
+        if state.token.uid_validity != old_validity {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "uid validity never changed"
+        );
+    }
     append(&mut raw, "Box", "fresh").await;
 
     let report = sync_account(&mut b, &mut sink).await.unwrap();

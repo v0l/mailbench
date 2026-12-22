@@ -25,6 +25,22 @@ pub fn screens_dir() -> std::path::PathBuf {
 
 pub const REFRESH_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
 
+pub fn hold_window() -> Duration {
+    Duration::from_secs(mailbench::mailstore::SEND_HOLD_SECS)
+}
+
+pub fn quiet_window() -> Duration {
+    hold_window() / 3
+}
+
+pub fn stays(what: &str, window: Duration, mut cond: impl FnMut() -> bool) {
+    let end = Instant::now() + window;
+    while Instant::now() < end {
+        assert!(cond(), "{what} changed within {window:?}");
+        std::thread::sleep(REFRESH_INTERVAL);
+    }
+}
+
 pub const GM_IMAP: u16 = 3143;
 pub const GM_IMAPS: u16 = 3993;
 pub const GM_SMTP: u16 = 3025;

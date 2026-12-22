@@ -105,7 +105,9 @@ fn an_autosave_replaces_a_copy_the_server_has_not_indexed_yet() {
     };
     real.save_draft(out).unwrap();
     until("the autosave pushed", || real.pending_ops() == 0);
-    std::thread::sleep(Duration::from_secs(2));
+    common::stays("the drafts folder", common::quiet_window(), || {
+        drafts_on_server(&name) == 1
+    });
     assert_eq!(
         drafts_on_server(&name),
         1,
@@ -134,7 +136,9 @@ fn many_quick_autosaves_keep_one_copy_on_a_server_that_indexes_late() {
         out.message_id = Some(mid);
         until("the autosave pushed", || real.pending_ops() == 0);
     }
-    std::thread::sleep(Duration::from_secs(2));
+    common::stays("the drafts folder", common::quiet_window(), || {
+        drafts_on_server(&name) == 1
+    });
     assert_eq!(
         drafts_on_server(&name),
         1,
@@ -168,7 +172,9 @@ fn a_discard_right_after_an_autosave_leaves_no_draft_on_a_server_that_indexes_la
     }
     real.discard_draft(0, &mid);
     until("the discard pushed", || real.pending_ops() == 0);
-    std::thread::sleep(Duration::from_secs(3));
+    common::stays("the drafts folder", common::quiet_window(), || {
+        drafts_on_server(&name) == 0
+    });
     assert_eq!(
         drafts_on_server(&name),
         0,

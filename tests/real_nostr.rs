@@ -164,7 +164,10 @@ fn unread_is_local_and_survives_a_resync() {
             )
             .unwrap();
         until(&mut h, "read", |a| a.store.counts(&q).unread == 0);
-        std::thread::sleep(Duration::from_millis(1500));
+        common::stays("the unread count", common::quiet_window() / 4, || {
+            h.run_ok();
+            h.state().1.store.counts(&q).unread == 0
+        });
         h.run();
         assert_eq!(h.state().1.store.counts(&q).unread, 0);
         assert_eq!(h.state().1.store.counts(&q).all, 1);
@@ -185,7 +188,6 @@ fn archiving_moves_a_dm_to_the_local_archive_folder() {
         until(&mut h, "archived", |a| {
             a.store.counts(&q).all == 0 && a.store.counts(&Query::new(ms::Folder::Archive)).all == 1
         });
-        std::thread::sleep(Duration::from_millis(1500));
         h.run();
         assert_eq!(
             h.state()

@@ -191,8 +191,9 @@ fn a_held_send_can_be_undone_and_is_not_delivered() {
     let back = real.undo_send(id).unwrap().expect("still held");
     assert_eq!(back.subject, "never sent");
     assert_eq!(real.counts(&Query::new(ms::Folder::Sent)).all, 0);
-    std::thread::sleep(Duration::from_secs(3));
-    assert!(server_messages(&peer, "INBOX").is_empty());
+    common::stays("the peer inbox", common::quiet_window(), || {
+        server_messages(&peer, "INBOX").is_empty()
+    });
 }
 
 #[test]
@@ -212,8 +213,9 @@ fn a_held_send_goes_out_once_the_hold_passes() {
         ..Default::default()
     };
     real.append(ms::Folder::Sent, out).unwrap();
-    std::thread::sleep(Duration::from_millis(800));
-    assert!(server_messages(&peer, "INBOX").is_empty());
+    common::stays("the peer inbox", common::quiet_window() / 4, || {
+        server_messages(&peer, "INBOX").is_empty()
+    });
     until("held send delivered", || {
         !server_messages(&peer, "INBOX").is_empty()
     });
@@ -743,7 +745,6 @@ fn the_sent_message_is_one_conversation_with_one_card_after_autosaves_and_a_held
     until("sent listed", || {
         real.counts(&Query::new(ms::Folder::Sent)).all == 1
     });
-    std::thread::sleep(Duration::from_secs(3));
     let row = real
         .list(&Query::new(ms::Folder::Sent), 0, 10)
         .items
@@ -782,7 +783,7 @@ fn autosaved_snapshots_leave_no_draft_behind_once_sent() {
             all.len() == 1 && text(&all[0]).contains(&format!("To: {to}"))
                 || (to.is_empty() && all.len() == 1)
         });
-        std::thread::sleep(Duration::from_millis(1500));
+        until("snapshot pushed", || real.pending_ops() == 0);
     }
     draft.to = format!("{peer}@localhost");
     draft.body = "Hello, full text".into();
@@ -790,9 +791,10 @@ fn autosaved_snapshots_leave_no_draft_behind_once_sent() {
     real.append(ms::Folder::Sent, draft.outgoing()).unwrap();
     real.discard_draft(0, &mid);
     until("sent copy", || server_messages(&me, "Sent").len() == 1);
-    std::thread::sleep(Duration::from_secs(3));
-    assert!(server_messages(&me, "Drafts").is_empty());
-    assert!(server_messages(&me, "Trash").is_empty());
-    assert_eq!(server_messages(&me, "Sent").len(), 1);
+    common::stays("the mailboxes", common::quiet_window(), || {
+        server_messages(&me, "Drafts").is_empty()
+            && server_messages(&me, "Trash").is_empty()
+            && server_messages(&me, "Sent").len() == 1
+    });
     assert_eq!(real.counts(&Query::new(ms::Folder::Drafts)).all, 0);
 }

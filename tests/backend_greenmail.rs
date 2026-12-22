@@ -251,12 +251,15 @@ async fn watch_reports_new_mail_via_idle() {
     let mut i = imap(&name);
     assert!(i.capabilities().await.unwrap().idle);
     let mut watch = i.watch("INBOX").await.unwrap();
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    smtp(&name).send(&mail(&name, "push")).await.unwrap();
-    let event = tokio::time::timeout(Duration::from_secs(15), watch.events.recv())
-        .await
-        .unwrap()
-        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let event = loop {
+        smtp(&name).send(&mail(&name, "push")).await.unwrap();
+        if let Ok(event) = tokio::time::timeout(Duration::from_secs(2), watch.events.recv()).await
+        {
+            break event.unwrap();
+        }
+        assert!(Instant::now() < deadline, "no push event");
+    };
     assert_eq!(
         event,
         Event::FolderChanged {

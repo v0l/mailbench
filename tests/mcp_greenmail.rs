@@ -119,8 +119,9 @@ fn an_agent_draft_is_not_delivered_until_send_is_allowed_and_then_goes_out_once_
     let id = ok(&v)["draft_id"].as_str().unwrap().to_string();
     let queued = t.call("send_message", &json!({"draft_id": id}));
     assert_eq!(ok(&queued)["status"], "queued");
-    std::thread::sleep(Duration::from_secs(3));
-    assert!(server_messages(&peer, "INBOX").is_empty());
+    common::stays("the peer inbox", common::hold_window(), || {
+        server_messages(&peer, "INBOX").is_empty()
+    });
     drop(t);
 
     let dir2 = tempfile::tempdir().unwrap();
@@ -130,7 +131,9 @@ fn an_agent_draft_is_not_delivered_until_send_is_allowed_and_then_goes_out_once_
     let sent = t.call("send_message", &json!({"draft_id": id}));
     assert_eq!(ok(&sent)["status"], "sent");
     until("delivery", || !server_messages(&peer, "INBOX").is_empty());
-    std::thread::sleep(Duration::from_secs(2));
+    common::stays("the delivery count", common::quiet_window(), || {
+        server_messages(&peer, "INBOX").len() == 1
+    });
     let got = server_messages(&peer, "INBOX");
     assert_eq!(got.len(), 1, "sent exactly once");
     let raw = &got[0];
