@@ -1238,12 +1238,14 @@ fn bench_select_cmd(a: &BenchSelectArgs) -> Res<()> {
     };
     let mut reports = Vec::new();
     let logdir = tempfile::tempdir().map_err(|e| e.to_string())?;
-    applog::init_with(
-        logdir.path(),
-        [0u8; 32],
-        log::LevelFilter::Debug,
-        Vec::new(),
-    )?;
+    if a.log {
+        applog::init_with(
+            logdir.path(),
+            [0u8; 32],
+            log::LevelFilter::Debug,
+            Vec::new(),
+        )?;
+    }
     for kind in kinds {
         let report = bench(&Plan {
             mailbox: a.mailbox,
