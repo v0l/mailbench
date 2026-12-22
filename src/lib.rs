@@ -32,6 +32,7 @@ pub mod real;
 pub mod richtext;
 pub mod runtime;
 pub mod search;
+pub mod selbench;
 pub mod seed;
 pub mod settings;
 pub mod settings_page;

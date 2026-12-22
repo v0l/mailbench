@@ -355,6 +355,8 @@ pub(crate) struct Shared {
     generation: AtomicU64,
     cycles: AtomicU64,
     user_gen: AtomicU64,
+    body_reads: AtomicU64,
+    blocked_waits: AtomicU64,
     cache: Mutex<Arc<Cache>>,
     known_attachments: Mutex<HashMap<u64, bool>>,
     fetch_state: Mutex<HashMap<u64, Option<std::time::Instant>>>,
@@ -520,6 +522,7 @@ impl Shared {
             return;
         }
         self.urgent.store(true, Ordering::SeqCst);
+        self.blocked_waits.fetch_add(1, Ordering::Relaxed);
         self.wake.notify_all();
         let deadline = std::time::Instant::now() + Duration::from_secs(2);
         while self.built.load(Ordering::SeqCst) < target
@@ -812,6 +815,7 @@ impl Shared {
 
     fn parse_one(&self, e: &Entry) {
         let started = std::time::Instant::now();
+        self.body_reads.fetch_add(1, Ordering::Relaxed);
         let raw = {
             let store = self.lock_store();
             StoreSink::new(&store, &self.accounts[e.account].id, true)
@@ -850,18 +854,16 @@ impl Shared {
         } else {
             None
         };
-        if std::env::var_os("MAILBENCH_OPEN_LOG").is_some() {
-            let end = started.elapsed();
-            log::debug!(
-                "open id={} store_read={:?} open_body={:?} headers_spoof={:?} pgp={:?} total={:?}",
-                e.id,
-                read,
-                parsed - read,
-                spoofed - parsed,
-                end - spoofed,
-                end
-            );
-        }
+        let end = started.elapsed();
+        log::debug!(
+            "select stage=parse id={} store_read={:?} open_body={:?} headers_spoof={:?} pgp={:?} total={:?}",
+            e.id,
+            read,
+            parsed - read,
+            spoofed - parsed,
+            end - spoofed,
+            end
+        );
         let envelope = display::envelope(&raw);
         let message = Message {
             summary: summary(e, now()),
@@ -1853,6 +1855,11 @@ fn builder(shared: Arc<Shared>) {
             hook();
         }
         shared.builds.fetch_add(1, Ordering::SeqCst);
+        log::debug!(
+            "select stage=cache_build took={:?} full={}",
+            started.elapsed(),
+            was_first
+        );
         if log {
             if window.0.elapsed() >= Duration::from_secs(60) {
                 window = (std::time::Instant::now(), 0);
@@ -1966,6 +1973,8 @@ impl RealStore {
             generation: AtomicU64::new(1),
             cycles: AtomicU64::new(0),
             user_gen: AtomicU64::new(0),
+            body_reads: AtomicU64::new(0),
+            blocked_waits: AtomicU64::new(0),
             cache: Mutex::new(Arc::new(Cache::default())),
             known_attachments: Mutex::new(HashMap::new()),
             fetch_state: Mutex::new(HashMap::new()),
@@ -2197,6 +2206,14 @@ impl RealStore {
             .all(|(s, _)| *s != SyncState::Syncing);
         idle && self.shared.built.load(Ordering::SeqCst)
             >= self.shared.generation.load(Ordering::SeqCst)
+    }
+
+    pub fn blocked_waits(&self) -> u64 {
+        self.shared.blocked_waits.load(Ordering::Relaxed)
+    }
+
+    pub fn body_reads(&self) -> u64 {
+        self.shared.body_reads.load(Ordering::Relaxed)
     }
 
     pub fn raw(&self, id: MessageId) -> Result<Option<Vec<u8>>, StoreError> {
@@ -2596,7 +2613,13 @@ impl MailStore for RealStore {
     }
 
     fn set_flags(&mut self, id: MessageId, change: FlagChange) -> Result<(), StoreError> {
+        let started = std::time::Instant::now();
         self.shared.catch_up();
+        log::debug!(
+            "select stage=flag_catch_up id={} took={:?}",
+            id.0,
+            started.elapsed()
+        );
         let e = self.entry(id)?;
         if e.local.is_some() {
             return Ok(());
@@ -2619,7 +2642,7 @@ impl MailStore for RealStore {
                     x.flagged = f;
                 }
             });
-            self.shared.refresh();
+            self.shared.repaint();
             return Ok(());
         }
         let validity = self
@@ -2657,8 +2680,8 @@ impl MailStore for RealStore {
                 x.flagged = f;
             }
         });
-        self.shared.refresh();
         self.shared.kick(e.account);
+        self.shared.repaint();
         Ok(())
     }
 

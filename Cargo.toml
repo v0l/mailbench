@@ -68,10 +68,10 @@ pgp = { version = "0.21", default-features = false }
 log = "0.4"
 toml = "0.8"
 log4rs = { version = "1.4", features = ["pattern_encoder"] }
+tempfile = "3"
 
 [dev-dependencies]
 nostr-relay-builder = "=0.44.1"
-tempfile = "3"
 egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.22"

@@ -62,6 +62,22 @@ pub enum Command {
     Config(ConfigCmd),
 
     Drafts(JsonFlag),
+    #[command(name = "bench-select")]
+    BenchSelect(BenchSelectArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct BenchSelectArgs {
+    #[arg(long, default_value = "plain")]
+    pub kind: String,
+    #[arg(long, default_value_t = 20000)]
+    pub mailbox: u32,
+    #[arg(long, default_value_t = 30)]
+    pub selections: u32,
+    #[arg(long)]
+    pub json: bool,
+    #[arg(long)]
+    pub log: bool,
 }
 
 #[derive(Subcommand, Debug)]
@@ -1209,12 +1225,54 @@ fn drafts_cmd(cli: &Cli, json: bool) -> Res<()> {
     Ok(())
 }
 
+fn bench_select_cmd(a: &BenchSelectArgs) -> Res<()> {
+    use crate::selbench::{Kind, Plan, run as bench};
+    let kinds: Vec<Kind> = if a.kind == "all" {
+        Kind::ALL.to_vec()
+    } else {
+        vec![Kind::parse(&a.kind).ok_or_else(|| format!("unknown kind {}", a.kind))?]
+    };
+    let mut reports = Vec::new();
+    let logdir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    applog::init_with(
+        logdir.path(),
+        [0u8; 32],
+        log::LevelFilter::Debug,
+        Vec::new(),
+    )?;
+    for kind in kinds {
+        let report = bench(&Plan {
+            mailbox: a.mailbox,
+            selections: a.selections,
+            kind,
+        })?;
+        if !a.json {
+            print!("{}", report.text());
+        }
+        reports.push(report.json());
+    }
+    if a.log {
+        log::logger().flush();
+        let text = std::fs::read(applog::path_in(logdir.path()))
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_default();
+        for line in text.lines().filter(|l| l.contains("select stage=")) {
+            eprintln!("{line}");
+        }
+    }
+    if a.json {
+        print_json(&Value::Array(reports));
+    }
+    Ok(())
+}
+
 pub fn run(cli: &Cli) -> Res<()> {
     let Some(command) = &cli.command else {
         return Ok(());
     };
     match command {
         Command::Keys(k) => keys_cmd(k),
+        Command::BenchSelect(a) => bench_select_cmd(a),
         Command::Decrypt(a) => decrypt_cmd(a),
         Command::VerifySmime(a) => verify_cmd(a),
         Command::Mcp(McpCmd::Serve(a)) => mcp_serve_cmd(a),

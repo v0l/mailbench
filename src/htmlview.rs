@@ -672,8 +672,11 @@ pub fn render(body: &HtmlBody, key: &RenderKey) -> (Rendered, DocState) {
     let width = key.width.max(64);
     let layout_width = width as f32 / zoom;
     let dark = key.dark && !sets_own_colours(&body.html);
+    let started = Instant::now();
     let (mut doc, resources) = document(body, key, dark);
+    let parsed = started.elapsed();
     settle(&mut doc, &resources);
+    let laid_out = started.elapsed();
     let content_w = doc.try_root_element().map_or(0.0, |_| widest(&doc));
     let content_h = doc
         .try_root_element()
@@ -728,6 +731,14 @@ pub fn render(body: &HtmlBody, key: &RenderKey) -> (Rendered, DocState) {
             b
         })
         .collect();
+    let tile_rows_done = started.elapsed();
+    log::debug!(
+        "select stage=html_layout id={} sanitize_parse={:?} layout={:?} finish={:?}",
+        key.id,
+        parsed,
+        laid_out - parsed,
+        tile_rows_done - laid_out
+    );
     let mut tile_rows = Vec::new();
     let mut top = 0;
     while top < px_h {
