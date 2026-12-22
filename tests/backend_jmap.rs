@@ -284,8 +284,7 @@ async fn watch_reports_new_mail_over_event_source() {
     let deadline = Instant::now() + Duration::from_secs(20);
     let event = loop {
         sender.send(&mail(&name, &name, "pushed")).await.unwrap();
-        if let Ok(event) = tokio::time::timeout(Duration::from_secs(2), watch.events.recv()).await
-        {
+        if let Ok(event) = tokio::time::timeout(Duration::from_secs(2), watch.events.recv()).await {
             break event.expect("channel open");
         }
         assert!(Instant::now() < deadline, "no push event");

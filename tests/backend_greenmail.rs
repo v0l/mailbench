@@ -254,8 +254,7 @@ async fn watch_reports_new_mail_via_idle() {
     let deadline = Instant::now() + Duration::from_secs(15);
     let event = loop {
         smtp(&name).send(&mail(&name, "push")).await.unwrap();
-        if let Ok(event) = tokio::time::timeout(Duration::from_secs(2), watch.events.recv()).await
-        {
+        if let Ok(event) = tokio::time::timeout(Duration::from_secs(2), watch.events.recv()).await {
             break event.unwrap();
         }
         assert!(Instant::now() < deadline, "no push event");
