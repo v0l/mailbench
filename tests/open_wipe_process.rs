@@ -161,7 +161,6 @@ fn signal_wipes(name: &str) {
     let mut run = start(&sway, dir.path(), "write");
     run.wait_for_copy();
     assert_eq!(copies(&run.open_dir), 1);
-    std::thread::sleep(Duration::from_millis(500));
     run.signal(name);
     run.wait_exit();
     assert!(!run.open_dir.exists(), "open folder survived {name}");
@@ -200,7 +199,6 @@ fn start_wipes_a_folder_left_by_a_killed_run() {
     let dir = scratch();
     let mut first = start(&sway, dir.path(), "write");
     first.wait_for_copy();
-    std::thread::sleep(Duration::from_millis(500));
     first.signal("KILL");
     first.wait_exit();
     let leftover = first.open_dir.clone();

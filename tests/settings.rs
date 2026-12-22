@@ -161,6 +161,21 @@ impl Rig {
         .unwrap()
     }
 
+    fn wait_for_offer_lookup(&mut self) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        loop {
+            self.settle();
+            if !self.h.state_mut().1.settings_form().unwrap().offers_pending() {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the profile lookup never finished"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+
     fn settle(&mut self) {
         for _ in 0..6 {
             self.h.run();
@@ -502,8 +517,7 @@ fn dismissing_the_offered_rename_is_remembered_across_restarts() {
     );
     rig.h.state_mut().1.open_settings();
     rig.go(Section::Accounts, None);
-    std::thread::sleep(std::time::Duration::from_millis(500));
-    rig.settle();
+    rig.wait_for_offer_lookup();
     assert!(
         rig.h
             .state_mut()
@@ -522,8 +536,7 @@ fn a_manually_renamed_nostr_account_is_never_offered_a_rename() {
     let old = old_nostr(&secret, &url, "work dm");
     let mut rig = boot_with(|s| accounts::save(s, &old).unwrap());
     rig.go(Section::Accounts, None);
-    std::thread::sleep(std::time::Duration::from_millis(500));
-    rig.settle();
+    rig.wait_for_offer_lookup();
     assert!(
         rig.h
             .state_mut()

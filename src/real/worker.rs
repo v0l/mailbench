@@ -667,6 +667,7 @@ pub(super) async fn run(
             }
             Err(e) => shared.set_state(index, SyncState::Failed, Some(e.to_string())),
         }
+        shared.cycles.fetch_add(1, Ordering::SeqCst);
         shared.signal();
         let polling = lock(&shared.sync_opts)[index].poll();
         let wait = next_wait(

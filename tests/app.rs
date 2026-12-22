@@ -623,6 +623,10 @@ fn unread_row(app: &App) -> (usize, MessageId, String) {
     (i, items[i].id, items[i].subject.clone())
 }
 
+fn dwell_of(h: &Harness<'static, (bool, App)>) -> std::time::Duration {
+    h.state().1.prefs.reading.mark_read_after().unwrap()
+}
+
 fn is_unread(app: &App, id: MessageId) -> bool {
     app.store.get(id).unwrap().summary.unread
 }
@@ -661,9 +665,10 @@ fn resting_on_a_message_marks_it_read_after_the_dwell() {
     h.key_press(egui::Key::J);
     h.run();
     assert!(is_unread(&h.state().1, id));
-    std::thread::sleep(std::time::Duration::from_millis(1100));
-    h.run();
-    assert!(!is_unread(&h.state().1, id));
+    let dwell = dwell_of(&h);
+    common::run_until(&mut h, "the dwell to mark it read", dwell * 30, |s| {
+        !is_unread(&s.1, id)
+    });
 }
 
 #[test]
@@ -677,9 +682,8 @@ fn u_keeps_a_shown_message_unread() {
     h.key_press(egui::Key::U);
     h.run();
     assert!(is_unread(&h.state().1, id));
-    std::thread::sleep(std::time::Duration::from_millis(1100));
-    h.run();
-    h.run();
+    let dwell = dwell_of(&h);
+    common::run_for(&mut h, dwell * 2);
     assert!(is_unread(&h.state().1, id));
 }
 
@@ -691,8 +695,10 @@ fn mark_read_never_keeps_a_clicked_message_unread() {
     h.get_by_label_contains(&subject).click();
     h.run();
     h.run();
-    std::thread::sleep(std::time::Duration::from_millis(1100));
-    h.run();
+    let dwell = std::time::Duration::from_secs(u64::from(
+        h.state().1.prefs.reading.mark_read_secs,
+    ));
+    common::run_for(&mut h, dwell * 2);
     assert!(is_unread(&h.state().1, id));
 }
 

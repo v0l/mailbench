@@ -353,6 +353,7 @@ pub(crate) struct Shared {
     ctx: Mutex<Option<egui::Context>>,
     pub stop: AtomicBool,
     generation: AtomicU64,
+    cycles: AtomicU64,
     user_gen: AtomicU64,
     cache: Mutex<Arc<Cache>>,
     known_attachments: Mutex<HashMap<u64, bool>>,
@@ -1963,6 +1964,7 @@ impl RealStore {
             ctx: Mutex::new(None),
             stop: AtomicBool::new(false),
             generation: AtomicU64::new(1),
+            cycles: AtomicU64::new(0),
             user_gen: AtomicU64::new(0),
             cache: Mutex::new(Arc::new(Cache::default())),
             known_attachments: Mutex::new(HashMap::new()),
@@ -2183,6 +2185,10 @@ impl RealStore {
         for i in 0..self.shared.accounts.len() {
             self.shared.kick(i);
         }
+    }
+
+    pub fn sync_cycles(&self) -> u64 {
+        self.shared.cycles.load(Ordering::SeqCst)
     }
 
     pub fn settled(&self) -> bool {

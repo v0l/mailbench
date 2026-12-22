@@ -445,7 +445,7 @@ fn send_works_for_a_bunker_account_and_refuses_attachments() {
     mailbench::runtime::spawn(async move {
         let _ = signer.serve(ApproveAll).await;
     });
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    common::wait_for_bunker(&bunker, std::time::Duration::from_secs(30));
     let mut bob = NostrBackend::new(NostrConfig::new(&"02".repeat(32), vec![url.clone()])).unwrap();
 
     let dir = tempfile::tempdir().unwrap();

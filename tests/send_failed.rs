@@ -106,8 +106,9 @@ fn failed_text(real: &RealStore) -> Option<String> {
 }
 
 fn settle(rig: &Rig) {
+    let before = rig.real.sync_cycles();
     rig.real.sync_now();
-    std::thread::sleep(Duration::from_millis(1500));
+    until("a sync cycle to finish", || rig.real.sync_cycles() > before);
 }
 
 #[test]
@@ -189,7 +190,10 @@ fn a_connection_error_keeps_the_send_queued_and_is_not_marked_failed() {
     let mut r = rig(DOWN);
     r.real.append(ms::Folder::Sent, letter()).unwrap();
     until("the first attempt", || r.sends.load(Ordering::SeqCst) >= 1);
-    std::thread::sleep(Duration::from_millis(300));
+    let seen = r.real.sync_cycles();
+    r.real.sync_now();    until("the attempt's sync cycle to finish", || {
+        r.real.sync_cycles() > seen
+    });
     assert_eq!(r.real.pending(), 1);
     assert!(failed_text(&r.real).is_none());
     assert_eq!(r.real.failed_sends(), 0);

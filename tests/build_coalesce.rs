@@ -134,6 +134,10 @@ fn a_refresh_during_a_running_build_causes_exactly_one_more_build() {
 fn an_idle_store_builds_nothing() {
     let (real, _dir) = open();
     let before = settle(&real);
-    std::thread::sleep(Duration::from_secs(2));
+    let quiet = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < quiet {
+        assert_eq!(real.builds(), before);
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert_eq!(real.builds(), before);
 }

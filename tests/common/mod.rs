@@ -550,3 +550,51 @@ pub fn create_greenmail_user_with(name: &str, password: &str) {
         std::thread::sleep(Duration::from_millis(300));
     }
 }
+
+pub fn wait_for_bunker(bunker_uri: &str, budget: Duration) {
+    use nostr_connect::prelude::*;
+    let deadline = Instant::now() + budget;
+    loop {
+        let uri = NostrConnectURI::parse(bunker_uri).unwrap();
+        let attempt = Duration::from_secs(2);
+        let ready = nostr_connect::client::NostrConnect::new(
+            uri,
+            nostr_sdk::Keys::generate(),
+            attempt,
+            None,
+        )
+        .ok()
+        .map(|c| mailbench::runtime::block_on(async move { c.get_public_key().await.is_ok() }))
+        .unwrap_or(false);
+        if ready {
+            return;
+        }
+        assert!(Instant::now() < deadline, "the bunker never answered");
+    }
+}
+
+pub fn run_until<S>(
+    h: &mut egui_kittest::Harness<'static, S>,
+    what: &str,
+    budget: Duration,
+    cond: impl Fn(&S) -> bool,
+) {
+    let deadline = Instant::now() + budget;
+    loop {
+        h.run();
+        if cond(h.state()) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(REFRESH_INTERVAL);
+    }
+}
+
+pub fn run_for<S>(h: &mut egui_kittest::Harness<'static, S>, span: Duration) {
+    let end = Instant::now() + span;
+    while Instant::now() < end {
+        h.run();
+        std::thread::sleep(REFRESH_INTERVAL);
+    }
+    h.run();
+}

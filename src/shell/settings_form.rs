@@ -305,6 +305,10 @@ impl SettingsForm {
         });
     }
 
+    pub fn offers_pending(&self) -> bool {
+        self.offer_rx.is_some()
+    }
+
     fn poll_offers(&mut self, ctx: &egui::Context) {
         let Some(rx) = &self.offer_rx else { return };
         loop {

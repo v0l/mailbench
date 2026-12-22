@@ -135,7 +135,7 @@ fn opening_a_stored_message_in_a_large_mailbox_is_fast() {
                     open.elapsed() < Duration::from_secs(30),
                     "message never opened"
                 );
-                std::thread::sleep(Duration::from_micros(200));
+                std::thread::yield_now();
             }
             times.push(open.elapsed());
         }

@@ -316,10 +316,10 @@ fn only_the_expanded_visible_unread_card_is_marked_read_after_the_dwell() {
         h.state().1.store.get(MessageId(id)).unwrap().summary.unread
     };
     assert!(unread(&h, 5));
-    std::thread::sleep(std::time::Duration::from_millis(1200));
-    h.run();
-    h.run();
-    assert!(!unread(&h, 5));
+    let dwell = h.state().1.prefs.reading.mark_read_after().unwrap();
+    common::run_until(&mut h, "the dwell to mark it read", dwell * 30, |s| {
+        !s.1.store.get(MessageId(5)).unwrap().summary.unread
+    });
 }
 
 #[test]
@@ -332,9 +332,11 @@ fn collapsed_unread_cards_stay_unread() {
     );
     h.key_press(egui::Key::Enter);
     h.run();
-    std::thread::sleep(std::time::Duration::from_millis(1200));
-    h.run();
-    h.run();
+    let dwell = h.state().1.prefs.reading.mark_read_after().unwrap();
+    common::run_until(&mut h, "the dwell to mark it read", dwell * 30, |s| {
+        !s.1.store.get(MessageId(5)).unwrap().summary.unread
+    });
+    common::run_for(&mut h, dwell);
     assert!(h.state().1.store.get(MessageId(3)).unwrap().summary.unread);
     assert!(!h.state().1.store.get(MessageId(5)).unwrap().summary.unread);
 }

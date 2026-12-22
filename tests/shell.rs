@@ -1457,7 +1457,7 @@ fn add_form_pastes_a_bunker_url_connects_and_only_then_allows_saving() {
     rt.spawn(async move {
         let _ = signer.serve(ApproveAll).await;
     });
-    std::thread::sleep(Duration::from_millis(500));
+    common::wait_for_bunker(&bunker, Duration::from_secs(30));
 
     let d = dir();
     let mut h = boot(

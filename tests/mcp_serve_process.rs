@@ -301,7 +301,7 @@ fn a_real_mcp_serve_process_walks_the_whole_flow_against_greenmail() {
         .to_string();
     let queued = c.tool("send_message", json!({"draft_id": draft_id}));
     assert_eq!(queued["structuredContent"]["status"], "queued");
-    std::thread::sleep(Duration::from_secs(3));
+    let hold = Instant::now() + Duration::from_secs(mailbench::mailstore::SEND_HOLD_SECS);
     let mut peer_imap = ImapBackend::new(ImapConfig::new(
         "127.0.0.1",
         3143,
@@ -311,12 +311,15 @@ fn a_real_mcp_serve_process_walks_the_whole_flow_against_greenmail() {
             password: "secret".into(),
         },
     ));
-    assert!(
-        block_on(peer_imap.search("INBOX", "ALL"))
-            .unwrap_or_default()
-            .is_empty(),
-        "nothing delivered while the setting is off"
-    );
+    while Instant::now() < hold {
+        assert!(
+            block_on(peer_imap.search("INBOX", "ALL"))
+                .unwrap_or_default()
+                .is_empty(),
+            "nothing delivered while the setting is off"
+        );
+        std::thread::sleep(Duration::from_millis(300));
+    }
     let listed = mailbench(dir.path(), &["drafts"]);
     println!("--- mailbench drafts\n{listed}");
     assert!(
