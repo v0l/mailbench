@@ -6,6 +6,16 @@ All notable changes to mailbench are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-22
+
+### Added
+- Debian packages are published to apt.v0l.io, and an Arch package is published to the AUR as mailbench-bin, which depends on the window libraries so a clean Arch install starts.
+- The Linux archive now includes the desktop file and icon.
+- The app keeps an encrypted rolling log in its data directory, with sync results, a resource line every minute and a marker for each run.
+- Panics are logged with a backtrace, and `mailbench log since-crash` prints the log from the last panic or unclean exit, or says none is on record.
+- `mailbench log path`, `tail`, `export FILE` and `level NAME` read and control the log.
+- The number of log files kept is the `log.keep` setting, and the size at which files rotate is worked out from a measured sync.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added
