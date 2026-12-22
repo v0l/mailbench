@@ -12,6 +12,7 @@ tests/backend_greenmail.rs	tokio::time::sleep(Duration::from_millis(500)).await;
 tests/backend_jmap.rs	tokio::time::sleep(Duration::from_millis(200)).await;	live mail server test, waits on the remote server
 tests/backend_jmap.rs	tokio::time::sleep(Duration::from_millis(500)).await;	waits on a live server or container in an ignored test, tracked in issue 3202
 tests/backend_nostr.rs	tokio::time::sleep(std::time::Duration::from_millis(250)).await;	live mail server test, waits on the remote server
+tests/backend_nostr.rs	tokio::time::sleep(std::time::Duration::from_millis(500)).await;	live mail server test, waits on the remote server
 tests/backend_store.rs	tokio::time::sleep(Duration::from_millis(200)).await;	live mail server test, waits on the remote server
 tests/build_coalesce.rs	std::thread::sleep(Duration::from_millis(2));	poll step inside a loop bounded by a deadline or a state check
 tests/build_coalesce.rs	std::thread::sleep(Duration::from_millis(20));	poll step inside a loop bounded by a deadline or a state check
