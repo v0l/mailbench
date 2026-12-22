@@ -204,7 +204,7 @@ fn the_app_prefetches_the_next_message_when_the_selection_lands_on_a_row() {
         );
     let started = Instant::now();
     while fetched.load(Ordering::SeqCst) < 2 {
-        h.run();
+        h.run_ok();
         assert!(
             started.elapsed() < Duration::from_secs(10),
             "only {} fetches started",

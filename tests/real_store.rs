@@ -73,7 +73,7 @@ fn harness(store: RealStore) -> Harness<'static, State> {
 fn until(h: &mut Harness<'static, State>, what: &str, cond: impl Fn(&App) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
-        h.run();
+        h.run_ok();
         if cond(&h.state().1) {
             return;
         }
@@ -169,7 +169,7 @@ fn synced_mail_shows_archives_flags_and_survives_restart() {
     until(&mut h, "archived locally", |a| inbox(a) == 0);
     let deadline = Instant::now() + Duration::from_secs(30);
     while server_state(&name, "Archive").len() != 1 {
-        h.run();
+        h.run_ok();
         assert!(
             Instant::now() < deadline,
             "message did not reach Archive on the server"
@@ -189,7 +189,7 @@ fn synced_mail_shows_archives_flags_and_survives_restart() {
         .id;
     let mut stable_since = Instant::now();
     while stable_since.elapsed() < Duration::from_millis(1500) {
-        h.run();
+        h.run_ok();
         std::thread::sleep(Duration::from_millis(50));
         let now = h
             .state()
@@ -290,7 +290,7 @@ fn html_mail_renders_with_its_inline_logo_and_no_fake_attachments() {
             .count()
     };
     let img = loop {
-        h.run();
+        h.run_ok();
         let img = h.render().expect("render");
         if (red(&img) > 2000 && green(&img) > 1000) || Instant::now() > deadline {
             break img;
@@ -359,7 +359,7 @@ fn a_new_folder_takes_a_message_moved_with_m_and_shows_in_the_tree() {
     assert_eq!(inbox(&h.state().1), 0);
     let deadline = Instant::now() + Duration::from_secs(30);
     while server_state(&name, "Receipts").len() != 1 {
-        h.run();
+        h.run_ok();
         assert!(
             Instant::now() < deadline,
             "message did not reach Receipts on the server"
@@ -454,7 +454,7 @@ fn m_on_a_thread_row_moves_every_message_and_in_the_reader_only_the_one() {
     assert_eq!(inbox(&h.state().1), 0);
     let deadline = Instant::now() + Duration::from_secs(30);
     while server_state(&name, "Projects").len() != 3 {
-        h.run();
+        h.run_ok();
         assert!(
             Instant::now() < deadline,
             "thread did not reach Projects on the server"
@@ -530,7 +530,7 @@ fn a_due_snooze_returns_to_the_inbox_on_the_server_unread() {
     });
     let deadline = Instant::now() + Duration::from_secs(30);
     while server_state(&name, "Snoozed").len() != 1 {
-        h.run();
+        h.run_ok();
         assert!(
             Instant::now() < deadline,
             "message did not reach the Snoozed folder, which had to be created"
@@ -552,7 +552,7 @@ fn a_due_snooze_returns_to_the_inbox_on_the_server_unread() {
 
     let deadline = Instant::now() + Duration::from_secs(60);
     while server_state(&name, "INBOX").len() != 1 {
-        h.run();
+        h.run_ok();
         assert!(
             Instant::now() < deadline,
             "the due message did not come back to INBOX"

@@ -62,7 +62,7 @@ fn until(h: &mut Harness<'static, State>, what: &str, cond: impl Fn(&App) -> boo
     while !cond(&h.state().1) {
         assert!(Instant::now() < deadline, "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(100));
-        h.run();
+        h.run_ok();
     }
 }
 

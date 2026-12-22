@@ -164,7 +164,7 @@ impl Rig {
     fn wait_for_offer_lookup(&mut self) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
-            self.settle();
+            self.h.run_ok();
             if !self
                 .h
                 .state_mut()
@@ -173,7 +173,7 @@ impl Rig {
                 .unwrap()
                 .offers_pending()
             {
-                return;
+                break;
             }
             assert!(
                 std::time::Instant::now() < deadline,
@@ -181,11 +181,25 @@ impl Rig {
             );
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
+        self.settle();
     }
 
     fn settle(&mut self) {
         for _ in 0..6 {
             self.h.run();
+        }
+    }
+
+    fn settle_while_animating(&mut self) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        for _ in 0..6 {
+            while self.h.run_ok().is_none() {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the form never stopped repainting"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
         }
     }
 
@@ -206,9 +220,9 @@ impl Rig {
 
     fn click(&mut self, label: &str) {
         self.h.get_by_label(label).hover();
-        self.settle();
+        self.settle_while_animating();
         self.h.get_by_label(label).click();
-        self.settle();
+        self.settle_while_animating();
     }
 }
 

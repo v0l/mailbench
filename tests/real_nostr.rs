@@ -67,7 +67,7 @@ fn harness(real: RealStore) -> Harness<'static, State> {
 fn until(h: &mut Harness<'static, State>, what: &str, cond: impl Fn(&App) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
-        h.run();
+        h.run_ok();
         if cond(&h.state().1) {
             return;
         }
@@ -272,7 +272,7 @@ fn a_sender_picture_is_blocked_until_images_are_allowed_and_nip05_needs_proof() 
             .id;
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
-            h.run();
+            h.run_ok();
             if let Ok(m) = h.state().1.store.get(id)
                 && m.body_state == ms::BodyState::Ready
                 && m.remote_images.is_some()

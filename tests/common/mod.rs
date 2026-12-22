@@ -607,7 +607,7 @@ pub fn run_until<S>(
 ) {
     let deadline = Instant::now() + budget;
     loop {
-        h.run();
+        h.run_ok();
         if cond(h.state()) {
             return;
         }
@@ -619,7 +619,7 @@ pub fn run_until<S>(
 pub fn run_for<S>(h: &mut egui_kittest::Harness<'static, S>, span: Duration) {
     let end = Instant::now() + span;
     while Instant::now() < end {
-        h.run();
+        h.run_ok();
         std::thread::sleep(REFRESH_INTERVAL);
     }
     h.run();

@@ -153,7 +153,7 @@ fn open(accounts: usize) -> (Harness<'static, State>, tempfile::TempDir) {
         );
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
-        h.run();
+        h.run_ok();
         if h.state().1.store.counts(&Query::new(ms::Folder::Trash)).all == 3 * accounts {
             break;
         }

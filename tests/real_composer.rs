@@ -572,7 +572,7 @@ fn kittest_reply_through_the_composer_reaches_the_server_quoted() {
         );
     let deadline = Instant::now() + Duration::from_secs(40);
     loop {
-        h.run();
+        h.run_ok();
         let a = &h.state().1;
         let ready = a.store.counts(&Query::new(ms::Folder::Inbox)).all == 1
             && a.store
