@@ -204,7 +204,8 @@ fn a_held_send_goes_out_once_the_hold_passes() {
     let (me, peer) = users("rh");
     let dir = tempfile::tempdir().unwrap();
     let mut real = open(&me, &dir);
-    real.set_send_hold(Duration::from_secs(2));
+    let hold = Duration::from_secs(2);
+    real.set_send_hold(hold);
     let out = Outgoing {
         account: 0,
         to: format!("{peer}@localhost"),
@@ -213,7 +214,7 @@ fn a_held_send_goes_out_once_the_hold_passes() {
         ..Default::default()
     };
     real.append(ms::Folder::Sent, out).unwrap();
-    common::stays("the peer inbox", common::quiet_window() / 4, || {
+    common::stays("the peer inbox", hold / 2, || {
         server_messages(&peer, "INBOX").is_empty()
     });
     until("held send delivered", || {

@@ -164,7 +164,7 @@ fn unread_is_local_and_survives_a_resync() {
             )
             .unwrap();
         until(&mut h, "read", |a| a.store.counts(&q).unread == 0);
-        common::stays("the unread count", common::quiet_window() / 4, || {
+        common::stays("the unread count", common::quiet_window(), || {
             h.run_ok();
             h.state().1.store.counts(&q).unread == 0
         });
