@@ -1,8 +1,9 @@
+mod common;
+
 use log::Record;
 use mailbench::backend::*;
 use mailbench::runtime::block_on;
 use mailbench::store::{KdfParams, Store};
-use nostr_relay_builder::MockRelay;
 use std::sync::{Arc, Mutex};
 
 const SUBJECT: &str = "canary-subject-zebra";
@@ -32,7 +33,7 @@ impl log::Log for Capture {
 
 #[test]
 fn the_log_holds_no_mail_secrets_over_nostr_traffic() {
-    let relay = block_on(MockRelay::run()).unwrap();
+    let relay = block_on(common::relay());
     let url = block_on(relay.url()).to_string();
     let alice_secret = "01".repeat(32);
     let bob_secret = "02".repeat(32);

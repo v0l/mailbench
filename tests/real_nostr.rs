@@ -1,3 +1,5 @@
+mod common;
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mailbench::app::App;
@@ -5,7 +7,6 @@ use mailbench::backend::*;
 use mailbench::mailstore::{self as ms, Query};
 use mailbench::real::{AccountSetup, RealStore};
 use mailbench::store::{KdfParams, Store};
-use nostr_relay_builder::MockRelay;
 use std::time::{Duration, Instant};
 
 type State = (bool, App);
@@ -75,8 +76,12 @@ fn until(h: &mut Harness<'static, State>, what: &str, cond: impl Fn(&App) -> boo
     }
 }
 
-async fn open() -> (Harness<'static, State>, tempfile::TempDir, MockRelay) {
-    let relay = MockRelay::run().await.unwrap();
+async fn open() -> (
+    Harness<'static, State>,
+    tempfile::TempDir,
+    nostr_relay_builder::LocalRelay,
+) {
+    let relay = common::relay().await;
     let url = relay.url().await.to_string();
     let mut alice = nostr(1, &url);
     let bob = nostr(2, &url);
@@ -99,7 +104,7 @@ async fn open() -> (Harness<'static, State>, tempfile::TempDir, MockRelay) {
 #[test]
 fn a_formatted_message_goes_over_nostr_as_exactly_the_typed_text() {
     mailbench::runtime::block_on(async {
-        let relay = MockRelay::run().await.unwrap();
+        let relay = common::relay().await;
         let url = relay.url().await.to_string();
         let mut alice = nostr(1, &url);
         let mut bob = nostr(2, &url);
@@ -228,7 +233,7 @@ fn archiving_and_unarchiving_keeps_the_account_folder_counts_equal_to_the_rows()
 #[test]
 fn a_sender_picture_is_blocked_until_images_are_allowed_and_nip05_needs_proof() {
     mailbench::runtime::block_on(async {
-        let relay = MockRelay::run().await.unwrap();
+        let relay = common::relay().await;
         let url = relay.url().await.to_string();
         let mut alice = nostr(1, &url);
         let bob = nostr(2, &url);

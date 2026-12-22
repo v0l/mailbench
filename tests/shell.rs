@@ -1091,7 +1091,7 @@ fn starting_the_shell_wipes_leftover_open_copies() {
 #[test]
 fn a_nostr_account_without_a_relay_list_is_asked_to_publish_one() {
     mailbench::runtime::block_on(async {
-        let relay = nostr_relay_builder::MockRelay::run().await.unwrap();
+        let relay = common::relay().await;
         let url = relay.url().await.to_string();
         let d = dir();
         let mut h = boot(
@@ -1174,7 +1174,7 @@ fn add_nostr_through_the_form(
 #[test]
 fn two_nostr_accounts_added_in_the_form_get_distinct_names_and_a_profile_fills_display_name() {
     mailbench::runtime::block_on(async {
-        let relay = nostr_relay_builder::MockRelay::run().await.unwrap();
+        let relay = common::relay().await;
         let url = relay.url().await.to_string();
         let carol = nostr_sdk::Keys::parse(&"05".repeat(32)).unwrap();
         let client = nostr_sdk::Client::new(carol.clone());
@@ -1308,7 +1308,7 @@ fn a_new_greenmail_account_shows_its_folders_with_new_folder_last() {
 #[test]
 fn nostr_account_name_persists_across_restart_and_renders_at_both_sizes() {
     mailbench::runtime::block_on(async {
-        let relay = nostr_relay_builder::MockRelay::run().await.unwrap();
+        let relay = common::relay().await;
         let url = relay.url().await.to_string();
         let d = dir();
         let kc: Rc<dyn Keychain> = Rc::new(MemKeychain::default());
@@ -1372,7 +1372,7 @@ fn nostr_account_name_persists_across_restart_and_renders_at_both_sizes() {
 #[test]
 fn a_new_nostr_account_shows_its_folders_without_new_folder() {
     mailbench::runtime::block_on(async {
-        let relay = nostr_relay_builder::MockRelay::run().await.unwrap();
+        let relay = common::relay().await;
         let url = relay.url().await.to_string();
         let d = dir();
         let mut h = boot(
@@ -1440,7 +1440,7 @@ fn add_form_pastes_a_bunker_url_connects_and_only_then_allows_saving() {
         .enable_all()
         .build()
         .unwrap();
-    let relay = rt.block_on(nostr_relay_builder::MockRelay::run()).unwrap();
+    let relay = rt.block_on(common::relay());
     let relay_url = rt.block_on(relay.url()).to_string();
     let user = nostr_sdk::Keys::parse(&"01".repeat(32)).unwrap();
     let signer = NostrConnectRemoteSigner::new(
