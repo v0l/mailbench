@@ -64,7 +64,6 @@ pub struct Report {
     pub samples: Vec<[Duration; STAGES.len()]>,
     pub body_reads: u64,
     pub builds: u64,
-    pub blocked_waits: u64,
     pub total: Duration,
 }
 
@@ -107,7 +106,6 @@ impl Report {
             "total_ms": ms_of(self.total),
             "cache_builds": self.builds,
             "body_reads": self.body_reads,
-            "blocked_waits": self.blocked_waits,
             "per_selection_ms": ms_of(self.per_selection()),
         })
     }
@@ -131,12 +129,11 @@ impl Report {
             ));
         }
         out.push_str(&format!(
-            "total_ms={:.3} per_selection_ms={:.3} cache_builds={} body_reads={} blocked_waits={}\n",
+            "total_ms={:.3} per_selection_ms={:.3} cache_builds={} body_reads={}\n",
             ms_of(self.total),
             ms_of(self.per_selection()),
             self.builds,
-            self.body_reads,
-            self.blocked_waits
+            self.body_reads
         ));
         out
     }
@@ -447,7 +444,6 @@ pub fn run(plan: &Plan) -> std::result::Result<Report, String> {
     }
     report.total = walk.elapsed();
     report.body_reads = real.body_reads();
-    report.blocked_waits = real.blocked_waits();
     report.builds = real.builds() - builds_before;
     Ok(report)
 }

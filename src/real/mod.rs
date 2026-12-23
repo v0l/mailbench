@@ -1,6 +1,7 @@
 mod backfill;
 pub mod display;
 mod headers;
+mod later;
 mod model;
 mod search;
 pub(crate) mod threads;
@@ -357,7 +358,7 @@ pub(crate) struct Shared {
     cycles: AtomicU64,
     user_gen: AtomicU64,
     body_reads: AtomicU64,
-    blocked_waits: AtomicU64,
+    later: Mutex<Vec<later::Later>>,
     cache: Mutex<Arc<Cache>>,
     known_attachments: Mutex<HashMap<u64, bool>>,
     fetch_state: Mutex<HashMap<u64, Option<std::time::Instant>>>,
@@ -390,7 +391,6 @@ pub(crate) struct Shared {
     focus: Mutex<Option<u64>>,
     built: AtomicU64,
     builds: AtomicU64,
-    urgent: AtomicBool,
     pending: Mutex<Option<Pending>>,
     pictures: Mutex<Vec<Option<String>>>,
     avatars: crate::avatar::Avatars,
@@ -573,24 +573,6 @@ impl Shared {
 
     pub fn set_state(&self, index: usize, state: SyncState, detail: Option<String>) {
         lock(&self.states)[index] = (state, detail);
-    }
-
-    pub fn catch_up(&self) {
-        let target = self.generation.load(Ordering::SeqCst);
-        if self.built.load(Ordering::SeqCst) >= target {
-            return;
-        }
-        self.urgent.store(true, Ordering::SeqCst);
-        self.blocked_waits.fetch_add(1, Ordering::Relaxed);
-        self.wake.notify_all();
-        let deadline = std::time::Instant::now() + Duration::from_secs(2);
-        while self.built.load(Ordering::SeqCst) < target
-            && std::time::Instant::now() < deadline
-            && !self.stop.load(Ordering::Relaxed)
-        {
-            std::thread::sleep(Duration::from_millis(2));
-        }
-        self.urgent.store(false, Ordering::SeqCst);
     }
 
     pub fn signal(&self) {
@@ -1915,6 +1897,11 @@ impl Shared {
                 send_error: msg.send_error.clone(),
             });
         }
+        drop(store);
+        let hook = lock(&self.build_hook).clone();
+        if let Some(hook) = hook {
+            hook();
+        }
         let inputs: Vec<threads::Input> = cache
             .entries
             .iter()
@@ -1951,7 +1938,7 @@ impl Shared {
 }
 
 fn quiet_left(shared: &Shared, user_seen: u64) -> Option<Duration> {
-    if shared.urgent.load(Ordering::SeqCst) || shared.user_gen.load(Ordering::SeqCst) != user_seen {
+    if shared.action_waits_for_build() || shared.user_gen.load(Ordering::SeqCst) != user_seen {
         return None;
     }
     let pending = lock(&shared.pending);
@@ -1969,6 +1956,7 @@ fn builder(shared: Arc<Shared>) {
     let log = std::env::var_os("MAILBENCH_BUILD_LOG").is_some_and(|v| v == "1");
     let mut window = (std::time::Instant::now(), 0u32);
     while !shared.stop.load(Ordering::Relaxed) {
+        later::run_due(&shared);
         let generation = shared.generation.load(Ordering::SeqCst);
         if generation == seen {
             let guard = lock(&shared.wake_lock);
@@ -1990,10 +1978,6 @@ fn builder(shared: Arc<Shared>) {
         let reason = lock(&shared.pending).take().map(|p| p.reason);
         let started = std::time::Instant::now();
         let fresh = Arc::new(shared.build(first));
-        let hook = lock(&shared.build_hook).clone();
-        if let Some(hook) = hook {
-            hook();
-        }
         shared.builds.fetch_add(1, Ordering::SeqCst);
         log::debug!(
             "select stage=cache_build took={:?} full={}",
@@ -2122,7 +2106,7 @@ impl RealStore {
             cycles: AtomicU64::new(0),
             user_gen: AtomicU64::new(0),
             body_reads: AtomicU64::new(0),
-            blocked_waits: AtomicU64::new(0),
+            later: Mutex::new(Vec::new()),
             cache: Mutex::new(Arc::new(Cache::default())),
             known_attachments: Mutex::new(HashMap::new()),
             fetch_state: Mutex::new(HashMap::new()),
@@ -2155,7 +2139,6 @@ impl RealStore {
             focus: Mutex::new(None),
             built: AtomicU64::new(0),
             builds: AtomicU64::new(0),
-            urgent: AtomicBool::new(false),
             pending: Mutex::new(None),
             pictures: Mutex::new(vec![None; accounts.len()]),
             avatars: Default::default(),
@@ -2352,7 +2335,7 @@ impl RealStore {
     }
 
     pub fn pending(&self) -> usize {
-        let unwritten = lock(&self.shared.deferred).len();
+        let unwritten = lock(&self.shared.deferred).len() + lock(&self.shared.later).len();
         unwritten + Shared::outbox_in(&self.shared.lock_store()).len()
     }
 
@@ -2376,10 +2359,6 @@ impl RealStore {
             .all(|(s, _)| *s != SyncState::Syncing);
         idle && self.shared.built.load(Ordering::SeqCst)
             >= self.shared.generation.load(Ordering::SeqCst)
-    }
-
-    pub fn blocked_waits(&self) -> u64 {
-        self.shared.blocked_waits.load(Ordering::Relaxed)
     }
 
     pub fn body_reads(&self) -> u64 {
@@ -2406,6 +2385,13 @@ impl RealStore {
 
 impl Drop for RealStore {
     fn drop(&mut self) {
+        if self.threads.is_empty() {
+            return;
+        }
+        let lost = lock(&self.shared.later).len();
+        if lost > 0 {
+            log::error!("closed before {lost} actions on moved messages were applied");
+        }
         self.shared.stop.store(true, Ordering::SeqCst);
         self.shared.wake.notify_all();
         lock(&self.shared.kicks).clear();
@@ -2817,7 +2803,12 @@ impl MailStore for RealStore {
     }
 
     fn move_to(&mut self, id: MessageId, folder: ms::Folder) -> Result<(), StoreError> {
-        self.shared.catch_up();
+        if self
+            .defer_moved(&[id], later::Action::Move(folder.clone()))
+            .is_empty()
+        {
+            return Ok(());
+        }
         let e = self.entry(id)?;
         if e.folder == folder {
             return Ok(());
@@ -2910,7 +2901,6 @@ impl MailStore for RealStore {
     }
 
     fn snooze(&mut self, id: MessageId, wake_at: i64) -> Result<(), StoreError> {
-        self.shared.catch_up();
         let e = self.entry(id)?;
         if e.local.is_some() {
             return self.move_to(id, ms::Folder::Snoozed);
@@ -2933,7 +2923,6 @@ impl MailStore for RealStore {
     }
 
     fn bulk_snooze(&mut self, ids: &[MessageId], wake_at: i64) -> Result<(), StoreError> {
-        self.shared.catch_up();
         let mut moving = Vec::new();
         for id in ids {
             let e = self.entry(*id)?;
@@ -2985,7 +2974,7 @@ impl MailStore for RealStore {
     }
 
     fn bulk_flags(&mut self, ids: &[MessageId], change: FlagChange) -> Result<(), StoreError> {
-        self.shared.catch_up();
+        let ids = &self.defer_moved(ids, later::Action::Flags(change));
         let mut groups: HashMap<(usize, String), (u32, Vec<u32>)> = HashMap::new();
         let mut touched = Vec::new();
         for id in ids {
@@ -3047,7 +3036,7 @@ impl MailStore for RealStore {
     }
 
     fn bulk_move(&mut self, ids: &[MessageId], folder: ms::Folder) -> Result<(), StoreError> {
-        self.shared.catch_up();
+        let ids = &self.defer_moved(ids, later::Action::Move(folder.clone()));
         let mut groups: HashMap<(usize, String), (u32, Vec<u32>)> = HashMap::new();
         let mut touched = Vec::new();
         for id in ids {
@@ -3141,7 +3130,7 @@ impl MailStore for RealStore {
     }
 
     fn delete_forever(&mut self, ids: &[MessageId]) -> Result<(), StoreError> {
-        self.shared.catch_up();
+        let ids = &self.defer_moved(ids, later::Action::Delete);
         let mut groups: HashMap<(usize, String), (u32, Vec<u32>)> = HashMap::new();
         let mut gone = Vec::new();
         for id in ids {
@@ -3213,7 +3202,7 @@ impl MailStore for RealStore {
     }
 
     fn restore(&mut self, items: &[Restore]) -> Result<(), StoreError> {
-        self.shared.catch_up();
+        let items = &self.defer_restore(items);
         let mut reverse: Vec<MessageId> = Vec::new();
         let mut back_to: Option<ms::Folder> = None;
         let mut flag_groups: HashMap<(bool, bool), Vec<MessageId>> = HashMap::new();
