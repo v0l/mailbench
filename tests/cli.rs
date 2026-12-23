@@ -418,8 +418,16 @@ fn move_puts_a_message_into_the_named_folder() {
     let (_name, dir) = seeded("cm");
     let d = dir.path();
     let id = only_id(d, "inbox");
-    refused(d, &["move", &id, "--to", "nowhere"], "no folder named nowhere");
-    refused(d, &["move", &id, "--to", "drafts"], "cannot be moved into drafts");
+    refused(
+        d,
+        &["move", &id, "--to", "nowhere"],
+        "no folder named nowhere",
+    );
+    refused(
+        d,
+        &["move", &id, "--to", "drafts"],
+        "cannot be moved into drafts",
+    );
     ok(d, &["move", &id, "--to", "Archive"]);
     assert_eq!(subjects(d, "inbox"), []);
     let archived = only_id(d, "archive");
@@ -467,10 +475,16 @@ fn send_reply_quotes_the_message_and_threads_on_it() {
     for flag in ["--reply", "--reply-all"] {
         let out = ok(d, &["send", flag, &id, "--body-file", body, "--dry-run"]);
         assert!(out.contains("To: Zed <zed@localhost>"), "{out}");
-        assert!(out.contains("Subject: Re: Quarterly pineapple report"), "{out}");
+        assert!(
+            out.contains("Subject: Re: Quarterly pineapple report"),
+            "{out}"
+        );
     }
     let me = format!("{name}@localhost");
-    ok(d, &["send", "--reply", &id, "--to", &me, "--body-file", body]);
+    ok(
+        d,
+        &["send", "--reply", &id, "--to", &me, "--body-file", body],
+    );
     let got = arrived(d, "Re: Quarterly pineapple report");
     let text = ok(d, &["read", &got, "--raw"]);
     assert!(text.contains("In-Reply-To: <"), "{text}");
@@ -510,10 +524,7 @@ fn send_forward_carries_the_attachments_to_the_new_recipient() {
     let got = arrived(d, "Fwd: Numbers");
     let read = json_of(d, &["read", &got, "--json"]);
     assert_eq!(read["attachments"][0]["name"], "numbers.txt");
-    assert!(
-        read.to_string().contains("Forwarded message"),
-        "{read}"
-    );
+    assert!(read.to_string().contains("Forwarded message"), "{read}");
 }
 
 #[test]
@@ -545,7 +556,11 @@ fn save_attachments_writes_the_files_and_never_overwrites() {
         .find(|(_, s)| s == "Quarterly pineapple report")
         .unwrap()
         .0;
-    refused(d, &["save-attachments", &plain, "--dir", to], "no attachments");
+    refused(
+        d,
+        &["save-attachments", &plain, "--dir", to],
+        "no attachments",
+    );
 }
 
 fn nostr_config(secret: &str, relay: &str) -> AccountConfig {

@@ -4,6 +4,7 @@ use crate::autodetect::{self, Detected, Net, Provider, ServerSettings};
 use crate::backend::Security;
 use crate::kit::{form_footer, header_frame, pane_fill, title};
 use crate::log as applog;
+use crate::mailto::Mailto;
 use crate::oauth;
 use crate::real::RealStore;
 use crate::store::{KdfParams, Keychain, Store, StoreError, Unlock};
@@ -1227,6 +1228,7 @@ pub struct Shell {
     return_to_settings: bool,
     agent_server: Option<crate::mcp::runner::Running>,
     agent_error: Option<String>,
+    mailto: Option<Mailto>,
 }
 
 pub const UPDATE_REPO: &str = "v0l/mailbench";
@@ -1279,6 +1281,7 @@ impl Shell {
             return_to_settings: false,
             agent_server: None,
             agent_error: None,
+            mailto: None,
         };
         crate::attach::wipe_open_dir(&shell.open_dir);
         shell.start();
@@ -1529,6 +1532,19 @@ impl Shell {
         }
     }
 
+    pub fn open_mailto(&mut self, link: Mailto) {
+        self.mailto = Some(link);
+    }
+
+    fn compose_waiting_mailto(&mut self) {
+        if let Screen::Main(main) = &mut self.screen
+            && let Some(link) = self.mailto.take()
+        {
+            self.settings = None;
+            main.app.compose_mailto(&link);
+        }
+    }
+
     pub fn screen_name(&self) -> &'static str {
         match &self.screen {
             Screen::First(_) => "first run",
@@ -1705,6 +1721,7 @@ impl Shell {
         let ctx = ui.ctx().clone();
         self.ctx = Some(ctx.clone());
         self.attach_store(&ctx);
+        self.compose_waiting_mailto();
         if self.settings.is_some() && matches!(self.screen, Screen::Main(_) | Screen::Add(..)) {
             if let Screen::Main(main) = &mut self.screen {
                 main.app.apply_theme(&ctx);

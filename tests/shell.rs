@@ -314,6 +314,61 @@ fn a_slow_password_unlock_keeps_the_screen_responsive_and_shows_progress() {
 }
 
 #[test]
+fn a_mailto_link_waits_for_unlock_then_fills_the_composer() {
+    let d = dir();
+    let store = Store::create(
+        &d.path().join("mail.db"),
+        None,
+        Some(("correct horse battery", KdfParams::fast())),
+    )
+    .unwrap();
+    let server = mailbench::autodetect::ServerSettings::new("127.0.0.1", 1, Security::Plain);
+    let account = mailbench::accounts::AccountConfig {
+        id: "acct".into(),
+        name: "test".into(),
+        display_name: String::new(),
+        signature: "me".into(),
+        address: "me@example.test".into(),
+        username: "me".into(),
+        imap: server.clone(),
+        smtp: server,
+        credential: mailbench::accounts::Credential::Password("secret".into()),
+        backfill: Default::default(),
+        notify: Default::default(),
+        sync: Default::default(),
+    };
+    mailbench::accounts::save(&store, &account).unwrap();
+    drop(store);
+    let kc: Rc<dyn Keychain> = Rc::new(MemKeychain::default());
+    let mut h = boot(d.path(), kc, env(FixtureNet::default()));
+    h.state_mut().1.open_mailto(
+        "mailto:x@y.test?cc=z@y.test&subject=Hello%20there&body=First%20line"
+            .parse()
+            .unwrap(),
+    );
+    h.run();
+    assert_eq!(h.state().1.screen_name(), "unlock");
+    h.state_mut().1.unlock_form().unwrap().password = "correct horse battery".into();
+    h.run();
+    h.get_by_label("unlock").click();
+    until(&mut h, "composer", |s| {
+        s.screen_name() == "mail" && s.app().is_some_and(|a| a.draft.is_some())
+    });
+    h.event(egui::Event::Text("Typed. ".into()));
+    h.step();
+    let draft = h.state().1.app().unwrap().draft.clone().unwrap();
+    assert_eq!(draft.to, "x@y.test");
+    assert_eq!(draft.cc, "z@y.test");
+    assert_eq!(draft.subject, "Hello there");
+    assert!(
+        draft.body.starts_with("First lineTyped. "),
+        "{:?}",
+        draft.body
+    );
+    assert!(draft.body.ends_with("-- \nme"), "{:?}", draft.body);
+}
+
+#[test]
 fn password_shorter_than_eight_characters_cannot_continue() {
     let d = dir();
     let mut h = boot(
