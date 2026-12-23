@@ -1,5 +1,6 @@
+use super::letter::Stored;
 use super::{BUILD_PAGE, lock};
-use crate::backend::{MessageSummary, Result, StoreSink};
+use crate::backend::{Result, StoreSink};
 use crate::store::Store;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Mutex;
@@ -8,7 +9,7 @@ use std::sync::Mutex;
 pub(super) struct Mirror {
     mark: u64,
     loaded: HashSet<String>,
-    messages: BTreeMap<String, MessageSummary>,
+    messages: BTreeMap<String, Stored>,
 }
 
 impl Mirror {
@@ -34,7 +35,7 @@ impl Mirror {
             let store = lock(store);
             for id in batch {
                 match StoreSink::summary_at(&store, id)? {
-                    Some(m) => self.messages.insert(id.clone(), m),
+                    Some(m) => self.messages.insert(id.clone(), m.into()),
                     None => self.messages.remove(id),
                 };
             }
@@ -72,20 +73,18 @@ impl Mirror {
             let Some((last, _)) = page.last() else { break };
             after = Some(last.clone());
             read += page.len() as u64;
-            self.messages.extend(page);
+            self.messages
+                .extend(page.into_iter().map(|(id, m)| (id, m.into())));
         }
         self.loaded.insert(prefix.clone());
         (prefix, read)
     }
 
-    pub fn folder<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = &'a MessageSummary> {
+    pub fn folder<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = &'a Stored> {
         self.range(prefix).map(|(_, m)| m)
     }
 
-    fn range<'a>(
-        &'a self,
-        prefix: &'a str,
-    ) -> impl Iterator<Item = (&'a String, &'a MessageSummary)> {
+    fn range<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = (&'a String, &'a Stored)> {
         self.messages
             .range(prefix.to_string()..)
             .take_while(move |(id, _)| !prefix.is_empty() && id.starts_with(prefix))
@@ -95,7 +94,7 @@ impl Mirror {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::backend::{Flags, SyncSink};
+    use crate::backend::{Flags, MessageSummary, SyncSink};
     use crate::store::KdfParams;
 
     fn message(uid: u32) -> MessageSummary {
@@ -175,7 +174,8 @@ mod tests {
             assert_eq!(mirror.catch_up(&store), expected, "{name}");
             for (folder, prefix) in ["INBOX", "Sent"].into_iter().zip(&prefixes) {
                 let stored = StoreSink::new(&other, "a", true).messages(folder).unwrap();
-                let held: Vec<MessageSummary> = mirror.folder(prefix).cloned().collect();
+                let stored: Vec<Stored> = stored.into_iter().map(Stored::from).collect();
+                let held: Vec<Stored> = mirror.folder(prefix).cloned().collect();
                 if name != "purge" {
                     assert_eq!(held, stored, "{name} {folder}");
                 } else {

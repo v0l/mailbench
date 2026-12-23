@@ -2,6 +2,7 @@ mod backfill;
 pub mod display;
 mod headers;
 mod later;
+mod letter;
 mod mirror;
 mod model;
 mod search;
@@ -61,27 +62,27 @@ struct Entry {
     uid: u32,
     validity: u32,
     local: Option<String>,
-    from: String,
-    from_address: String,
-    to: Vec<String>,
-    cc: Vec<String>,
-    subject: String,
+    letter: Arc<letter::Letter>,
     date: i64,
     unread: bool,
     flagged: bool,
     labels: Vec<String>,
     attachments: bool,
-    search_key: String,
     thread: u64,
     head: bool,
     count: u32,
     thread_unread: bool,
     thread_flagged: bool,
-    to_key: String,
-    message_id: Option<String>,
-    refs: Vec<String>,
     wake: Option<i64>,
     send_error: Option<String>,
+}
+
+impl std::ops::Deref for Entry {
+    type Target = letter::Letter;
+
+    fn deref(&self) -> &letter::Letter {
+        &self.letter
+    }
 }
 
 fn people_key(to: &[Address], cc: &[Address]) -> String {
@@ -195,7 +196,7 @@ struct Cache {
 
 fn history_item<'a>(e: &'a Entry, own: &[String]) -> crate::spoof::HistoryItem<'a> {
     crate::spoof::HistoryItem {
-        from: &e.from_address,
+        from: e.sender_address(),
         to: e
             .to_key
             .split_whitespace()
@@ -203,7 +204,7 @@ fn history_item<'a>(e: &'a Entry, own: &[String]) -> crate::spoof::HistoryItem<'
             .filter(|t| t.contains('@'))
             .collect(),
         written_by_user: e.folder == ms::Folder::Sent
-            || own.contains(&e.from_address.trim().to_lowercase()),
+            || own.contains(&e.sender_address().trim().to_lowercase()),
         opened: !e.unread,
         flagged: e.flagged,
         date: e.date,
@@ -886,7 +887,7 @@ impl Shared {
         let familiar = self.familiarity();
         headers.spoof = crate::spoof::assess_with(
             &headers::from_name(&headers.all),
-            &e.from_address,
+            e.sender_address(),
             &known,
             Some(&*familiar),
             e.date,
@@ -911,9 +912,9 @@ impl Shared {
         let message = Message {
             summary: summary(e, now()),
             folder: e.folder.clone(),
-            from_address: e.from_address.clone(),
-            to: e.to.clone(),
-            cc: e.cc.clone(),
+            from_address: e.sender_address().to_string(),
+            to: e.to(),
+            cc: e.cc(),
             sent: display::sent(e.date),
             paragraphs: body.paragraphs,
             html: body.html,
@@ -928,7 +929,7 @@ impl Shared {
             references: if e.refs.is_empty() {
                 envelope.references
             } else {
-                e.refs.clone()
+                e.refs.to_vec()
             },
             to_full: envelope.to,
             cc_full: envelope.cc,
@@ -1082,7 +1083,12 @@ impl Shared {
             .into_iter()
             .map(|m| Incoming {
                 id: stable_id(&format!("r\0{account}\0{folder}\0{validity}\0{}", m.uid)),
-                from: m.from.first().map(display::person).unwrap_or_default(),
+                from: m
+                    .from
+                    .first()
+                    .map(display::person)
+                    .unwrap_or_default()
+                    .into(),
                 subject: m.subject.clone().unwrap_or_default(),
             })
             .collect();
@@ -1279,7 +1285,6 @@ impl Shared {
         key: &str,
         msg: &LocalMsg,
     ) -> Entry {
-        let address = self.accounts[index].address.clone();
         Entry {
             id,
             account: index,
@@ -1288,20 +1293,25 @@ impl Shared {
             uid: 0,
             validity: 0,
             local: Some(key.to_string()),
-            from: "me".into(),
-            from_address: address.clone(),
-            to: display::local_people(&msg.to),
-            cc: display::local_people(&msg.cc),
-            search_key: search_key("me", &address, &msg.subject),
-            to_key: format!("{} {}", msg.to, msg.cc),
-            subject: msg.subject.clone(),
+            letter: letter::Letter::new(letter::Text {
+                from: vec![Address {
+                    name: Some("me".into()),
+                    address: self.accounts[index].address.clone(),
+                }],
+                to: display::local_addresses(&msg.to),
+                cc: display::local_addresses(&msg.cc),
+                bcc: Vec::new(),
+                subject: msg.subject.clone(),
+                message_id: msg.message_id.clone(),
+                refs: msg.references.clone(),
+                to_key: Some(format!("{} {}", msg.to, msg.cc)),
+                cc_stands_in: false,
+            }),
             date: msg.date,
             unread: false,
             flagged: false,
             labels: Vec::new(),
             attachments: !msg.attachments.is_empty(),
-            message_id: msg.message_id.clone(),
-            refs: msg.references.clone(),
             thread: id,
             head: true,
             count: 1,
@@ -1581,7 +1591,6 @@ impl Shared {
         }));
         let known = lock(&self.known_attachments).clone();
         let mut cache = Cache::default();
-        let mut meta: Vec<(Option<String>, Vec<String>)> = Vec::new();
         let mut server_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
         let local_drafts: std::collections::HashSet<String> = {
             let store = self.lock_store();
@@ -1741,6 +1750,9 @@ impl Shared {
                         StoreSink::new(&store, &account.id, true)
                             .newest_page(stored_name, None, QUICK_PAGE)
                             .unwrap_or_default()
+                            .into_iter()
+                            .map(|(_, m)| letter::Stored::from(m))
+                            .collect()
                     } else {
                         Vec::new()
                     };
@@ -1750,16 +1762,13 @@ impl Shared {
                         mirror.load(&self.store, &account.id, stored_name)
                     };
                     self.messages_read.fetch_add(read, Ordering::Relaxed);
-                    for m in newest
-                        .into_iter()
-                        .map(|(_, m)| m)
-                        .chain(mirror.folder(&prefix).cloned())
-                    {
-                        if m.flags.deleted || dropped.contains(&(stored_name.clone(), m.uid)) {
+                    for m in newest.into_iter().chain(mirror.folder(&prefix).cloned()) {
+                        if m.deleted || dropped.contains(&(stored_name.clone(), m.uid)) {
                             continue;
                         }
                         if ui == ms::Folder::Drafts
-                            && m.message_id
+                            && m.letter
+                                .message_id
                                 .as_ref()
                                 .is_some_and(|id| local_drafts.contains(&id.to_lowercase()))
                         {
@@ -1779,30 +1788,19 @@ impl Shared {
                                 wakes
                                     .get(&key_of(
                                         &account.id,
-                                        m.message_id.as_deref(),
-                                        m.date.unwrap_or(0),
-                                        m.subject.as_deref().unwrap_or(""),
+                                        m.letter.message_id.as_deref(),
+                                        m.date,
+                                        &m.letter.subject,
                                     ))
                                     .copied()
                             })
                             .flatten();
-                        for a in m.from.iter().chain(&m.to).chain(&m.cc) {
+                        for a in m.letter.seen_people() {
                             note_seen(&mut cache.seen, a);
                         }
-                        if let Some(id) = &m.message_id {
+                        if let Some(id) = &m.letter.message_id {
                             server_ids.insert(id.to_lowercase());
                         }
-                        let from: String = m.from.first().map(display::person).unwrap_or_default();
-                        let from_address: String = m
-                            .from
-                            .first()
-                            .map(|a| a.address.clone())
-                            .unwrap_or_default();
-                        let subject: String = m.subject.clone().unwrap_or_default();
-                        let mut refs = m.references;
-                        refs.extend(m.in_reply_to);
-                        let message_id = m.message_id.clone();
-                        meta.push((m.message_id, refs.clone()));
                         cache.entries.push(Entry {
                             id,
                             account: index,
@@ -1811,32 +1809,24 @@ impl Shared {
                             uid: m.uid,
                             validity,
                             local: None,
-                            search_key: search_key(&from, &from_address, &subject),
-                            to_key: people_key(&m.to, &m.cc),
-                            from,
-                            from_address,
-                            to: display::recipients_of(&m.to, &m.cc, &m.bcc),
-                            cc: display::people(&m.cc),
-                            subject,
-                            date: m.date.unwrap_or(0),
+                            date: m.date,
                             unread: flag_ops
                                 .get(&(stored_name.clone(), m.uid))
                                 .and_then(|f| f.0)
                                 .map(|s| !s)
-                                .unwrap_or(!m.flags.seen),
+                                .unwrap_or(!m.seen),
                             flagged: flag_ops
                                 .get(&(stored_name.clone(), m.uid))
                                 .and_then(|f| f.1)
-                                .unwrap_or(m.flags.flagged),
-                            labels: m.flags.labels.clone(),
+                                .unwrap_or(m.flagged),
+                            labels: m.labels,
+                            letter: m.letter,
                             attachments,
                             thread: id,
                             head: true,
                             count: 1,
                             thread_unread: false,
                             thread_flagged: false,
-                            message_id,
-                            refs,
                             wake,
                             send_error: None,
                         });
@@ -1872,38 +1862,10 @@ impl Shared {
                 }
                 continue;
             }
-            meta.push((msg.message_id.clone(), msg.references.clone()));
             let local_id = stable_id(&format!("l\0{key}"));
-            cache.entries.push(Entry {
-                id: local_id,
-                thread: local_id,
-                head: true,
-                count: 1,
-                thread_unread: false,
-                thread_flagged: false,
-                account: index,
-                folder,
-                server_folder: String::new(),
-                uid: 0,
-                validity: 0,
-                local: Some(key),
-                from: "me".into(),
-                from_address: self.accounts[index].address.clone(),
-                to: display::local_people(&msg.to),
-                cc: display::local_people(&msg.cc),
-                subject: msg.subject.clone(),
-                search_key: search_key("me", &self.accounts[index].address, &msg.subject),
-                to_key: format!("{} {}", msg.to, msg.cc),
-                date: msg.date,
-                unread: false,
-                flagged: false,
-                labels: Vec::new(),
-                attachments: !msg.attachments.is_empty(),
-                message_id: msg.message_id.clone(),
-                refs: msg.references.clone(),
-                wake: None,
-                send_error: msg.send_error.clone(),
-            });
+            cache
+                .entries
+                .push(self.local_entry(local_id, index, folder, &key, &msg));
         }
         drop(store);
         let hook = lock(&self.build_hook).clone();
@@ -1913,10 +1875,9 @@ impl Shared {
         let inputs: Vec<threads::Input> = cache
             .entries
             .iter()
-            .zip(&meta)
-            .map(|(e, (id, refs))| threads::Input {
-                message_id: id.as_deref(),
-                refs,
+            .map(|e| threads::Input {
+                message_id: e.message_id.as_deref(),
+                refs: &e.refs,
                 subject: &e.subject,
                 date: e.date,
             })
@@ -2064,7 +2025,7 @@ fn summary_from(e: &Entry, now: i64, remote: bool) -> Summary {
     Summary {
         remote,
         id: MessageId(e.id),
-        from: e.from.clone(),
+        from: e.sender().to_string(),
         subject: e.subject.clone(),
         when: match (&e.folder, e.wake) {
             (ms::Folder::Snoozed, Some(at)) => display::wake(at),
@@ -2625,21 +2586,22 @@ impl MailStore for RealStore {
                         .map(|a| a.address.as_str())
                         .unwrap_or_default();
                     let mine = e.folder == ms::Folder::Sent
-                        || (!own.is_empty() && e.from_address.eq_ignore_ascii_case(own));
-                    let to =
-                        e.to.iter()
-                            .map(|t| {
-                                if !own.is_empty() && t.eq_ignore_ascii_case(own) {
-                                    "me".to_string()
-                                } else {
-                                    t.clone()
-                                }
-                            })
-                            .collect();
+                        || (!own.is_empty() && e.sender_address().eq_ignore_ascii_case(own));
+                    let to = e
+                        .to()
+                        .iter()
+                        .map(|t| {
+                            if !own.is_empty() && t.eq_ignore_ascii_case(own) {
+                                "me".to_string()
+                            } else {
+                                t.clone()
+                            }
+                        })
+                        .collect();
                     ThreadItem {
                         summary: summary(e, now),
                         folder: e.folder.clone(),
-                        from_address: e.from_address.clone(),
+                        from_address: e.sender_address().to_string(),
                         to,
                         sent: display::sent(e.date),
                         mine,
@@ -2732,9 +2694,9 @@ impl MailStore for RealStore {
         Ok(Message {
             summary: summary(&e, now()),
             folder: e.folder.clone(),
-            from_address: e.from_address,
-            to: e.to,
-            cc: e.cc,
+            from_address: e.sender_address().to_string(),
+            to: e.to(),
+            cc: e.cc(),
             sent: display::sent(e.date),
             paragraphs: body.paragraphs,
             html: body.html,
@@ -2745,9 +2707,9 @@ impl MailStore for RealStore {
                 .or_else(|| display::avatar_host(&headers.all)),
             headers,
             body_state,
-            message_id: local_meta.0.or(e.message_id),
+            message_id: local_meta.0.or_else(|| e.message_id.clone()),
             references: if local_meta.1.is_empty() {
-                e.refs
+                e.refs.to_vec()
             } else {
                 local_meta.1
             },
@@ -3715,25 +3677,17 @@ mod label_tests {
             uid: 0,
             validity: 0,
             local: None,
-            from: String::new(),
-            from_address: String::new(),
-            to: Vec::new(),
-            cc: Vec::new(),
-            subject: String::new(),
+            letter: Default::default(),
             date: 0,
             unread,
             flagged: false,
             labels: labels.iter().map(|l| l.to_string()).collect(),
             attachments: false,
-            search_key: String::new(),
             thread: 0,
             head: true,
             count: 1,
             thread_unread: false,
             thread_flagged: false,
-            to_key: String::new(),
-            message_id: None,
-            refs: Vec::new(),
             wake: None,
             send_error: None,
         }

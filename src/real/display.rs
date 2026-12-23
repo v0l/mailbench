@@ -30,10 +30,10 @@ pub fn avatar_host(headers: &[(String, String)]) -> Option<String> {
     Some(host).filter(|h| !h.is_empty())
 }
 
-pub fn person(a: &Address) -> String {
+pub fn person(a: &Address) -> &str {
     match a.name.as_deref() {
-        Some(n) if !n.trim().is_empty() && !n.contains('@') => n.trim().to_string(),
-        _ => a.address.clone(),
+        Some(n) if !n.trim().is_empty() && !n.contains('@') => n.trim(),
+        _ => &a.address,
     }
 }
 
@@ -45,21 +45,19 @@ pub fn recipients_of(to: &[Address], cc: &[Address], bcc: &[Address]) -> Vec<Str
         .unwrap_or_default()
 }
 
-pub fn local_people(list: &str) -> Vec<String> {
+pub fn local_addresses(list: &str) -> Vec<Address> {
     crate::mailstore::split_recipients(list)
         .iter()
         .map(|r| crate::mailstore::Contact::parse(r))
-        .map(|c| {
-            person(&Address {
-                name: Some(c.name),
-                address: c.address,
-            })
+        .map(|c| Address {
+            name: Some(c.name),
+            address: c.address,
         })
         .collect()
 }
 
 pub fn people(list: &[Address]) -> Vec<String> {
-    list.iter().map(person).collect()
+    list.iter().map(|a| person(a).to_string()).collect()
 }
 
 fn civil(days: i64) -> (i64, u32, u32) {
@@ -351,10 +349,12 @@ mod tests {
     #[test]
     fn local_recipients_are_split_and_a_draft_has_none() {
         assert_eq!(
-            local_people("\"info@owon\" <info@owon.com.cc>, Ann <ann@x.test>; b@x.test"),
+            people(&local_addresses(
+                "\"info@owon\" <info@owon.com.cc>, Ann <ann@x.test>; b@x.test"
+            )),
             vec!["info@owon.com.cc", "Ann", "b@x.test"]
         );
-        assert!(local_people("  ").is_empty());
+        assert!(local_addresses("  ").is_empty());
     }
 
     #[test]

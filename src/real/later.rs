@@ -75,7 +75,7 @@ impl RealStore {
         let mut shown = Vec::new();
         for id in ids {
             let moved = self.entry(*id).ok().filter(|e| self.shared.moved_on(e));
-            match moved.and_then(|e| e.message_id.map(|m| (e.account, m))) {
+            match moved.and_then(|e| e.message_id.clone().map(|m| (e.account, m))) {
                 Some((account, message_id)) => {
                     shown.push(id.0);
                     waiting.push((account, message_id, *id, action.clone()));
