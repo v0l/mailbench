@@ -6,6 +6,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+mod common;
+
 const ACCEPT: u8 = 0;
 const REJECT: u8 = 1;
 const DOWN: u8 = 2;
@@ -163,6 +165,7 @@ fn the_composer_keeps_the_draft_and_names_the_bad_recipient() {
         let r = rig(ACCEPT);
         let app = mailbench::app::App::with_store(Box::new(r.real));
         let mut h = Harness::builder()
+            .renderer(common::quiet_renderer())
             .with_size(egui::vec2(width, height))
             .with_pixels_per_point(1.0)
             .build_ui_state(

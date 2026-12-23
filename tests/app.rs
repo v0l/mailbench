@@ -363,7 +363,10 @@ fn compose_focuses_the_to_field_so_typing_lands_there() {
     assert_eq!(h.state().1.draft.as_ref().unwrap().to_input, "");
     h.event(egui::Event::Text("bob@example.test".into()));
     h.run();
-    assert_eq!(h.state().1.draft.as_ref().unwrap().to_input, "bob@example.test");
+    assert_eq!(
+        h.state().1.draft.as_ref().unwrap().to_input,
+        "bob@example.test"
+    );
 }
 
 #[test]
@@ -383,7 +386,10 @@ fn forward_focuses_the_to_field_and_reply_focuses_the_body() {
     h.run();
     assert!(h.get_by_label("message body").is_focused());
     let before = h.state().1.draft.as_ref().unwrap().body.clone();
-    assert!(!before.ends_with('r'), "opening key leaked into the body: {before:?}");
+    assert!(
+        !before.ends_with('r'),
+        "opening key leaked into the body: {before:?}"
+    );
     h.event(egui::Event::Text("hello".into()));
     h.run();
     assert!(h.state().1.draft.as_ref().unwrap().body.ends_with("hello"));
