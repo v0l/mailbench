@@ -591,13 +591,22 @@ pub(super) async fn serve_fetches(
             result = backend.fetch(&req.folder, req.uid).await;
         }
         let round_trip = req.queued.elapsed() - wait;
-        let outcome = result.ok().and_then(|raw| {
+        let stored = result.and_then(|raw| {
             let guard = shared.lock_store();
             StoreSink::new(&guard, &account, true)
                 .put_body(&req.folder, req.uid, &raw)
-                .ok()
                 .map(|_| super::display::has_attachments(&raw))
         });
+        let outcome = stored
+            .inspect_err(|e| {
+                log::warn!(
+                    "fetch id={} folder={:?} uid={} failed: {e}",
+                    req.id,
+                    req.folder,
+                    req.uid
+                )
+            })
+            .ok();
         if std::env::var_os("MAILBENCH_OPEN_LOG").is_some() {
             log::debug!(
                 "fetch id={} queue_wait={:?} server_round_trip={:?} stored={:?}",
