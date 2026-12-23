@@ -1,6 +1,5 @@
-#![cfg(target_os = "linux")]
-
 use mailbench::store::{KdfParams, Store};
+#[cfg(target_os = "linux")]
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::Command;
@@ -49,6 +48,7 @@ fn a_second_launch_hands_over_to_the_running_one() {
     assert!(!mailbench::background::hand_over(other.path(), true));
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn a_session_bus_with_no_tray_host_shows_no_icon() {
     let mut bus = Command::new("dbus-daemon")
@@ -66,6 +66,7 @@ fn a_session_bus_with_no_tray_host_shows_no_icon() {
     assert!(!shown);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn start_at_login_writes_and_removes_the_autostart_entry() {
     let data = tempfile::tempdir().unwrap();
