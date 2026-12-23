@@ -159,6 +159,26 @@ fn run_at(size: egui::Vec2, prefix: &str) {
         );
         std::thread::sleep(Duration::from_millis(50));
     }
+    h.state_mut()
+        .1
+        .settings_form()
+        .unwrap()
+        .page
+        .open_section(Section::General);
+    h.run_steps(6);
+    h.get_by_label("start at login").scroll_to_me();
+    h.run_steps(30);
+    for label in ["start at login", "close to tray"] {
+        let r = h.get_by_label(label).rect();
+        assert!(
+            r.left() >= 0.0 && r.right() <= size.x && r.bottom() <= size.y,
+            "{label}: {r:?}"
+        );
+    }
+    h.render()
+        .expect("render")
+        .save(out_dir().join(format!("{prefix}startup.png")))
+        .unwrap();
     {
         let f = h.state_mut().1.settings_form().unwrap();
         f.page.open_section(Section::Accounts);

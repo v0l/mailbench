@@ -171,6 +171,11 @@ impl Panels {
                 ui,
                 "Starts mailbench when you log in, so mail and notifications arrive. Without keychain unlock it waits for your password.",
             );
+            ui.checkbox(&mut self.prefs.close_to_tray, "close to tray");
+            hint(
+                ui,
+                "Closing the window keeps mail arriving. Quit from the tray icon. Without a system tray, closing quits.",
+            );
         });
     }
 

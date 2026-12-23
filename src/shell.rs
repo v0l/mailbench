@@ -1492,6 +1492,21 @@ impl Shell {
         self.sync_agent_server();
     }
 
+    pub fn keeps_running(&self) -> bool {
+        matches!(self.screen, Screen::Main(_))
+            && self
+                .store
+                .as_ref()
+                .is_some_and(|s| crate::prefs::load(s).close_to_tray)
+    }
+
+    pub fn reopen(&mut self) {
+        self.ctx = None;
+        if let Screen::Main(main) = &mut self.screen {
+            main.app.forget_window();
+        }
+    }
+
     fn attach(&mut self) {
         if let (Screen::Main(_), Some(ctx)) = (&self.screen, &self.ctx) {
             ctx.request_repaint();

@@ -1095,6 +1095,11 @@ fn config_set_cmd(a: &SetArgs) -> Res<()> {
             prefs.start_at_login = parse_bool(&a.value)?;
             crate::autostart::save_prefs(&store, &prefs)?;
         }
+        "prefs.close_to_tray" | "close_to_tray" => {
+            let mut prefs = crate::prefs::load(&store);
+            prefs.close_to_tray = parse_bool(&a.value)?;
+            crate::prefs::save(&store, &prefs)?;
+        }
         "log_level" | "log.level" | "log" => {
             let level = applog::level_from_name(&a.value)
                 .ok_or_else(|| format!("unknown level {}", a.value))?;

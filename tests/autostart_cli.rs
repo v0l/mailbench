@@ -23,6 +23,32 @@ fn mailbench(data: &Path, home: &Path, args: &[&str]) -> String {
 }
 
 #[test]
+fn close_to_tray_is_on_until_turned_off() {
+    let data = tempfile::tempdir().unwrap();
+    Store::create(
+        &data.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
+    let run = |args: &[&str]| mailbench(data.path(), data.path(), args);
+    let get = ["config", "get", "prefs.close_to_tray"];
+    assert_eq!(run(&get).trim(), "true");
+    run(&["config", "set", "close_to_tray", "off"]);
+    assert_eq!(run(&get).trim(), "false");
+}
+
+#[test]
+fn a_second_launch_hands_over_to_the_running_one() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(!mailbench::background::hand_over(dir.path(), true));
+    mailbench::background::serve(dir.path()).unwrap();
+    assert!(mailbench::background::hand_over(dir.path(), true));
+    let other = tempfile::tempdir().unwrap();
+    assert!(!mailbench::background::hand_over(other.path(), true));
+}
+
+#[test]
 fn start_at_login_writes_and_removes_the_autostart_entry() {
     let data = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
