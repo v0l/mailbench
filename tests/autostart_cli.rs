@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
 use mailbench::store::{KdfParams, Store};
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::Command;
 
@@ -46,6 +47,23 @@ fn a_second_launch_hands_over_to_the_running_one() {
     assert!(mailbench::background::hand_over(dir.path(), true));
     let other = tempfile::tempdir().unwrap();
     assert!(!mailbench::background::hand_over(other.path(), true));
+}
+
+#[test]
+fn a_session_bus_with_no_tray_host_shows_no_icon() {
+    let mut bus = Command::new("dbus-daemon")
+        .args(["--session", "--nofork", "--print-address"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut address = String::new();
+    BufReader::new(bus.stdout.take().unwrap())
+        .read_line(&mut address)
+        .unwrap();
+    let shown = mailbench::background::tray_shown(Some(address.trim()));
+    bus.kill().unwrap();
+    bus.wait().unwrap();
+    assert!(!shown);
 }
 
 #[test]

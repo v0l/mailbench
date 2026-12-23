@@ -5205,6 +5205,7 @@ dependencies = [
  "ureq 2.12.1",
  "url",
  "winresource",
+ "zbus 5.19.0",
  "zeroize",
  "zip",
 ]

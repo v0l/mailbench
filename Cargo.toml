@@ -108,6 +108,7 @@ smime-openssl = ["dep:openssl", "dep:openssl-probe"]
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 tray-icon = { version = "0.29", default-features = false, features = ["ksni"] }
+zbus = "5"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }

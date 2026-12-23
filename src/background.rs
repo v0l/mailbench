@@ -126,6 +126,32 @@ fn tray() -> Result<TrayIcon, String> {
         .map_err(|e| e.to_string())
 }
 
+#[cfg(target_os = "linux")]
+pub fn tray_shown(bus: Option<&str>) -> bool {
+    let ask = || -> zbus::Result<bool> {
+        let connection = match bus {
+            Some(address) => zbus::blocking::connection::Builder::address(address)?.build()?,
+            None => zbus::blocking::Connection::session()?,
+        };
+        zbus::blocking::Proxy::new(
+            &connection,
+            "org.kde.StatusNotifierWatcher",
+            "/StatusNotifierWatcher",
+            "org.kde.StatusNotifierWatcher",
+        )?
+        .get_property("IsStatusNotifierHostRegistered")
+    };
+    ask().unwrap_or_else(|e| {
+        log::info!("no system tray answered: {e}");
+        false
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn tray_shown(_bus: Option<&str>) -> bool {
+    true
+}
+
 struct Host {
     shell: RefCell<Shell>,
     signals: Receiver<Signal>,
@@ -136,14 +162,15 @@ struct Host {
 
 impl Host {
     fn can_stay(&self) -> bool {
-        if !self.shell.borrow().keeps_running() {
-            return false;
-        }
+        self.shell.borrow().keeps_running() && self.add_icon() && tray_shown(None)
+    }
+
+    fn add_icon(&self) -> bool {
         let mut held = self.tray.borrow_mut();
         if held.is_none() {
             match tray() {
                 Ok(icon) => *held = Some(icon),
-                Err(e) => log::warn!("no tray icon, so closing the window quits: {e}"),
+                Err(e) => log::warn!("no tray icon: {e}"),
             }
         }
         held.is_some()
@@ -210,7 +237,9 @@ fn open_window(host: &Rc<Host>, visible: bool) -> eframe::Result {
         Box::new(move |cc| {
             crate::kit::setup(&cc.egui_ctx);
             set_window(Some(cc.egui_ctx.clone()));
-            inner.can_stay();
+            if inner.shell.borrow().keeps_running() {
+                inner.add_icon();
+            }
             Ok(Box::new(Window {
                 host: inner,
                 hide: !visible,
@@ -242,7 +271,10 @@ pub fn run(dir: PathBuf, background: bool) -> eframe::Result {
     });
     #[cfg(debug_assertions)]
     crate::attach::run_test_hook(&crate::attach::default_open_dir());
-    let mut waiting = background && !WINDOW_CAN_HIDE && host.can_stay();
+    let mut waiting = background && !WINDOW_CAN_HIDE && host.shell.borrow().keeps_running();
+    if waiting {
+        host.add_icon();
+    }
     let mut visible = !(background && WINDOW_CAN_HIDE && host.shell.borrow().keeps_running());
     loop {
         if waiting {
