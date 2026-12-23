@@ -382,6 +382,7 @@ pub enum StoreError {
 }
 
 pub trait MailStore {
+    fn attach(&self, _ctx: &egui::Context) {}
     fn accounts(&self) -> Vec<AccountInfo>;
     fn avatar(&self, _url: &str, _fetch: bool) -> Option<std::sync::Arc<Vec<u8>>> {
         None

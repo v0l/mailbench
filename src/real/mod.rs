@@ -2386,6 +2386,10 @@ impl Drop for RealStore {
 }
 
 impl MailStore for RealStore {
+    fn attach(&self, ctx: &egui::Context) {
+        RealStore::attach(self, ctx);
+    }
+
     fn avatar(&self, url: &str, fetch: bool) -> Option<Arc<Vec<u8>>> {
         let store = self.shared.lock_reader();
         store.without_waiting(|| self.shared.avatars.get(&store, url, fetch))

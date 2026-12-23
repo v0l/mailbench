@@ -1218,6 +1218,7 @@ pub struct Shell {
     env: Env,
     kdf: Option<KdfParams>,
     ctx: Option<egui::Context>,
+    attached: Option<egui::Context>,
     screen: Screen,
     store: Option<Store>,
     settings: Option<SettingsForm>,
@@ -1269,6 +1270,7 @@ impl Shell {
             env,
             kdf,
             ctx: None,
+            attached: None,
             screen: Screen::First(FirstForm::new(true)),
             store: None,
             settings: None,
@@ -1487,14 +1489,28 @@ impl Shell {
             }));
         }
         self.screen = Screen::Main(Box::new(Main { app }));
+        self.attached = None;
         self.apply_open_settings();
         self.attach();
         self.sync_agent_server();
     }
 
     fn attach(&mut self) {
-        if let (Screen::Main(_), Some(ctx)) = (&self.screen, &self.ctx) {
-            ctx.request_repaint();
+        if let Some(ctx) = self.ctx.clone() {
+            self.attach_store(&ctx);
+            if matches!(self.screen, Screen::Main(_)) {
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    fn attach_store(&mut self, ctx: &egui::Context) {
+        if self.attached.as_ref() == Some(ctx) {
+            return;
+        }
+        if let Screen::Main(main) = &self.screen {
+            main.app.store.attach(ctx);
+            self.attached = Some(ctx.clone());
         }
     }
 
@@ -1673,6 +1689,7 @@ impl Shell {
     pub fn show(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.ctx = Some(ctx.clone());
+        self.attach_store(&ctx);
         if self.settings.is_some() && matches!(self.screen, Screen::Main(_) | Screen::Add(..)) {
             if let Screen::Main(main) = &mut self.screen {
                 main.app.apply_theme(&ctx);

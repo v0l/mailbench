@@ -717,6 +717,79 @@ fn nostr_form_with_a_name_field_fits_both_sizes() {
     }
 }
 
+#[test]
+fn new_mail_asks_the_window_for_a_repaint_and_shows_with_no_input() {
+    if !common::greenmail() {
+        return;
+    }
+    let name = format!("{}r", greenmail_user());
+    common::create_greenmail_user(&name);
+    let d = dir();
+    let mut h = boot(
+        d.path(),
+        Rc::new(MemKeychain::default()),
+        env(FixtureNet::default()),
+    );
+    setup_greenmail_account(&mut h, &name);
+    h.get_by_label("test connection").click();
+    until(&mut h, "both steps ok", |s| {
+        s.add_form().unwrap().test.all_ok()
+    });
+    h.get_by_label("save and sync").click();
+    h.run();
+    until(&mut h, "idle", |s| {
+        s.app().is_some_and(|a| {
+            a.store
+                .accounts()
+                .iter()
+                .all(|x| x.sync == ms::SyncState::Idle)
+        })
+    });
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while h.run_ok().is_none() || h.ctx.has_requested_repaint() {
+        assert!(Instant::now() < deadline, "the window never sat still");
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    let mut smtp = SmtpBackend::new(SmtpConfig::new(
+        "127.0.0.1",
+        common::GM_SMTP,
+        Security::Plain,
+        Auth::Password {
+            user: name.clone(),
+            password: "secret".into(),
+        },
+    ));
+    mailbench::runtime::block_on(smtp.send(&OutgoingMessage {
+        from: Address {
+            name: Some("Zed".into()),
+            address: "zed@localhost".into(),
+        },
+        to: vec![Address {
+            name: None,
+            address: format!("{name}@localhost"),
+        }],
+        subject: "Fresh mail with no input".into(),
+        body: "arrived while the window sat still".into(),
+        ..Default::default()
+    }))
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while h
+        .query_all_by_label_contains("Fresh mail with no input")
+        .next()
+        .is_none()
+    {
+        assert!(
+            Instant::now() < deadline,
+            "the window never repainted with the new mail"
+        );
+        if h.ctx.has_requested_repaint() {
+            h.run_ok();
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 fn setup_greenmail_account(h: &mut Harness<'static, State>, name: &str) {
     h.get_by_label("continue").click();
     h.run();
