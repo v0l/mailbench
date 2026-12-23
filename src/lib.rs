@@ -7,10 +7,10 @@ pub mod app;
 pub mod attach;
 pub mod autodetect;
 pub mod autostart;
-#[cfg(not(target_os = "android"))]
-pub mod background;
 pub mod avatar;
 pub mod backend;
+#[cfg(not(target_os = "android"))]
+pub mod background;
 pub mod chat;
 pub mod cli;
 pub mod crypt;
@@ -19,6 +19,7 @@ pub mod dns;
 pub mod documents;
 pub mod fake;
 pub mod flowed;
+pub mod htmltext;
 pub mod htmlview;
 pub mod inline;
 pub mod insets;
