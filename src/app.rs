@@ -762,6 +762,10 @@ pub struct App {
     dwell_skip: HashSet<MessageId>,
     mark_now: bool,
     last_head: Option<MessageId>,
+    last_query: Option<Query>,
+    last_selected: usize,
+    last_total: usize,
+    chosen: bool,
     pub thread_focus: Option<MessageId>,
     pub settings_requested: bool,
     pub allow_open: bool,
@@ -848,6 +852,10 @@ impl App {
             dwell_skip: HashSet::new(),
             mark_now: false,
             last_head: None,
+            last_query: None,
+            last_selected: 0,
+            last_total: 0,
+            chosen: false,
             thread_focus: None,
             settings_requested: false,
             allow_open: true,
@@ -891,6 +899,23 @@ impl App {
         }
     }
 
+    fn follow_head(&mut self, query: &Query, total: usize) -> Option<Summary> {
+        let old = self.last_head?;
+        let radius = total.abs_diff(self.last_total) + self.rendered_rows.max(1);
+        let first = self.selected.saturating_sub(radius);
+        let page = self.store.list(query, first, radius * 2 + 1);
+        let (n, row) = page.items.iter().enumerate().find(|(_, s)| {
+            s.id == old
+                || s.thread > 1 && self.store.thread(s.id).iter().any(|t| t.summary.id == old)
+        })?;
+        let at = first + n;
+        let shift = |i: usize| (i + at).saturating_sub(self.selected);
+        self.marked = self.marked.iter().map(|&i| shift(i)).collect();
+        self.anchor = shift(self.anchor);
+        self.selected = at;
+        Some(row.clone())
+    }
+
     fn view(&mut self) -> View {
         let query = self.query();
         let counts = self.store.counts(&query);
@@ -902,20 +927,35 @@ impl App {
         if total > 0 && self.selected >= total {
             self.selected = total - 1;
         }
-        let head = self
+        let mut head = self
             .store
             .list(&query, self.selected, 1)
             .items
             .into_iter()
             .next();
-        let head_id = head.as_ref().map(|s| s.id);
+        let mut head_id = head.as_ref().map(|s| s.id);
         if head_id != self.last_head {
-            self.thread_focus = None;
-            self.dwell.clear();
-            self.dwell_skip.clear();
-            self.base_focus = None;
+            let same_query = self.last_query.as_ref() == Some(&query);
+            let moved = self.selected != self.last_selected;
+            if same_query
+                && !moved
+                && let Some(row) = self.follow_head(&query, total)
+            {
+                head_id = Some(row.id);
+                self.cards.head = Some(row.id.0);
+                head = Some(row);
+            } else {
+                self.chosen = same_query && (moved || self.chosen);
+                self.thread_focus = None;
+                self.dwell.clear();
+                self.dwell_skip.clear();
+                self.base_focus = None;
+            }
             self.last_head = head_id;
         }
+        self.last_query = Some(query.clone());
+        self.last_selected = self.selected;
+        self.last_total = total;
         let thread = head_id.map(|id| self.store.thread(id)).unwrap_or_default();
         let ids: Vec<u64> = thread.iter().map(|t| t.summary.id.0).collect();
         if self
@@ -936,6 +976,7 @@ impl App {
             && thread.iter().any(|t| t.summary.id == p)
         {
             self.thread_focus = Some(p);
+            self.chosen = true;
             self.cards.open_one(p.0);
             self.scroll_card = Some(p);
         }
@@ -1221,6 +1262,7 @@ impl App {
         };
         let Some(m) = &v.current else { return };
         let id = m.summary.id;
+        self.chosen |= self.mark_now;
         if self.mark_now {
             self.mark_now = false;
             if m.summary.unread && !self.dwell_skip.contains(&id) {
@@ -1232,6 +1274,11 @@ impl App {
                     },
                 );
             }
+        }
+        let chosen = self.chosen || self.thread_focus.is_some();
+        if !chosen || !ctx.input(|i| i.focused) {
+            self.dwell.clear();
+            return;
         }
         let mut wait: Option<Duration> = None;
         let visible: Vec<MessageId> = self.on_screen.iter().copied().collect();

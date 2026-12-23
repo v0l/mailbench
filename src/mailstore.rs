@@ -94,7 +94,7 @@ pub struct TreeFolder {
     pub children: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Query {
     pub folder: Folder,
     pub filter: Filter,
