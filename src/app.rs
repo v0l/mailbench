@@ -147,6 +147,12 @@ fn save_document_async(name: String, data: Vec<u8>, done: &'static str) -> Recei
     rx
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DraftFocus {
+    To,
+    Body,
+}
+
 pub enum PickedFile {
     Path(std::path::PathBuf),
     Bytes(String, Vec<u8>),
@@ -729,6 +735,7 @@ pub struct App {
     star_pending: bool,
     undo: Option<Vec<Restore>>,
     pub draft: Option<Draft>,
+    pub draft_focus: Option<DraftFocus>,
     pub notice: Option<String>,
     pub images_loaded: HashSet<MessageId>,
     pub headers_open: bool,
@@ -854,6 +861,7 @@ impl App {
             avatar_textures: std::collections::HashMap::new(),
             plain_inline_told: false,
             viewing: None,
+            draft_focus: None,
             autosave: AUTOSAVE,
             pending_send: None,
             picker: None,
@@ -1525,6 +1533,11 @@ impl App {
                             attachments,
                             picked.as_deref(),
                         ));
+                        self.draft_focus = Some(if mode == Reply::Forward {
+                            DraftFocus::To
+                        } else {
+                            DraftFocus::Body
+                        });
                     }
                 }
                 Action::Compose => {
@@ -1536,6 +1549,7 @@ impl App {
                         .map(|a| a.signature.clone())
                         .unwrap_or_default();
                     self.draft = Some(Draft::blank_for(account, &signature));
+                    self.draft_focus = Some(DraftFocus::To);
                 }
                 Action::Search => {
                     if let Some(id) = self.search_id {
@@ -3876,6 +3890,13 @@ impl App {
                 READOUT,
             );
         }
+        if let Some(what) = self.draft_focus.take() {
+            let id = match what {
+                DraftFocus::To => egui::Id::unique(("recipient-input", "to")),
+                DraftFocus::Body => egui::Id::unique("compose-body"),
+            };
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
         if r.should_close() {
             discard = true;
         }
@@ -3987,7 +4008,7 @@ fn recipients(
                             .color(LEGEND.gamma_multiply(0.6)),
                     )
                     .desired_width(ui.available_width() - 12.0);
-                egui::CompletionPopup::new(ui.make_persistent_id(("recipient", id)))
+                egui::CompletionPopup::new(egui::Id::unique(("recipient-input", id)))
                     .word_boundary(|c| c == ',' || c == ';')
                     .align(egui::RectAlign::BOTTOM_START)
                     .show(ui, edit, |q| {
