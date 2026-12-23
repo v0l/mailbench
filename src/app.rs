@@ -1,6 +1,7 @@
 use crate::fake::FakeStore;
 use crate::kit::*;
 use crate::mailstore::*;
+use crate::mailto::Mailto;
 use crate::prefs::{self, Prefs, RemoteImages};
 use egui::{Margin, Rect, Ui};
 use egui_bench::prelude::*;
@@ -151,6 +152,7 @@ fn save_document_async(name: String, data: Vec<u8>, done: &'static str) -> Recei
 pub enum DraftFocus {
     To,
     Body,
+    BodyAt(usize),
 }
 
 pub enum PickedFile {
@@ -1602,14 +1604,7 @@ impl App {
                 }
                 Action::Compose => {
                     let account = v.current.as_ref().map(|m| m.summary.account).unwrap_or(0);
-                    let signature = self
-                        .store
-                        .accounts()
-                        .get(account)
-                        .map(|a| a.signature.clone())
-                        .unwrap_or_default();
-                    self.draft = Some(Draft::blank_for(account, &signature));
-                    self.draft_focus = Some(DraftFocus::To);
+                    self.compose_blank(account);
                 }
                 Action::Search => {
                     if let Some(id) = self.search_id {
@@ -3538,6 +3533,38 @@ impl App {
         }
     }
 
+    fn compose_blank(&mut self, account: usize) {
+        let signature = self
+            .store
+            .accounts()
+            .get(account)
+            .map(|a| a.signature.clone())
+            .unwrap_or_default();
+        self.draft = Some(Draft::blank_for(account, &signature));
+        self.draft_focus = Some(DraftFocus::To);
+    }
+
+    pub fn compose_mailto(&mut self, link: &Mailto) {
+        if self.draft.as_ref().is_some_and(|d| d.is_dirty()) {
+            self.save_draft(None);
+            if self.draft.as_ref().is_some_and(|d| d.is_dirty()) {
+                log::warn!("mailto link not opened: the open draft could not be saved");
+                return;
+            }
+        }
+        self.compose_blank(0);
+        let Some(d) = self.draft.as_mut() else { return };
+        d.to = link.to.clone();
+        d.cc = link.cc.clone();
+        d.subject = link.subject.clone();
+        d.body = format!("{}{}", link.body, d.body);
+        d.in_reply_to = link.in_reply_to.clone();
+        if d.has_recipient() {
+            self.draft_focus = Some(DraftFocus::BodyAt(link.body.chars().count()));
+        }
+        log::info!("composer opened from a mailto link");
+    }
+
     fn save_draft(&mut self, said: Option<&str>) {
         let Some(d) = self.draft.as_mut() else { return };
         let out = d.outgoing();
@@ -3965,6 +3992,17 @@ impl App {
             let id = match what {
                 DraftFocus::To => egui::Id::unique(("recipient-input", "to")),
                 DraftFocus::Body => egui::Id::unique("compose-body"),
+                DraftFocus::BodyAt(at) => {
+                    let id = egui::Id::unique("compose-body");
+                    let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+                    state
+                        .cursor
+                        .set_char_range(Some(egui::text::CCursorRange::one(
+                            egui::text::CCursor::new(at),
+                        )));
+                    state.store(ctx, id);
+                    id
+                }
             };
             ctx.memory_mut(|m| m.request_focus(id));
         }
