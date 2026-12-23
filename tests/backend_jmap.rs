@@ -49,14 +49,17 @@ fn mail(from: &str, to: &str, subject: &str) -> OutgoingMessage {
     }
 }
 
-async fn wait_for(b: &mut JmapBackend, folder: &str, count: usize) -> Vec<u32> {
+async fn wait_for(b: &mut JmapBackend, folder: &str, query: &str, count: usize) -> Vec<u32> {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
-        let uids = b.search(folder, "ALL").await.unwrap();
+        let uids = b.search(folder, query).await.unwrap();
         if uids.len() >= count {
             return uids;
         }
-        assert!(Instant::now() < deadline, "mail did not arrive in {folder}");
+        assert!(
+            Instant::now() < deadline,
+            "{query} did not reach {count} in {folder}"
+        );
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
 }
@@ -100,7 +103,7 @@ async fn send_then_sync_into_sink() {
     let mut b = jmap(&name);
     b.send(&mail(&name, &name, "first")).await.unwrap();
     b.send(&mail(&name, &name, "second")).await.unwrap();
-    wait_for(&mut b, "Inbox", 2).await;
+    wait_for(&mut b, "Inbox", "ALL", 2).await;
 
     let mut sink = MemorySink::default();
     let report = sync_account(&mut b, &mut sink).await.unwrap();
@@ -147,7 +150,7 @@ async fn bodies_download_as_rfc822() {
         ..Default::default()
     });
     b.send(&m).await.unwrap();
-    let uids = wait_for(&mut b, "Inbox", 1).await;
+    let uids = wait_for(&mut b, "Inbox", "ALL", 1).await;
     let raw = b.fetch("Inbox", uids[0]).await.unwrap();
     let parsed = mail_parser::MessageParser::default().parse(&raw).unwrap();
     assert_eq!(parsed.subject(), Some("with attachment"));
@@ -169,12 +172,12 @@ async fn incremental_sync_uses_changes_for_new_mail_flags_and_destroys() {
     let Some(name) = user() else { return };
     let mut b = jmap(&name);
     b.send(&mail(&name, &name, "one")).await.unwrap();
-    wait_for(&mut b, "Inbox", 1).await;
+    wait_for(&mut b, "Inbox", "ALL", 1).await;
     let mut sink = MemorySink::default();
     sync_account(&mut b, &mut sink).await.unwrap();
 
     b.send(&mail(&name, &name, "two")).await.unwrap();
-    wait_for(&mut b, "Inbox", 2).await;
+    wait_for(&mut b, "Inbox", "ALL", 2).await;
     let report = sync_account(&mut b, &mut sink).await.unwrap();
     assert_eq!(
         (report.added, report.resets),
@@ -242,8 +245,8 @@ async fn folders_move_search_and_append() {
         .await
         .unwrap();
     b.send(&mail(&name, &name, "other")).await.unwrap();
-    wait_for(&mut b, "Inbox", 2).await;
-    let hits = b.search("Inbox", "needle").await.unwrap();
+    wait_for(&mut b, "Inbox", "ALL", 2).await;
+    let hits = wait_for(&mut b, "Inbox", "needle", 1).await;
     assert_eq!(hits.len(), 1);
 
     b.move_messages("Inbox", &hits, "Projects").await.unwrap();
@@ -306,7 +309,7 @@ async fn sending_to_another_user_delivers_there() {
         .await
         .unwrap();
     let mut b = jmap(&bob);
-    let uids = wait_for(&mut b, "Inbox", 1).await;
+    let uids = wait_for(&mut b, "Inbox", "ALL", 1).await;
     let summaries = b.fetch_summaries("Inbox", &uids).await.unwrap();
     assert_eq!(summaries[0].subject.as_deref(), Some("hello bob"));
 }
