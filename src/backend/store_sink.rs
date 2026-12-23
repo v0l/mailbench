@@ -262,6 +262,7 @@ impl<'a> StoreSink<'a> {
             Some(m) => summary_text(&decode(&m)?),
             None => String::new(),
         };
+        text.push(' ');
         text.push_str(&plain_text(raw));
         if let Some(msg) = mail_parser::MessageParser::default().parse(raw) {
             for p in msg.attachments() {
