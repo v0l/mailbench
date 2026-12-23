@@ -1496,7 +1496,7 @@ impl App {
                         }
                     }
                 }
-                Action::Junk if self.folder == Folder::Junk => {
+                Action::Junk if v.current.as_ref().is_some_and(|m| m.folder == Folder::Junk) => {
                     self.move_current(&v, Folder::Inbox, "Marked not junk", whole)
                 }
                 Action::Junk => self.move_current(&v, Folder::Junk, "Moved to junk", whole),
