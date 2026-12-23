@@ -17,7 +17,7 @@ fn main() -> eframe::Result {
     mailbench::attach::install_panic_wipe(mailbench::attach::default_open_dir());
     #[cfg(not(target_os = "android"))]
     if !cli.demo {
-        return mailbench::background::run(default_data_dir(), cli.background);
+        return mailbench::background::run(default_data_dir(), cli.background, cli.mailto);
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -28,6 +28,12 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "mailbench",
         options,
-        Box::new(move |cc| Ok(Box::new(mailbench::app::App::new(&cc.egui_ctx)))),
+        Box::new(move |cc| {
+            let mut app = mailbench::app::App::new(&cc.egui_ctx);
+            if let Some(link) = &cli.mailto {
+                app.compose_mailto(link);
+            }
+            Ok(Box::new(app))
+        }),
     )
 }

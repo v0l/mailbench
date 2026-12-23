@@ -30,6 +30,8 @@ pub struct Cli {
         help = "Only use this account (id, name or address)"
     )]
     pub account: Option<String>,
+    #[arg(value_name = "MAILTO", help = "Open the composer from a mailto: link")]
+    pub mailto: Option<crate::mailto::Mailto>,
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -666,6 +668,7 @@ fn send_cmd(cli: &Cli, a: &SendArgs) -> Res<()> {
         demo: false,
         background: false,
         account: Some(configs[0].id.clone()),
+        mailto: None,
         command: None,
     })?;
     let message = Outgoing {

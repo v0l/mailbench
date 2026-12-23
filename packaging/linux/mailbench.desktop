@@ -2,7 +2,7 @@
 Type=Application
 Name=Mailbench
 Comment=A keyboard-first mail client
-Exec=mailbench
+Exec=mailbench %u
 Icon=mailbench
 Categories=Network;Email;
 MimeType=x-scheme-handler/mailto;

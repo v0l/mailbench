@@ -1,3 +1,4 @@
+use crate::mailto::Mailto;
 use crate::shell::{Env, Shell};
 use crate::store::OsKeychain;
 use interprocess::local_socket::prelude::*;
@@ -17,9 +18,10 @@ const OPEN: &str = "open";
 const QUIT: &str = "quit";
 const HELLO: &str = "hello";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Signal {
     Open,
+    Compose(Box<Mailto>),
     Quit,
 }
 
@@ -32,8 +34,8 @@ fn set_window(ctx: Option<egui::Context>) {
 
 pub fn signal(signal: Signal) {
     let Some(sender) = SIGNALS.get() else { return };
-    if sender.send(signal).is_err() {
-        log::warn!("nothing is listening for {signal:?}");
+    if let Err(lost) = sender.send(signal) {
+        log::warn!("nothing is listening for {:?}", lost.0);
     }
     if let Some(ctx) = WINDOW
         .lock()
@@ -51,13 +53,16 @@ fn instance_name(dir: &Path) -> std::io::Result<Name<'static>> {
 }
 
 pub fn hand_over(dir: &Path, show: bool) -> bool {
+    tell(dir, if show { OPEN } else { HELLO })
+}
+
+fn tell(dir: &Path, word: &str) -> bool {
     let Ok(name) = instance_name(dir) else {
         return false;
     };
     let Ok(mut running) = Stream::connect(name) else {
         return false;
     };
-    let word = if show { OPEN } else { HELLO };
     if let Err(e) = writeln!(running, "{word}") {
         log::warn!("could not reach the running instance: {e}");
     }
@@ -79,7 +84,14 @@ pub fn serve(dir: &Path) -> std::io::Result<()> {
                         log::info!("a second launch asked for the window");
                         signal(Signal::Open);
                     }
-                    Ok(_) => {}
+                    Ok(_) if word.trim() == HELLO => {}
+                    Ok(_) => match word.trim().parse::<Mailto>() {
+                        Ok(link) => {
+                            log::info!("a second launch handed over a mailto link");
+                            signal(Signal::Compose(Box::new(link)));
+                        }
+                        Err(e) => log::warn!("a second launch sent something unknown: {e}"),
+                    },
                     Err(e) => log::warn!("a second launch could not be read: {e}"),
                 }
             }
@@ -177,6 +189,13 @@ impl Host {
     }
 }
 
+fn raise(ctx: &egui::Context) {
+    use egui::ViewportCommand;
+    ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+    ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+    ctx.send_viewport_cmd(ViewportCommand::Focus);
+}
+
 struct Window {
     host: Rc<Host>,
     hide: bool,
@@ -193,9 +212,11 @@ impl eframe::App for Window {
             match signal {
                 Signal::Open => {
                     log::info!("showing the window");
-                    ctx.send_viewport_cmd(ViewportCommand::Visible(true));
-                    ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
-                    ctx.send_viewport_cmd(ViewportCommand::Focus);
+                    raise(ctx);
+                }
+                Signal::Compose(link) => {
+                    host.shell.borrow_mut().open_mailto(*link);
+                    raise(ctx);
                 }
                 Signal::Quit => {
                     host.quitting.set(true);
@@ -250,8 +271,13 @@ fn open_window(host: &Rc<Host>, visible: bool) -> eframe::Result {
     result
 }
 
-pub fn run(dir: PathBuf, background: bool) -> eframe::Result {
-    if hand_over(&dir, !background) {
+pub fn run(dir: PathBuf, background: bool, link: Option<Mailto>) -> eframe::Result {
+    let background = background && link.is_none();
+    let handed = match &link {
+        Some(link) => tell(&dir, link.link()),
+        None => hand_over(&dir, !background),
+    };
+    if handed {
         log::info!("mailbench is already running");
         return Ok(());
     }
@@ -269,6 +295,9 @@ pub fn run(dir: PathBuf, background: bool) -> eframe::Result {
         closed_to_tray: Cell::new(false),
         quitting: Cell::new(false),
     });
+    if let Some(link) = link {
+        host.shell.borrow_mut().open_mailto(link);
+    }
     #[cfg(debug_assertions)]
     crate::attach::run_test_hook(&crate::attach::default_open_dir());
     let mut waiting = background && !WINDOW_CAN_HIDE && host.shell.borrow().keeps_running();
@@ -280,6 +309,11 @@ pub fn run(dir: PathBuf, background: bool) -> eframe::Result {
         if waiting {
             match host.signals.recv() {
                 Ok(Signal::Open) => host.shell.borrow_mut().reopen(),
+                Ok(Signal::Compose(link)) => {
+                    let mut shell = host.shell.borrow_mut();
+                    shell.reopen();
+                    shell.open_mailto(*link);
+                }
                 Ok(Signal::Quit) | Err(_) => return Ok(()),
             }
         }
