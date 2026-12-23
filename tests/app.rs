@@ -367,6 +367,41 @@ fn c_opens_the_composer_and_reply_prefills() {
 }
 
 #[test]
+fn compose_focuses_the_to_field_so_typing_lands_there() {
+    let mut h = harness(FakeStore::concept());
+    open_blank_composer(&mut h);
+    assert_eq!(h.state().1.draft.as_ref().unwrap().to_input, "");
+    assert!(h.get_by_label("name or address").is_focused());
+    assert_eq!(h.state().1.draft.as_ref().unwrap().to_input, "");
+    h.event(egui::Event::Text("bob@example.test".into()));
+    h.run();
+    assert_eq!(h.state().1.draft.as_ref().unwrap().to_input, "bob@example.test");
+}
+
+#[test]
+fn forward_focuses_the_to_field_and_reply_focuses_the_body() {
+    let mut h = harness(FakeStore::concept());
+    h.key_press(egui::Key::F);
+    h.run();
+    h.run();
+    assert!(h.state().1.draft.is_some());
+    assert_eq!(h.state().1.draft.as_ref().unwrap().to_input, "");
+    assert!(h.get_by_label("name or address").is_focused());
+    h.get_by_label("discard").click();
+    h.run();
+    h.run();
+    h.key_press(egui::Key::R);
+    h.run();
+    h.run();
+    assert!(h.get_by_label("message body").is_focused());
+    let before = h.state().1.draft.as_ref().unwrap().body.clone();
+    assert!(!before.ends_with('r'), "opening key leaked into the body: {before:?}");
+    h.event(egui::Event::Text("hello".into()));
+    h.run();
+    assert!(h.state().1.draft.as_ref().unwrap().body.ends_with("hello"));
+}
+
+#[test]
 fn sending_a_reply_files_it_in_sent() {
     let mut h = harness(FakeStore::concept());
     h.key_press(egui::Key::R);
