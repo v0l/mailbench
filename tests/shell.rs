@@ -748,7 +748,7 @@ fn new_mail_asks_the_window_for_a_repaint_and_shows_with_no_input() {
     let deadline = Instant::now() + Duration::from_secs(30);
     while h.run_ok().is_none() || h.ctx.has_requested_repaint() {
         assert!(Instant::now() < deadline, "the window never sat still");
-        std::thread::sleep(common::REFRESH_INTERVAL);
+        std::thread::sleep(Duration::from_millis(100));
     }
     let mut smtp = SmtpBackend::new(SmtpConfig::new(
         "127.0.0.1",
@@ -786,7 +786,7 @@ fn new_mail_asks_the_window_for_a_repaint_and_shows_with_no_input() {
         if h.ctx.has_requested_repaint() {
             h.run_ok();
         }
-        std::thread::sleep(common::REFRESH_INTERVAL);
+        std::thread::sleep(Duration::from_millis(100));
     }
 }
 
