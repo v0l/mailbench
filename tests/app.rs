@@ -631,6 +631,65 @@ fn is_unread(app: &App, id: MessageId) -> bool {
     app.store.get(id).unwrap().summary.unread
 }
 
+fn deliver(app: &mut App) -> MessageId {
+    let id = app
+        .store
+        .append(
+            Folder::Inbox,
+            Outgoing {
+                subject: "Just arrived".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let unread = FlagChange {
+        unread: Some(true),
+        flagged: None,
+    };
+    app.store.set_flags(id, unread).unwrap();
+    id
+}
+
+fn selected_id(app: &App) -> MessageId {
+    app.store.list(&app.query(), app.selected, 1).items[0].id
+}
+
+#[test]
+fn arriving_mail_keeps_the_selection_and_stays_unread() {
+    let mut h = harness(FakeStore::concept());
+    let was = selected_id(&h.state().1);
+    let id = deliver(&mut h.state_mut().1);
+    h.run();
+    let dwell = dwell_of(&h);
+    common::run_for(&mut h, dwell * 2);
+    assert_eq!(selected_id(&h.state().1), was);
+    assert!(is_unread(&h.state().1, id));
+}
+
+#[test]
+fn mail_into_an_empty_inbox_stays_unread() {
+    let mut h = harness(FakeStore::empty());
+    let id = deliver(&mut h.state_mut().1);
+    h.run();
+    let dwell = dwell_of(&h);
+    common::run_for(&mut h, dwell * 2);
+    assert!(is_unread(&h.state().1, id));
+}
+
+#[test]
+fn an_unfocused_window_marks_nothing_read() {
+    let mut h = harness(FakeStore::concept());
+    let (i, id, _) = unread_row(&h.state().1);
+    h.state_mut().1.selected = i - 1;
+    h.run();
+    h.key_press(egui::Key::J);
+    h.run();
+    h.input_mut().focused = false;
+    let dwell = dwell_of(&h);
+    common::run_for(&mut h, dwell * 2);
+    assert!(is_unread(&h.state().1, id));
+}
+
 #[test]
 fn clicking_a_row_marks_it_read() {
     let mut h = harness(FakeStore::concept());
