@@ -7,10 +7,10 @@ pub mod app;
 pub mod attach;
 pub mod autodetect;
 pub mod autostart;
-#[cfg(not(target_os = "android"))]
-pub mod background;
 pub mod avatar;
 pub mod backend;
+#[cfg(not(target_os = "android"))]
+pub mod background;
 pub mod chat;
 pub mod cli;
 pub mod crypt;
@@ -33,6 +33,7 @@ pub mod openpgp;
 pub mod prefs;
 pub mod real;
 pub mod richtext;
+pub mod rules;
 pub mod runtime;
 pub mod search;
 pub mod seed;

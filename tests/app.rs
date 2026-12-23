@@ -302,6 +302,33 @@ fn e_archives_the_selected_message() {
 }
 
 #[test]
+fn exclamation_mark_marks_junk_and_back() {
+    let mut h = harness(FakeStore::concept());
+    let first = inbox_ids(&h.state().1)[0];
+    let before = h.state().1.store.counts(&Query::new(Folder::Junk)).all;
+    h.key_press(egui::Key::Exclamationmark);
+    h.run();
+    let app = &h.state().1;
+    assert!(!inbox_ids(app).contains(&first));
+    assert_eq!(app.store.counts(&Query::new(Folder::Junk)).all, before + 1);
+    h.state_mut().1.folder = Folder::Junk;
+    h.state_mut().1.selected = 0;
+    h.run();
+    let id = h
+        .state()
+        .1
+        .store
+        .list(&Query::new(Folder::Junk), 0, 1)
+        .items[0]
+        .id;
+    h.key_press(egui::Key::Exclamationmark);
+    h.run();
+    let app = &h.state().1;
+    assert!(inbox_ids(app).contains(&id));
+    assert_eq!(app.store.counts(&Query::new(Folder::Junk)).all, before);
+}
+
+#[test]
 fn x_toggles_the_flag() {
     let mut h = harness(FakeStore::concept());
     let id = inbox_ids(&h.state().1)[2];

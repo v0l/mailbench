@@ -50,9 +50,16 @@ pub fn message_menu(m: &MessageMenu) -> Vec<MenuEntry> {
     if m.folder != Folder::Archive {
         add("archive", VALUE, Action::Archive, 2);
     }
-    if m.folder != Folder::Junk {
-        add("move to junk", VALUE, Action::Junk, 2);
-    }
+    add(
+        if m.folder == Folder::Junk {
+            "not junk"
+        } else {
+            "move to junk"
+        },
+        VALUE,
+        Action::Junk,
+        2,
+    );
     add("move to folder", VALUE, Action::OpenMove, 2);
     add("delete", FAULT, Action::Trash, 3);
     out

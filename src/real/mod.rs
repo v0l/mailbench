@@ -1,5 +1,6 @@
 mod backfill;
 pub mod display;
+mod filing;
 mod headers;
 mod later;
 mod letter;
@@ -2822,6 +2823,10 @@ impl MailStore for RealStore {
             ));
         }
         let account = self.shared.accounts[e.account].id.clone();
+        if folder == ms::Folder::Inbox {
+            let known: Vec<String> = e.message_id.iter().cloned().collect();
+            self.shared.never_rule(&account, &known);
+        }
         if let Some(local) = &e.local {
             let draft_move = e.folder == ms::Folder::Drafts || folder == ms::Folder::Drafts;
             {
@@ -2873,11 +2878,13 @@ impl MailStore for RealStore {
                 .unwrap_or_else(|| default_name(&folder).to_string()),
         };
         if !self.shared.caps_of(e.account).server_folders {
-            let key = format!("{account}\0{}\0{:010}", e.server_folder, e.uid);
-            self.shared
-                .lock_store()
-                .put(LOCAL_MOVE, &key, to.as_bytes())
-                .map_err(backend_err)?;
+            self.shared.put_local_move(
+                &self.shared.lock_store(),
+                &account,
+                &e.server_folder,
+                e.uid,
+                &to,
+            )?;
             self.shared.user_gen.fetch_add(1, Ordering::SeqCst);
             self.shared.patch(e.id, |x| x.folder = folder);
             self.shared.refresh();
@@ -3057,6 +3064,10 @@ impl MailStore for RealStore {
                 continue;
             }
             let account = self.shared.accounts[e.account].id.clone();
+            if folder == ms::Folder::Inbox {
+                let known: Vec<String> = e.message_id.iter().cloned().collect();
+                self.shared.never_rule(&account, &known);
+            }
             let validity = self
                 .shared
                 .validity(&account, &e.server_folder)

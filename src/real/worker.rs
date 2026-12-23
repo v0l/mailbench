@@ -42,7 +42,9 @@ impl LockedSink {
 
 impl SyncSink for LockedSink {
     fn sync_token(&mut self, folder: &str) -> Result<Option<SyncToken>> {
-        self.with(|s| s.sync_token(folder))
+        let token = self.with(|s| s.sync_token(folder))?;
+        self.reset |= folder == self.inbox && token.as_ref().is_some_and(|t| t.uid_next == 0);
+        Ok(token)
     }
     fn put_folders(&mut self, folders: &[Folder]) -> Result<()> {
         let changed = self.with(|s| Ok(s.folders()? != folders))?;
@@ -66,8 +68,17 @@ impl SyncSink for LockedSink {
         self.with(|s| s.put_summaries(folder, messages))?;
         if folder == self.inbox && !self.reset {
             let validity = self.shared.validity(&self.account, folder).unwrap_or(0);
+            let rules = crate::rules::load(&self.shared.lock_store());
+            let filed = self
+                .shared
+                .apply_rules(self.index, folder, &rules, messages);
+            let left: Vec<MessageSummary> = messages
+                .iter()
+                .filter(|m| !filed.contains(&m.uid))
+                .cloned()
+                .collect();
             self.shared
-                .note_incoming(self.index, folder, validity, messages);
+                .note_incoming(self.index, folder, validity, &left);
         }
         Ok(())
     }
@@ -97,6 +108,43 @@ impl SyncSink for LockedSink {
 
 fn retryable(e: &BackendError) -> bool {
     !matches!(e, BackendError::Protocol(_) | BackendError::Unsupported(_))
+}
+
+async fn mark_junk(
+    shared: &Shared,
+    backend: &mut dyn Backend,
+    account: &str,
+    from: &str,
+    uids: &[u32],
+    to: &str,
+) {
+    let folders = shared.folders_of(account);
+    let kind = |name: &str| {
+        folders
+            .iter()
+            .find(|f| f.name == name)
+            .map_or_else(|| folder_from_name(&name.to_lowercase()), ui_folder)
+    };
+    let junk = Some(crate::mailstore::Folder::Junk);
+    let (add, remove) = if kind(to) == junk {
+        ("$Junk", "$NotJunk")
+    } else if kind(from) == junk && kind(to) != Some(crate::mailstore::Folder::Trash) {
+        ("$NotJunk", "$Junk")
+    } else {
+        return;
+    };
+    let keyword = |k: &str| Flags {
+        keywords: vec![k.into()],
+        ..Default::default()
+    };
+    for change in [
+        FlagUpdate::Add(keyword(add)),
+        FlagUpdate::Remove(keyword(remove)),
+    ] {
+        if let Err(e) = backend.set_flags(from, uids, &change).await {
+            log::warn!("junk mark {account} {from}: {e}");
+        }
+    }
 }
 
 async fn push(shared: &Shared, backend: &mut dyn Backend, op: &Op, account: &str) -> Result<()> {
@@ -158,6 +206,7 @@ async fn push(shared: &Shared, backend: &mut dyn Backend, op: &Op, account: &str
             if shared.validity(account, folder) != Some(*uid_validity) {
                 return Ok(());
             }
+            mark_junk(shared, backend, account, folder, &[*uid], to).await;
             match backend.move_messages(folder, &[*uid], to).await {
                 Err(BackendError::Protocol(_)) => {
                     backend.create_folder(to).await?;
@@ -248,6 +297,7 @@ async fn push(shared: &Shared, backend: &mut dyn Backend, op: &Op, account: &str
             if shared.validity(account, folder) != Some(*uid_validity) {
                 return Ok(());
             }
+            mark_junk(shared, backend, account, folder, uids, to).await;
             match backend.move_messages(folder, uids, to).await {
                 Err(BackendError::Protocol(_)) => {
                     backend.create_folder(to).await?;
