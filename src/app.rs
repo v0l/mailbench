@@ -1110,7 +1110,8 @@ impl App {
         }
         let plain = ctx.input(|i| !i.modifiers.shift);
         let keys = &self.prefs.keys;
-        let table: [(K, Action); 17] = [
+        let table: [(K, Action); 18] = [
+            (keys.key_for("junk"), Action::Junk),
             (keys.key_for("next"), Action::Next),
             (K::ArrowDown, Action::Next),
             (keys.key_for("previous"), Action::Previous),
@@ -1553,6 +1554,9 @@ impl App {
                             }
                         }
                     }
+                }
+                Action::Junk if v.current.as_ref().is_some_and(|m| m.folder == Folder::Junk) => {
+                    self.move_current(&v, Folder::Inbox, "Marked not junk", whole)
                 }
                 Action::Junk => self.move_current(&v, Folder::Junk, "Moved to junk", whole),
                 Action::Trash if self.folder == Folder::Trash => {

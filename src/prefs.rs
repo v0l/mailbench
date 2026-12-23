@@ -209,7 +209,7 @@ pub struct Command {
     pub hint: bool,
 }
 
-pub const COMMANDS: [Command; 15] = [
+pub const COMMANDS: [Command; 16] = [
     Command {
         id: "next",
         label: "next message",
@@ -299,6 +299,12 @@ pub const COMMANDS: [Command; 15] = [
         label: "this account only",
         default: egui::Key::V,
         hint: true,
+    },
+    Command {
+        id: "junk",
+        label: "junk or not junk",
+        default: egui::Key::Exclamationmark,
+        hint: false,
     },
 ];
 
