@@ -17,7 +17,7 @@ use crate::notify::{Batcher, Incoming, Notifier, NotifyPrefs};
 use crate::snooze::{Clock, Snooze, SnoozeTable, SystemClock, key_of};
 use crate::store::Store;
 use model::*;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::result::Result;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::channel;
@@ -93,6 +93,47 @@ fn people_key(to: &[Address], cc: &[Address]) -> String {
         .map(|a| format!("{} {}", a.name.as_deref().unwrap_or_default(), a.address))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+fn save_contact(store: &Store, record: &ContactRecord) -> crate::store::Result<()> {
+    let id = store.hidden_id(&record.address.to_lowercase());
+    match serde_json::to_vec(record) {
+        Ok(raw) => store.put(CONTACT, &id, &raw),
+        Err(_) => Ok(()),
+    }
+}
+
+fn load_contacts(store: &Store) -> crate::store::Result<HashMap<String, ContactRecord>> {
+    let mut contacts: HashMap<String, ContactRecord> = HashMap::new();
+    let mut exposed = Vec::new();
+    for id in store.list(CONTACT)? {
+        let Some(record) = store
+            .get(CONTACT, &id)?
+            .and_then(|r| serde_json::from_slice::<ContactRecord>(&r).ok())
+        else {
+            continue;
+        };
+        let key = record.address.to_lowercase();
+        if id != store.hidden_id(&key) {
+            exposed.push((id, key.clone()));
+        }
+        if contacts.get(&key).is_none_or(|c| c.last <= record.last) {
+            contacts.insert(key, record);
+        }
+    }
+    if !exposed.is_empty() {
+        for (id, key) in &exposed {
+            if let Some(record) = contacts.get(key) {
+                save_contact(store, record)?;
+                store.delete(CONTACT, id)?;
+            }
+        }
+        if let Err(e) = store.vacuum() {
+            log::warn!("old contact ids not yet scrubbed from disk: {e:?}");
+        }
+        log::info!("contacts rekeyed count={}", exposed.len());
+    }
+    Ok(contacts)
 }
 
 fn note_seen(seen: &mut HashMap<String, SeenAddress>, a: &Address) {
@@ -1507,8 +1548,8 @@ impl Shared {
             r.last = now();
             r.clone()
         };
-        if let Ok(raw) = serde_json::to_vec(&record) {
-            let _ = self.lock_store().put(CONTACT, &key, &raw);
+        if let Err(e) = save_contact(&self.lock_store(), &record) {
+            log::error!("contact not saved: {e:?}");
         }
         Arc::make_mut(&mut Arc::make_mut(&mut lock(&self.cache)).familiar).add_contact(&key);
     }
@@ -2146,19 +2187,9 @@ impl RealStore {
             deferred: Mutex::default(),
             deferred_wake: Condvar::new(),
         });
-        {
-            let store = shared.lock_store();
-            let mut contacts = lock(&shared.contacts);
-            for key in store.list(CONTACT).unwrap_or_default() {
-                if let Some(c) = store
-                    .get(CONTACT, &key)
-                    .ok()
-                    .flatten()
-                    .and_then(|r| serde_json::from_slice::<ContactRecord>(&r).ok())
-                {
-                    contacts.insert(key, c);
-                }
-            }
+        match load_contacts(&shared.lock_store()) {
+            Ok(found) => *lock(&shared.contacts) = found,
+            Err(e) => log::error!("contacts not loaded: {e:?}"),
         }
         let mut threads = Vec::new();
         let mut tasks = Vec::new();
@@ -2291,6 +2322,41 @@ impl RealStore {
 
     pub fn set_send_hold(&self, hold: Duration) {
         *lock(&self.shared.hold) = hold;
+    }
+
+    pub fn import_contacts(
+        &self,
+        entries: &[crate::thunderbird::Entry],
+    ) -> crate::store::Result<(usize, usize)> {
+        let store = self.shared.lock_store();
+        let mut contacts = lock(&self.shared.contacts);
+        let mut added = BTreeSet::new();
+        let mut updated = BTreeSet::new();
+        for entry in entries {
+            let key = entry.address.to_lowercase();
+            let old = contacts.get(&key);
+            let mut record = old.cloned().unwrap_or_else(|| ContactRecord {
+                name: String::new(),
+                address: entry.address.clone(),
+                count: 0,
+                last: 0,
+            });
+            if record.name.is_empty() {
+                record.name.clone_from(&entry.name);
+            }
+            record.count = record.count.max(entry.popularity);
+            if old.is_some_and(|o| o.name == record.name && o.count == record.count) {
+                continue;
+            }
+            if old.is_none() {
+                added.insert(key.clone());
+            } else if !added.contains(&key) {
+                updated.insert(key.clone());
+            }
+            save_contact(&store, &record)?;
+            contacts.insert(key, record);
+        }
+        Ok((added.len(), updated.len()))
     }
 
     #[doc(hidden)]

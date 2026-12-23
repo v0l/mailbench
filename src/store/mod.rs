@@ -678,6 +678,13 @@ impl Store {
         Ok(())
     }
 
+    pub fn hidden_id(&self, text: &str) -> String {
+        self.term_tag(&format!("id\0{text}"))
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+
     fn term_tag(&self, term: &str) -> Vec<u8> {
         let mut mac =
             <Hmac<Sha256> as Mac>::new_from_slice(&self.index_key.0).expect("any key length");

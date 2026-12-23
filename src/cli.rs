@@ -75,6 +75,8 @@ pub enum Command {
     Log(LogCmd),
     #[command(subcommand)]
     Config(ConfigCmd),
+    #[command(subcommand)]
+    Contacts(ContactsCmd),
 
     #[command(subcommand)]
     Rules(RulesCmd),
@@ -213,6 +215,19 @@ pub enum ConfigCmd {
     Set(SetArgs),
     Export(ExportArgs),
     Import(ImportArgs),
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ContactsCmd {
+    #[command(about = "Import the address books of a Thunderbird profile folder")]
+    Import(ContactsImportArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct ContactsImportArgs {
+    pub profile: PathBuf,
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Args, Debug)]
@@ -1497,6 +1512,36 @@ fn config_cmd(c: &ConfigCmd) -> Res<()> {
     }
 }
 
+fn contacts_import_cmd(a: &ContactsImportArgs) -> Res<()> {
+    let start = Instant::now();
+    let books = crate::thunderbird::read(&a.profile)?;
+    let real = RealStore::open(open_store()?, Vec::new());
+    let (added, updated) = real
+        .import_contacts(&books.entries)
+        .map_err(|e| format!("could not save contacts: {e:?}"))?;
+    log::info!(
+        "contacts import books={} addresses={} added={added} updated={updated} ms={}",
+        books.files,
+        books.entries.len(),
+        start.elapsed().as_millis()
+    );
+    if a.json {
+        print_json(&json!({
+            "books": books.files,
+            "addresses": books.entries.len(),
+            "added": added,
+            "updated": updated,
+        }));
+    } else {
+        println!(
+            "{} address books, {} addresses: added {added}, updated {updated}. Restart an open mailbench to see them.",
+            books.files,
+            books.entries.len()
+        );
+    }
+    Ok(())
+}
+
 fn is_agent(real: &RealStore, id: MessageId) -> bool {
     let mut agent = false;
     until(Duration::from_secs(15), || match real.get(id) {
@@ -1605,6 +1650,7 @@ pub fn run(cli: &Cli) -> Res<()> {
         Command::Rules(c) => rules_cmd(c),
         Command::Junk(i) => change_cmd(cli, &i.ids, |r, ids| r.bulk_move(ids, Folder::Junk)),
         Command::NotJunk(i) => change_cmd(cli, &i.ids, |r, ids| r.bulk_move(ids, Folder::Inbox)),
+        Command::Contacts(ContactsCmd::Import(a)) => contacts_import_cmd(a),
         Command::Drafts(f) => drafts_cmd(cli, f.json),
         Command::Accounts(f) => accounts_cmd(cli, f.json),
         Command::Folders(f) => folders_cmd(cli, f.json),

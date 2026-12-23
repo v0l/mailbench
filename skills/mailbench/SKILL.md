@@ -54,6 +54,7 @@ mailbench unread <id>...
 mailbench snooze <id>... --hours 4
 mailbench mark-all-read --folder inbox
 mailbench sync
+mailbench contacts import THUNDERBIRD_PROFILE_DIR
 ```
 
 Ids can be given together, so one command moves a whole set. A message gets a new id when it moves, so list the target folder again before acting on it. `delete` moves to trash. `delete --forever` only takes messages already in trash and cannot be undone. `save-attachments` never overwrites a file. Run `delete` and `mark-all-read` only when the user asked for it.
