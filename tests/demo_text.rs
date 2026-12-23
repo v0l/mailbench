@@ -5,7 +5,7 @@ use mailbench::fake::FakeStore;
 use mailbench::mailstore::{Folder, MailStore, Query, SyncState};
 use mailbench::real::{AccountSetup, RealStore};
 use mailbench::store::{KdfParams, Store};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 mod common;
 
@@ -69,15 +69,7 @@ fn harness(setup: AccountSetup, size: (f32, f32)) -> (tempfile::TempDir, Harness
 }
 
 fn until(h: &mut Harness<'static, State>, what: &str, cond: impl Fn(&App) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        h.run_ok();
-        if cond(&h.state().1) {
-            break;
-        }
-        assert!(Instant::now() < deadline, "timed out waiting for {what}");
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    common::run_until(h, what, Duration::from_secs(30), |(_, app)| cond(app));
     h.run_ok();
 }
 
