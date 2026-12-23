@@ -77,7 +77,19 @@ impl<'a> StoreSink<'a> {
         })
     }
 
-    fn folder_prefix(&self, folder: &str) -> Result<String> {
+    pub fn changed_since(store: &Store, mark: u64) -> Result<(u64, Vec<String>)> {
+        Ok(store.changed_since(MESSAGE, mark)?)
+    }
+
+    pub fn summary_at(store: &Store, id: &str) -> Result<Option<MessageSummary>> {
+        store.get(MESSAGE, id)?.map(|raw| decode(&raw)).transpose()
+    }
+
+    pub fn prefix_of(id: &str) -> &str {
+        id.rfind('\0').map_or("", |end| &id[..=end])
+    }
+
+    pub fn folder_prefix(&self, folder: &str) -> Result<String> {
         let mut map: BTreeMap<String, u32> = match self.store.get(FOLDER_IDS, &self.account)? {
             Some(raw) => decode(&raw)?,
             None => BTreeMap::new(),

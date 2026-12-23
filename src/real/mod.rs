@@ -2,6 +2,7 @@ mod backfill;
 pub mod display;
 mod headers;
 mod later;
+mod mirror;
 mod model;
 mod search;
 pub(crate) mod threads;
@@ -358,6 +359,7 @@ pub(crate) struct Shared {
     cycles: AtomicU64,
     user_gen: AtomicU64,
     body_reads: AtomicU64,
+    messages_read: AtomicU64,
     later: Mutex<Vec<later::Later>>,
     cache: Mutex<Arc<Cache>>,
     known_attachments: Mutex<HashMap<u64, bool>>,
@@ -1557,7 +1559,11 @@ impl Shared {
             .map_err(backend_err)
     }
 
-    fn build(&self, quick: bool) -> Cache {
+    fn build(&self, quick: bool, mirror: &mut mirror::Mirror) -> Cache {
+        if !quick {
+            let read = mirror.catch_up(&self.store);
+            self.messages_read.fetch_add(read, Ordering::Relaxed);
+        }
         let unwritten: Vec<FlagWrite> = lock(&self.deferred).iter().cloned().collect();
         let mut ops = Self::outbox_in(&self.lock_store());
         ops.extend(unwritten.into_iter().map(|w| {
@@ -1729,21 +1735,26 @@ impl Shared {
                 cache
                     .validity
                     .insert((index, folder.name.clone()), validity);
-                let mut after: Option<String> = None;
-                loop {
-                    let page = {
+                {
+                    let newest = if quick {
                         let store = self.lock_store();
-                        let sink = StoreSink::new(&store, &account.id, true);
-                        if quick {
-                            sink.newest_page(stored_name, None, QUICK_PAGE)
-                        } else {
-                            sink.messages_page(stored_name, after.as_deref(), BUILD_PAGE)
-                        }
-                        .unwrap_or_default()
+                        StoreSink::new(&store, &account.id, true)
+                            .newest_page(stored_name, None, QUICK_PAGE)
+                            .unwrap_or_default()
+                    } else {
+                        Vec::new()
                     };
-                    let Some((last, _)) = page.last() else { break };
-                    after = if quick { None } else { Some(last.clone()) };
-                    for m in page.into_iter().map(|(_, m)| m) {
+                    let (prefix, read) = if quick {
+                        (String::new(), newest.len() as u64)
+                    } else {
+                        mirror.load(&self.store, &account.id, stored_name)
+                    };
+                    self.messages_read.fetch_add(read, Ordering::Relaxed);
+                    for m in newest
+                        .into_iter()
+                        .map(|(_, m)| m)
+                        .chain(mirror.folder(&prefix).cloned())
+                    {
                         if m.flags.deleted || dropped.contains(&(stored_name.clone(), m.uid)) {
                             continue;
                         }
@@ -1829,9 +1840,6 @@ impl Shared {
                             wake,
                             send_error: None,
                         });
-                    }
-                    if quick {
-                        break;
                     }
                 }
             }
@@ -1953,6 +1961,7 @@ fn builder(shared: Arc<Shared>) {
     let mut first = true;
     let mut owe_full = false;
     let mut user_seen = 0;
+    let mut mirror = mirror::Mirror::default();
     let log = std::env::var_os("MAILBENCH_BUILD_LOG").is_some_and(|v| v == "1");
     let mut window = (std::time::Instant::now(), 0u32);
     while !shared.stop.load(Ordering::Relaxed) {
@@ -1975,14 +1984,16 @@ fn builder(shared: Arc<Shared>) {
         }
         let user = shared.user_gen.load(Ordering::SeqCst);
         let was_first = first;
+        let read_before = shared.messages_read.load(Ordering::Relaxed);
         let reason = lock(&shared.pending).take().map(|p| p.reason);
         let started = std::time::Instant::now();
-        let fresh = Arc::new(shared.build(first));
+        let fresh = Arc::new(shared.build(first, &mut mirror));
         shared.builds.fetch_add(1, Ordering::SeqCst);
         log::debug!(
-            "select stage=cache_build took={:?} full={}",
+            "select stage=cache_build took={:?} full={} messages_read={}",
             started.elapsed(),
-            was_first
+            was_first,
+            shared.messages_read.load(Ordering::Relaxed) - read_before
         );
         if log {
             if window.0.elapsed() >= Duration::from_secs(60) {
@@ -2106,6 +2117,7 @@ impl RealStore {
             cycles: AtomicU64::new(0),
             user_gen: AtomicU64::new(0),
             body_reads: AtomicU64::new(0),
+            messages_read: AtomicU64::new(0),
             later: Mutex::new(Vec::new()),
             cache: Mutex::new(Arc::new(Cache::default())),
             known_attachments: Mutex::new(HashMap::new()),
@@ -2359,6 +2371,10 @@ impl RealStore {
             .all(|(s, _)| *s != SyncState::Syncing);
         idle && self.shared.built.load(Ordering::SeqCst)
             >= self.shared.generation.load(Ordering::SeqCst)
+    }
+
+    pub fn messages_read(&self) -> u64 {
+        self.shared.messages_read.load(Ordering::Relaxed)
     }
 
     pub fn body_reads(&self) -> u64 {

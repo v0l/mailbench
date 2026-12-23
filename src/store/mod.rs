@@ -463,6 +463,38 @@ impl Store {
             .sum()
     }
 
+    fn journal(&self, kind: &'static str) -> Result<()> {
+        for (event, row) in [("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD")] {
+            self.conn.execute_batch(&format!(
+                "CREATE TRIGGER IF NOT EXISTS journal_{kind}_{event} AFTER {event} ON records
+                 WHEN {row}.kind = '{kind}' BEGIN
+                     DELETE FROM changes WHERE kind = {row}.kind AND id = {row}.id;
+                     INSERT INTO changes (kind, id) VALUES ({row}.kind, {row}.id);
+                 END;"
+            ))?;
+        }
+        Ok(())
+    }
+
+    pub fn changed_since(&self, kind: &'static str, mark: u64) -> Result<(u64, Vec<String>)> {
+        self.journal(kind)?;
+        let mut st = self.conn.prepare_cached(
+            "SELECT seq, id FROM changes WHERE seq > ?1 AND +kind = ?2 ORDER BY seq",
+        )?;
+        let after = i64::try_from(mark).unwrap_or(i64::MAX);
+        let rows = st.query_map(params![after, kind], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+        })?;
+        let mut mark = mark;
+        let mut ids = Vec::new();
+        for row in rows {
+            let (seq, id) = row?;
+            mark = mark.max(seq.max(0) as u64);
+            ids.push(id);
+        }
+        Ok((mark, ids))
+    }
+
     pub fn count(&self, kind: &str) -> Result<u64> {
         let n: i64 = self
             .conn
@@ -700,7 +732,9 @@ fn init_schema(conn: &Connection) -> Result<()> {
          CREATE TABLE IF NOT EXISTS wraps (name TEXT PRIMARY KEY, blob BLOB NOT NULL, params TEXT NOT NULL);
          CREATE TABLE IF NOT EXISTS records (kind TEXT NOT NULL, id TEXT NOT NULL, blob BLOB NOT NULL, PRIMARY KEY (kind, id));
          CREATE TABLE IF NOT EXISTS idx (tag BLOB NOT NULL, id TEXT NOT NULL, PRIMARY KEY (tag, id));
-         CREATE INDEX IF NOT EXISTS idx_by_id ON idx (id);",
+         CREATE INDEX IF NOT EXISTS idx_by_id ON idx (id);
+         CREATE TABLE IF NOT EXISTS changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, id TEXT NOT NULL);
+         CREATE UNIQUE INDEX IF NOT EXISTS changes_by_record ON changes (kind, id);",
     )?;
     Ok(())
 }

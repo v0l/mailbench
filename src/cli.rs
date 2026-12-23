@@ -78,6 +78,8 @@ pub struct BenchSelectArgs {
     pub rows: usize,
     #[arg(long)]
     pub syncing: bool,
+    #[arg(long, default_value_t = 0)]
+    pub changed: u32,
     #[arg(long)]
     pub json: bool,
     #[arg(long)]
@@ -1252,6 +1254,7 @@ fn bench_select_cmd(a: &BenchSelectArgs) -> Res<()> {
             selections: a.selections,
             rows: a.rows,
             syncing: a.syncing,
+            changed: a.changed,
             kind,
         })?;
         if !a.json {

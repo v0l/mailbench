@@ -42,6 +42,7 @@ pub struct Plan {
     pub kind: Kind,
     pub rows: usize,
     pub syncing: bool,
+    pub changed: u32,
 }
 
 pub const STAGES: [&str; 9] = [
@@ -65,6 +66,9 @@ pub struct Report {
     pub body_reads: u64,
     pub builds: u64,
     pub total: Duration,
+    pub changed: u32,
+    pub rebuild: Duration,
+    pub rebuild_messages_read: u64,
 }
 
 impl Report {
@@ -106,6 +110,9 @@ impl Report {
             "total_ms": ms_of(self.total),
             "cache_builds": self.builds,
             "body_reads": self.body_reads,
+            "changed": self.changed,
+            "rebuild_ms": ms_of(self.rebuild),
+            "rebuild_messages_read": self.rebuild_messages_read,
             "per_selection_ms": ms_of(self.per_selection()),
         })
     }
@@ -135,6 +142,14 @@ impl Report {
             self.builds,
             self.body_reads
         ));
+        if self.changed > 0 {
+            out.push_str(&format!(
+                "changed={} rebuild_ms={:.3} rebuild_messages_read={}\n",
+                self.changed,
+                ms_of(self.rebuild),
+                self.rebuild_messages_read
+            ));
+        }
         out
     }
 }
@@ -331,6 +346,54 @@ fn timed<T>(f: impl FnOnce() -> T) -> (T, Duration) {
     (out, start.elapsed())
 }
 
+fn wait_settled(real: &RealStore) -> std::result::Result<(), String> {
+    let deadline = Instant::now() + Duration::from_secs(300);
+    while !real.settled() {
+        if Instant::now() > deadline {
+            return Err("the cache never settled".into());
+        }
+        std::thread::yield_now();
+    }
+    Ok(())
+}
+
+fn sync_change(
+    path: &std::path::Path,
+    real: &RealStore,
+    changed: u32,
+    report: &mut Report,
+) -> std::result::Result<(), String> {
+    wait_settled(real)?;
+    let store = Store::open(path, &[Unlock::Password(PASSWORD)]).map_err(|e| format!("{e:?}"))?;
+    let flags: Vec<(u32, Flags)> = (1..=changed)
+        .map(|uid| {
+            let flags = Flags {
+                seen: true,
+                flagged: true,
+                ..Default::default()
+            };
+            (uid, flags)
+        })
+        .collect();
+    StoreSink::new(&store, "acct", true)
+        .put_flags("INBOX", &flags)
+        .map_err(|e| e.to_string())?;
+    let before = real.messages_read();
+    let started = Instant::now();
+    real.request_rebuild();
+    wait_settled(real)?;
+    report.rebuild = started.elapsed();
+    report.rebuild_messages_read = real.messages_read() - before;
+    report.changed = changed;
+    let flagged = real.counts(&Query::new(ms::Folder::Inbox)).flagged as u32;
+    if flagged != changed {
+        return Err(format!(
+            "{flagged} of {changed} changed messages reached the list"
+        ));
+    }
+    Ok(())
+}
+
 pub fn run(plan: &Plan) -> std::result::Result<Report, String> {
     if plan.selections == 0 || plan.selections > plan.mailbox {
         return Err("selections must be between 1 and the mailbox size".into());
@@ -445,5 +508,8 @@ pub fn run(plan: &Plan) -> std::result::Result<Report, String> {
     report.total = walk.elapsed();
     report.body_reads = real.body_reads();
     report.builds = real.builds() - builds_before;
+    if plan.changed > 0 {
+        sync_change(&path, &real, plan.changed, &mut report)?;
+    }
     Ok(report)
 }
