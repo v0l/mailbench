@@ -559,6 +559,8 @@ pub struct Prefs {
     pub plain_text_only: bool,
     #[serde(default)]
     pub developer_chat: bool,
+    #[serde(default)]
+    pub start_at_login: bool,
 }
 
 pub fn load(store: &Store) -> Prefs {

@@ -22,6 +22,8 @@ use crate::log as applog;
 pub struct Cli {
     #[arg(long, global = true, hide = true)]
     pub demo: bool,
+    #[arg(long, help = "Start without raising the window, as at login")]
+    pub background: bool,
     #[arg(
         long,
         global = true,
@@ -662,6 +664,7 @@ fn send_cmd(cli: &Cli, a: &SendArgs) -> Res<()> {
     }
     let mut s = session(&Cli {
         demo: false,
+        background: false,
         account: Some(configs[0].id.clone()),
         command: None,
     })?;
@@ -1087,6 +1090,11 @@ fn config_set_cmd(a: &SetArgs) -> Res<()> {
             prefs.plain_text_only = on;
             crate::prefs::save(&store, &prefs)?;
         }
+        "prefs.start_at_login" | "start_at_login" => {
+            let mut prefs = crate::prefs::load(&store);
+            prefs.start_at_login = parse_bool(&a.value)?;
+            crate::autostart::save_prefs(&store, &prefs)?;
+        }
         "log_level" | "log.level" | "log" => {
             let level = applog::level_from_name(&a.value)
                 .ok_or_else(|| format!("unknown level {}", a.value))?;
@@ -1137,7 +1145,7 @@ fn config_import_cmd(a: &ImportArgs) -> Res<()> {
     if let Some(prefs) = value.get("prefs") {
         let parsed: crate::prefs::Prefs =
             serde_json::from_value(prefs.clone()).map_err(|e| e.to_string())?;
-        crate::prefs::save(&store, &parsed)?;
+        crate::autostart::save_prefs(&store, &parsed)?;
     }
     if let Some(agents) = value.get("agents") {
         let parsed: crate::mcp::prefs::AgentPrefs =
