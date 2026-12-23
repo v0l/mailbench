@@ -1,10 +1,13 @@
 use mailbench::backend::*;
 use mailbench::mailstore::{self as ms, BodyState, MailStore, Query};
+use mailbench::prefs::BodyPolicy;
 use mailbench::real::{AccountSetup, RealStore};
 use mailbench::runtime::block_on;
 use mailbench::store::{KdfParams, Store};
-use std::sync::Arc;
+use std::io::{Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 mod common;
@@ -49,6 +52,152 @@ fn wait_for(what: &str, cond: impl Fn() -> bool) {
         );
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+#[derive(Clone, Default)]
+struct BodyConnections(Arc<Mutex<Vec<TcpStream>>>);
+
+impl BodyConnections {
+    fn hang_up(&self) -> usize {
+        let open: Vec<_> = self.0.lock().unwrap().drain(..).collect();
+        for stream in &open {
+            stream.shutdown(Shutdown::Write).unwrap();
+        }
+        open.len()
+    }
+
+    fn proxy_to(&self, upstream: u16) -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let bodies = self.clone();
+        std::thread::spawn(move || {
+            for client in listener.incoming() {
+                let client = client.unwrap();
+                let server = TcpStream::connect(("127.0.0.1", upstream)).unwrap();
+                let mut answers = server.try_clone().unwrap();
+                let mut back = client.try_clone().unwrap();
+                std::thread::spawn(move || std::io::copy(&mut answers, &mut back));
+                let bodies = bodies.clone();
+                std::thread::spawn(move || bodies.forward(client, server));
+            }
+        });
+        port
+    }
+
+    fn forward(&self, mut client: TcpStream, mut server: TcpStream) {
+        let mut buf = [0u8; 4096];
+        let mut listed = false;
+        while let Ok(n @ 1..) = client.read(&mut buf) {
+            if !listed && String::from_utf8_lossy(&buf[..n]).contains("BODY.PEEK[])") {
+                listed = true;
+                let mut open = self.0.lock().unwrap();
+                open.push(client.try_clone().unwrap());
+            }
+            if server.write_all(&buf[..n]).is_err() {
+                break;
+            }
+        }
+    }
+}
+
+fn password(user: &str) -> Auth {
+    Auth::Password {
+        user: user.into(),
+        password: "secret".into(),
+    }
+}
+
+fn greenmail_imap(user: &str, port: u16) -> ImapBackend {
+    ImapBackend::new(ImapConfig::new(
+        "127.0.0.1",
+        port,
+        Security::Plain,
+        password(user),
+    ))
+}
+
+fn open_by_subject(real: &RealStore, folder: ms::Folder, number: u32) {
+    let query = Query::new(folder);
+    let subject = format!("Fetch {number}");
+    let row = || {
+        real.list(&query, 0, 50)
+            .items
+            .into_iter()
+            .find(|m| m.subject == subject)
+    };
+    wait_for("row", || row().is_some());
+    wait_for("body", || {
+        let m = real.get(row().unwrap().id).unwrap();
+        assert_ne!(m.body_state, BodyState::Failed, "{subject}");
+        m.body_state == BodyState::Ready
+            && m.paragraphs
+                .iter()
+                .any(|p| p.contains(&format!("Hello number {number}")))
+    });
+}
+
+#[test]
+fn a_new_and_a_just_sent_message_open_after_the_server_hung_up_on_the_fetch_connection() {
+    if !common::greenmail() {
+        return;
+    }
+    let user = format!("open{}", std::process::id());
+    common::create_greenmail_user(&user);
+    let address = format!("{user}@localhost");
+    let bodies = BodyConnections::default();
+    let port = bodies.proxy_to(common::GM_IMAP);
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::create(
+        &dir.path().join("mail.db"),
+        None,
+        Some(("pw", KdfParams::fast())),
+    )
+    .unwrap();
+    let mut account = setup(
+        "acct",
+        Box::new(Account {
+            mail: Box::new(greenmail_imap(&user, port)),
+            outbound: Box::new(SmtpBackend::new(SmtpConfig::new(
+                "127.0.0.1",
+                common::GM_SMTP,
+                Security::Plain,
+                password(&user),
+            ))),
+        }),
+    );
+    account.address = address.clone();
+    let mut other = greenmail_imap(&user, common::GM_IMAP);
+    block_on(other.create_folder("Sent")).unwrap();
+    let mut real = RealStore::open(store, vec![account]);
+    real.set_body_policy(BodyPolicy::HeadersOnly);
+    real.set_send_hold(Duration::ZERO);
+
+    block_on(other.append("INBOX", message(0).as_bytes())).unwrap();
+    real.sync_now();
+    open_by_subject(&real, ms::Folder::Inbox, 0);
+
+    assert_eq!(bodies.hang_up(), 1);
+    block_on(other.append("INBOX", message(1).as_bytes())).unwrap();
+    real.sync_now();
+    open_by_subject(&real, ms::Folder::Inbox, 1);
+
+    assert_eq!(bodies.hang_up(), 1);
+    real.append(
+        ms::Folder::Sent,
+        ms::Outgoing {
+            account: 0,
+            to: address,
+            subject: "Fetch 2".into(),
+            body: "Hello number 2".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    wait_for("send", || real.pending() == 0);
+    let cycles = real.sync_cycles();
+    real.sync_now();
+    wait_for("sync", || real.sync_cycles() > cycles + 1 && real.settled());
+    open_by_subject(&real, ms::Folder::Sent, 2);
 }
 
 #[test]
