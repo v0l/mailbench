@@ -32,6 +32,10 @@ mailbench read <id> --text
 mailbench search "from:acme has:attachment" --json
 mailbench send --to a@b.c --subject Hi --body-file note.txt
 mailbench archive|flag|mark-read|unread <id>...
+mailbench junk|not-junk <id>...
+mailbench rules add --from TEXT --to TEXT --subject TEXT --move FOLDER --flag --mark-read
+mailbench rules list
+mailbench rules remove <rule-id>
 mailbench log path|tail|export FILE|level NAME
 mailbench config get|set KEY VALUE|export FILE|import FILE
 ```

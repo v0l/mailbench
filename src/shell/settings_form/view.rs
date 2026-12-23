@@ -510,7 +510,7 @@ impl SettingsForm {
             .size(11.0)
             .show(ui);
         ui.add_space(6.0);
-        if let Some(info) = info.as_ref().filter(|x| needs_sign_in(x)) {
+        if let Some(info) = info.as_ref().filter(|x| x.needs_sign_in()) {
             let detail = info.detail.clone().unwrap_or_default();
             card(
                 ui,

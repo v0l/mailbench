@@ -3,6 +3,8 @@ use egui::{
 };
 use egui_bench::prelude::*;
 
+use crate::mailstore::AccountInfo;
+
 pub const BODY_SIZE: f32 = 14.5;
 pub const BODY_LINE: f32 = 22.5;
 pub const MEASURE: f32 = 560.0;
@@ -1423,43 +1425,44 @@ pub fn body_editor(ui: &mut Ui, text: &mut String, rows: usize) {
         });
 }
 
-pub fn fault_card(ui: &mut Ui, account: &str, address: &str) {
+pub fn fault_card(ui: &mut Ui, account: &AccountInfo) {
+    let address = &account.address;
+    let (title, what) = if account.needs_sign_in() {
+        (
+            "sign in failed",
+            format!(
+                "The server for {address} refused the password. Nothing was deleted. Your stored mail is still readable and new mail is paused for this account."
+            ),
+        )
+    } else {
+        (
+            "sync failed",
+            format!(
+                "{address} could not sync. Your stored mail is still readable and the app keeps trying."
+            ),
+        )
+    };
     card(
         ui,
         Some(FAULT),
         |ui| {
-            Line::new().legend("sign in failed").tint(FAULT).show(ui);
+            Line::new().legend(title).tint(FAULT).show(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                chip(ui, account, FAULT, true);
+                chip(ui, &account.name, FAULT, true);
             });
         },
         |ui| {
-            note(
-                ui,
-                format!(
-                    "The server for {address} refused the password. Nothing was deleted. Your stored mail is still readable and new mail is paused for this account."
-                ),
-                VALUE,
-            );
-            ui.add_space(2.0);
-            Line::new()
-                .legend("server said")
-                .column(ui, 98.0)
-                .value("AUTHENTICATIONFAILED")
-                .show(ui);
-            Line::new()
-                .legend("next try")
-                .column(ui, 98.0)
-                .measured("in 28 s")
-                .show(ui);
-            Line::new()
-                .legend("host")
-                .column(ui, 98.0)
-                .value("imap.kestrel-instruments.example:993")
-                .show(ui);
+            note(ui, what, VALUE);
+            if let Some(detail) = &account.detail {
+                ui.add_space(2.0);
+                Line::new().legend("error").show(ui);
+                note(ui, detail.clone(), VALUE);
+            }
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.add(Key::new("sign in again").solid(READOUT).min_width(130.0));
+            ui.horizontal_wrapped(|ui| {
+                if account.needs_sign_in() {
+                    ui.add(Key::new("sign in again").solid(READOUT).min_width(130.0));
+                }
                 ui.add(Key::new("work offline").outline(VALUE).min_width(120.0));
                 ui.add(Key::new("settings").outline(VALUE).min_width(90.0));
             });

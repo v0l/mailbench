@@ -186,18 +186,10 @@ pub fn kind_of(cfg: &AccountConfig) -> &'static str {
     }
 }
 
-fn needs_sign_in(info: &AccountInfo) -> bool {
-    info.sync == SyncState::Failed
-        && info
-            .detail
-            .as_deref()
-            .is_some_and(|d| d.starts_with("authentication failed"))
-}
-
 fn state_of(info: Option<&AccountInfo>) -> (&'static str, egui::Color32) {
     match info {
         None => ("not synced yet", LEGEND),
-        Some(i) if needs_sign_in(i) => ("needs sign in", WARN),
+        Some(i) if i.needs_sign_in() => ("needs sign in", WARN),
         Some(i) => match i.sync {
             SyncState::Idle => ("ok", OK),
             SyncState::Syncing => ("syncing", TRACE),

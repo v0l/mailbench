@@ -342,6 +342,7 @@ impl FakeStore {
                 address: a.address.into(),
                 unread: 0,
                 sync: sync_of(a.state),
+                synced_at: Some(1_700_214_060),
                 detail: None,
                 send_failed: 0,
                 indexed: None,
@@ -436,7 +437,8 @@ impl FakeStore {
     pub fn failed() -> FakeStore {
         let mut s = FakeStore::concept();
         s.accounts[0].sync = SyncState::Failed;
-        s.accounts[0].detail = Some("AUTHENTICATIONFAILED".into());
+        s.accounts[0].detail =
+            Some("authentication failed: [AUTHENTICATIONFAILED] Invalid credentials".into());
         s
     }
 
