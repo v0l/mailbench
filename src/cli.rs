@@ -676,7 +676,7 @@ fn send_cmd(cli: &Cli, a: &SendArgs) -> Res<()> {
     };
     s.real
         .append(Folder::Sent, message)
-        .map_err(|e| format!("{e:?}"))?;
+        .map_err(|e| e.to_string())?;
     if !until(SETTLE, || s.real.pending() == 0) {
         return Err("the message is queued but the server did not take it; it will go out next time the app or the CLI syncs".into());
     }

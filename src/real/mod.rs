@@ -51,6 +51,7 @@ pub(crate) struct AccountMeta {
     pub name: String,
     pub address: String,
     pub sender: String,
+    pub recipient_check: fn(&str) -> bool,
 }
 
 #[derive(Clone)]
@@ -491,6 +492,23 @@ fn recipients(list: &str, lenient: bool) -> Vec<Address> {
         .filter(|c| !lenient || (c.address.contains('@') && !c.address.contains(' ')))
         .map(|c| address_of(&c))
         .collect()
+}
+
+fn check_recipients(message: &Outgoing, accepts: fn(&str) -> bool) -> Result<(), StoreError> {
+    let bad = [&message.to, &message.cc, &message.bcc]
+        .into_iter()
+        .flat_map(|list| recipients(list, false))
+        .find(|r| !accepts(&r.address));
+    match bad {
+        None => Ok(()),
+        Some(r) => {
+            log::warn!("send refused: a recipient is not an address");
+            Err(StoreError::Backend(format!(
+                "\"{}\" is not an address",
+                r.address
+            )))
+        }
+    }
 }
 
 fn draft_key(message_id: &str) -> String {
@@ -2060,6 +2078,7 @@ impl RealStore {
                 name: a.name.clone(),
                 address: a.address.clone(),
                 sender: a.sender.clone(),
+                recipient_check: a.backend.recipient_check(),
             })
             .collect::<Vec<_>>();
         let reader = store
@@ -3326,13 +3345,15 @@ impl MailStore for RealStore {
             let mid = self.save_draft(message)?;
             return Ok(MessageId(stable_id(&format!("l\0{}", draft_key(&mid)))));
         }
-        let account = self
+        let meta = self
             .shared
             .accounts
             .get(message.account)
-            .ok_or(StoreError::NotFound)?
-            .id
-            .clone();
+            .ok_or(StoreError::NotFound)?;
+        if folder == ms::Folder::Sent {
+            check_recipients(&message, meta.recipient_check)?;
+        }
+        let account = meta.id.clone();
         let n = self.shared.seq.fetch_add(1, Ordering::SeqCst);
         let key = format!(
             "{:x}{n:x}",

@@ -974,6 +974,10 @@ impl Backend for NostrBackend {
         "nostr"
     }
 
+    fn recipient_check(&self) -> fn(&str) -> bool {
+        |text| parse_key(text).is_some() || crate::backend::is_mail_address(text)
+    }
+
     fn fork(&self) -> Option<Box<dyn Backend>> {
         NostrBackend::new(self.cfg.clone())
             .ok()
