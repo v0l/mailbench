@@ -56,12 +56,23 @@ pub enum SyncState {
     Failed,
 }
 
+impl AccountInfo {
+    pub fn needs_sign_in(&self) -> bool {
+        self.sync == SyncState::Failed
+            && self
+                .detail
+                .as_deref()
+                .is_some_and(|d| d.starts_with("authentication failed"))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct AccountInfo {
     pub name: String,
     pub address: String,
     pub unread: usize,
     pub sync: SyncState,
+    pub synced_at: Option<i64>,
     pub detail: Option<String>,
     pub send_failed: usize,
     pub indexed: Option<(usize, usize)>,

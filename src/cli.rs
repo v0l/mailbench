@@ -52,8 +52,6 @@ pub enum Command {
     Delete(DeleteArgs),
     #[command(name = "move", about = "Move messages into a folder")]
     Move(MoveArgs),
-    #[command(about = "Move messages to junk")]
-    Junk(Ids),
     #[command(
         name = "save-attachments",
         about = "Write the attachments of a message to files"
@@ -77,6 +75,11 @@ pub enum Command {
     Log(LogCmd),
     #[command(subcommand)]
     Config(ConfigCmd),
+
+    #[command(subcommand)]
+    Rules(RulesCmd),
+    Junk(Ids),
+    NotJunk(Ids),
 
     Drafts(JsonFlag),
     #[command(name = "bench-select")]
@@ -127,6 +130,81 @@ pub struct ExportArgs {
 #[derive(Args, Debug)]
 pub struct LevelArgs {
     pub level: String,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum RulesCmd {
+    List(JsonFlag),
+    Add(RuleArgs),
+    Remove { id: u32 },
+}
+
+#[derive(Args, Debug)]
+pub struct RuleArgs {
+    #[arg(long)]
+    from: Option<String>,
+    #[arg(long)]
+    to: Option<String>,
+    #[arg(long)]
+    subject: Option<String>,
+    #[arg(long = "move", value_name = "FOLDER")]
+    move_to: Option<String>,
+    #[arg(long)]
+    flag: bool,
+    #[arg(long)]
+    mark_read: bool,
+}
+
+fn rules_cmd(c: &RulesCmd) -> Res<()> {
+    let store = open_store()?;
+    match c {
+        RulesCmd::List(f) => {
+            let rules = crate::rules::load(&store);
+            if f.json {
+                print_json(&json!(rules));
+                return Ok(());
+            }
+            for r in rules {
+                let mut parts = vec![r.id.to_string()];
+                for (name, value) in [("from", &r.from), ("to", &r.to), ("subject", &r.subject)] {
+                    if let Some(v) = value {
+                        parts.push(format!("{name}={v:?}"));
+                    }
+                }
+                parts.push("then".into());
+                if let Some(to) = &r.move_to {
+                    parts.push(format!("move={to:?}"));
+                }
+                if r.flag {
+                    parts.push("flag".into());
+                }
+                if r.mark_read {
+                    parts.push("mark-read".into());
+                }
+                println!("{}", parts.join(" "));
+            }
+        }
+        RulesCmd::Add(a) => {
+            let id = crate::rules::add(
+                &store,
+                crate::rules::Rule {
+                    id: 0,
+                    from: a.from.clone(),
+                    to: a.to.clone(),
+                    subject: a.subject.clone(),
+                    move_to: a.move_to.clone(),
+                    flag: a.flag,
+                    mark_read: a.mark_read,
+                },
+            )?;
+            println!("added rule {id}");
+        }
+        RulesCmd::Remove { id } => {
+            crate::rules::remove(&store, *id)?;
+            println!("removed rule {id}");
+        }
+    }
+    Ok(())
 }
 
 #[derive(Subcommand, Debug)]
@@ -1236,6 +1314,7 @@ fn config_dump(store: &Store) -> Value {
     out.insert("prefs".into(), json!(prefs));
     let agents = crate::mcp::prefs::load(store);
     out.insert("agents".into(), json!(agents));
+    out.insert("rules".into(), json!(crate::rules::load(store)));
     out.insert(
         "log".into(),
         json!({
@@ -1368,6 +1447,11 @@ fn config_import_cmd(a: &ImportArgs) -> Res<()> {
         let parsed: crate::mcp::prefs::AgentPrefs =
             serde_json::from_value(agents.clone()).map_err(|e| e.to_string())?;
         crate::mcp::prefs::save(&store, &parsed)?;
+    }
+    if let Some(rules) = value.get("rules") {
+        let parsed: Vec<crate::rules::Rule> =
+            serde_json::from_value(rules.clone()).map_err(|e| e.to_string())?;
+        crate::rules::save(&store, &parsed)?;
     }
     if let Some(log) = value.get("log") {
         if let Some(level) = log.get("level").and_then(Value::as_str) {
@@ -1518,6 +1602,9 @@ pub fn run(cli: &Cli) -> Res<()> {
         Command::Mcp(McpCmd::Audit(a)) => mcp_audit_cmd(a),
         Command::Log(c) => log_cmd(c),
         Command::Config(c) => config_cmd(c),
+        Command::Rules(c) => rules_cmd(c),
+        Command::Junk(i) => change_cmd(cli, &i.ids, |r, ids| r.bulk_move(ids, Folder::Junk)),
+        Command::NotJunk(i) => change_cmd(cli, &i.ids, |r, ids| r.bulk_move(ids, Folder::Inbox)),
         Command::Drafts(f) => drafts_cmd(cli, f.json),
         Command::Accounts(f) => accounts_cmd(cli, f.json),
         Command::Folders(f) => folders_cmd(cli, f.json),
@@ -1525,11 +1612,16 @@ pub fn run(cli: &Cli) -> Res<()> {
         Command::Read(a) => read_cmd(cli, a),
         Command::Search(a) => search_cmd(cli, a),
         Command::Send(a) => send_cmd(cli, a),
-        Command::Sync => session(cli).map(|_| ()),
+        Command::Sync => session(cli).and_then(|s| {
+            if until(SETTLE, || s.real.pending() == 0) {
+                Ok(())
+            } else {
+                Err("changes are queued but the server did not take them yet".into())
+            }
+        }),
         Command::Archive(i) => change_cmd(cli, &i.ids, |r, ids| r.bulk_move(ids, Folder::Archive)),
         Command::Delete(a) => delete_cmd(cli, a),
         Command::Move(a) => move_cmd(cli, &a.ids, &a.to),
-        Command::Junk(i) => move_cmd(cli, &i.ids, Folder::Junk.name()),
         Command::SaveAttachments(a) => save_cmd(cli, a),
         Command::Flag(i) => change_cmd(cli, &i.ids, |r, ids| {
             r.bulk_flags(ids, flags(None, Some(true)))

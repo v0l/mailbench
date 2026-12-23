@@ -33,10 +33,14 @@ mailbench search "from:acme has:attachment" --json
 mailbench send --to a@b.c --subject Hi --body-file note.txt
 mailbench send --reply <id> --body-file answer.txt
 mailbench send --forward <id> --to a@b.c
-mailbench archive|junk|flag|mark-read|unread <id>...
+mailbench archive|flag|mark-read|unread <id>...
+mailbench junk|not-junk <id>...
 mailbench move <id>... --to FOLDER
 mailbench delete [--forever] <id>...
 mailbench save-attachments <id> --dir DIR
+mailbench rules add --from TEXT --to TEXT --subject TEXT --move FOLDER --flag --mark-read
+mailbench rules list
+mailbench rules remove <rule-id>
 mailbench log path|tail|export FILE|level NAME
 mailbench config get|set KEY VALUE|export FILE|import FILE
 ```

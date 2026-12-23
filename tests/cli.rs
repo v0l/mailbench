@@ -157,6 +157,141 @@ fn list_read_search_and_flags_work_end_to_end_with_json() {
 }
 
 #[test]
+fn rules_and_server_junk_flags_file_new_mail() {
+    if !common::greenmail() {
+        return;
+    }
+    let (name, dir) = seeded("rl");
+    let d = dir.path();
+    ok(d, &["sync"]);
+
+    ok(
+        d,
+        &[
+            "rules",
+            "add",
+            "--subject",
+            "invoice",
+            "--move",
+            "bills",
+            "--mark-read",
+        ],
+    );
+    ok(d, &["rules", "add", "--from", "boss@", "--flag"]);
+    ok(
+        d,
+        &[
+            "rules",
+            "add",
+            "--to",
+            "nobody@",
+            "--subject",
+            "x",
+            "--flag",
+        ],
+    );
+    ok(d, &["rules", "remove", "3"]);
+    assert_eq!(
+        json_of(d, &["rules", "list", "--json"])
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+
+    let mut server = ImapBackend::new(ImapConfig::new(
+        "127.0.0.1",
+        3143,
+        Security::Plain,
+        Auth::Password {
+            user: name.clone(),
+            password: "secret".into(),
+        },
+    ));
+    for (from, subject, keywords) in [
+        ("shop", "Invoice 7", vec![]),
+        ("boss", "Plan", vec![]),
+        ("spam", "Win big", vec!["$Junk".to_string()]),
+        ("pal", "Lunch", vec![]),
+    ] {
+        let raw = format!(
+            "From: {from}@localhost\r\nTo: {name}@localhost\r\nSubject: {subject}\r\nMessage-ID: <{from}-{name}@localhost>\r\nDate: Mon, 6 Jan 2025 10:00:00 +0000\r\n\r\nhi\r\n"
+        );
+        let flags = Flags {
+            keywords,
+            ..Default::default()
+        };
+        block_on(server.append_flagged("INBOX", &flags, raw.as_bytes())).unwrap();
+    }
+    ok(d, &["sync"]);
+    ok(d, &["sync"]);
+
+    let subjects = |folder: &str| {
+        let list = json_of(d, &["list", "--folder", folder, "--json"]);
+        let mut out: Vec<(String, bool, bool)> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| {
+                (
+                    m["subject"].as_str().unwrap().to_string(),
+                    m["unread"].as_bool().unwrap(),
+                    m["flagged"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        out.sort();
+        out
+    };
+    assert_eq!(
+        subjects("inbox"),
+        [
+            ("Lunch".to_string(), true, false),
+            ("Plan".to_string(), true, true),
+            ("Quarterly pineapple report".to_string(), true, false),
+        ]
+    );
+    assert_eq!(subjects("bills"), [("Invoice 7".to_string(), false, false)]);
+    assert_eq!(subjects("junk"), [("Win big".to_string(), true, false)]);
+
+    let id_in = |folder: &str, subject: &str| {
+        let list = json_of(d, &["list", "--folder", folder, "--json"]);
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["subject"] == subject)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let mut keywords = |folder: &str, subject: &str| -> Vec<String> {
+        block_on(async {
+            let state = server.open_folder(folder).await.unwrap();
+            let found = server.fetch_summaries(folder, &state.uids).await.unwrap();
+            let mut out = found
+                .into_iter()
+                .find(|m| m.subject.as_deref() == Some(subject))
+                .unwrap()
+                .flags
+                .keywords;
+            out.sort();
+            out
+        })
+    };
+
+    ok(d, &["junk", &id_in("inbox", "Lunch")]);
+    ok(d, &["sync"]);
+    assert_eq!(keywords("Junk", "Lunch"), ["$Junk"]);
+
+    ok(d, &["not-junk", &id_in("junk", "Win big")]);
+    ok(d, &["sync"]);
+    ok(d, &["sync"]);
+    assert_eq!(keywords("INBOX", "Win big"), ["$NotJunk"]);
+    assert!(subjects("inbox").iter().any(|m| m.0 == "Win big"));
+}
+
+#[test]
 fn send_delivers_through_smtp_and_a_second_account_run_sees_it() {
     if !common::greenmail() {
         return;

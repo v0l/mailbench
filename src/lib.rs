@@ -34,6 +34,7 @@ pub mod openpgp;
 pub mod prefs;
 pub mod real;
 pub mod richtext;
+pub mod rules;
 pub mod runtime;
 pub mod search;
 pub mod seed;

@@ -1,5 +1,6 @@
 mod backfill;
 pub mod display;
+mod filing;
 mod headers;
 mod later;
 mod letter;
@@ -355,6 +356,7 @@ pub(crate) struct Shared {
     reader: Option<Mutex<Store>>,
     pub accounts: Vec<AccountMeta>,
     states: Mutex<Vec<(SyncState, Option<String>)>>,
+    synced_at: Mutex<Vec<Option<i64>>>,
     ctx: Mutex<Option<egui::Context>>,
     pub stop: AtomicBool,
     generation: AtomicU64,
@@ -593,6 +595,9 @@ impl Shared {
     }
 
     pub fn set_state(&self, index: usize, state: SyncState, detail: Option<String>) {
+        if state == SyncState::Idle {
+            lock(&self.synced_at)[index] = Some(now());
+        }
         lock(&self.states)[index] = (state, detail);
     }
 
@@ -2092,6 +2097,7 @@ impl RealStore {
             reader,
             store: Mutex::new(store),
             states: Mutex::new(vec![(SyncState::Syncing, None); metas.len()]),
+            synced_at: Mutex::new(vec![None; metas.len()]),
             accounts: metas,
             ctx: Mutex::new(None),
             stop: AtomicBool::new(false),
@@ -2428,6 +2434,7 @@ impl MailStore for RealStore {
                     address: a.address.clone(),
                     unread: c.inbox_unread.get(i).copied().unwrap_or(0),
                     sync: states[i].0,
+                    synced_at: lock(&self.shared.synced_at)[i],
                     detail: states[i].1.clone(),
                     send_failed: c
                         .entries
@@ -2822,6 +2829,10 @@ impl MailStore for RealStore {
             ));
         }
         let account = self.shared.accounts[e.account].id.clone();
+        if folder == ms::Folder::Inbox {
+            let known: Vec<String> = e.message_id.iter().cloned().collect();
+            self.shared.never_rule(&account, &known);
+        }
         if let Some(local) = &e.local {
             let draft_move = e.folder == ms::Folder::Drafts || folder == ms::Folder::Drafts;
             {
@@ -2873,11 +2884,13 @@ impl MailStore for RealStore {
                 .unwrap_or_else(|| default_name(&folder).to_string()),
         };
         if !self.shared.caps_of(e.account).server_folders {
-            let key = format!("{account}\0{}\0{:010}", e.server_folder, e.uid);
-            self.shared
-                .lock_store()
-                .put(LOCAL_MOVE, &key, to.as_bytes())
-                .map_err(backend_err)?;
+            self.shared.put_local_move(
+                &self.shared.lock_store(),
+                &account,
+                &e.server_folder,
+                e.uid,
+                &to,
+            )?;
             self.shared.user_gen.fetch_add(1, Ordering::SeqCst);
             self.shared.patch(e.id, |x| x.folder = folder);
             self.shared.refresh();
@@ -3057,6 +3070,10 @@ impl MailStore for RealStore {
                 continue;
             }
             let account = self.shared.accounts[e.account].id.clone();
+            if folder == ms::Folder::Inbox {
+                let known: Vec<String> = e.message_id.iter().cloned().collect();
+                self.shared.never_rule(&account, &known);
+            }
             let validity = self
                 .shared
                 .validity(&account, &e.server_folder)

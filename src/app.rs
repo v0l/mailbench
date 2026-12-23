@@ -815,6 +815,63 @@ pub struct App {
 
 const NARROW_BELOW: f32 = 700.0;
 
+fn any_in(accounts: &[AccountInfo], state: SyncState) -> bool {
+    accounts.iter().any(|a| a.sync == state)
+}
+
+fn sync_line(accounts: &[AccountInfo]) -> String {
+    if any_in(accounts, SyncState::Failed) {
+        return "sync failed".into();
+    }
+    if any_in(accounts, SyncState::Syncing) {
+        return "syncing".into();
+    }
+    let oldest = accounts.iter().filter_map(|a| a.synced_at).min();
+    match oldest.and_then(|t| chrono::DateTime::from_timestamp(t, 0)) {
+        Some(t) => {
+            let t = t.with_timezone(&chrono::Local);
+            let format = if t.date_naive() == chrono::Local::now().date_naive() {
+                "synced %H:%M"
+            } else {
+                "synced %-d %b %H:%M"
+            };
+            t.format(format).to_string()
+        }
+        None => "not synced yet".into(),
+    }
+}
+
+fn and_list(names: &[&str]) -> String {
+    match names {
+        [] => "your accounts".into(),
+        [one] => one.to_string(),
+        [head @ .., last] => format!("{} and {last}", head.join(", ")),
+    }
+}
+
+fn empty_inbox(accounts: &[AccountInfo]) -> (&'static str, String) {
+    if any_in(accounts, SyncState::Failed) {
+        return (
+            "No mail here",
+            "Not every account could sync, so some mail may be missing.".into(),
+        );
+    }
+    if any_in(accounts, SyncState::Syncing) {
+        return (
+            "Checking for mail",
+            "New mail shows up here as it arrives.".into(),
+        );
+    }
+    let names: Vec<&str> = accounts.iter().map(|a| a.name.as_str()).collect();
+    (
+        "Inbox zero",
+        format!(
+            "Everything in {} is read and filed. New mail shows up here as it arrives.",
+            and_list(&names)
+        ),
+    )
+}
+
 struct DividerOutcome {
     width: u32,
     epoch: u32,
@@ -1053,7 +1110,8 @@ impl App {
         }
         let plain = ctx.input(|i| !i.modifiers.shift);
         let keys = &self.prefs.keys;
-        let table: [(K, Action); 17] = [
+        let table: [(K, Action); 18] = [
+            (keys.key_for("junk"), Action::Junk),
             (keys.key_for("next"), Action::Next),
             (K::ArrowDown, Action::Next),
             (keys.key_for("previous"), Action::Previous),
@@ -1496,6 +1554,9 @@ impl App {
                             }
                         }
                     }
+                }
+                Action::Junk if v.current.as_ref().is_some_and(|m| m.folder == Folder::Junk) => {
+                    self.move_current(&v, Folder::Inbox, "Marked not junk", whole)
                 }
                 Action::Junk => self.move_current(&v, Folder::Junk, "Moved to junk", whole),
                 Action::Trash if self.folder == Folder::Trash => {
@@ -2018,7 +2079,7 @@ impl App {
         let folder_before = self.folder.clone();
         self.header(ui, &accounts, failed, &mut actions);
         if !self.narrow {
-            self.hint_bar(ui);
+            self.hint_bar(ui, &accounts);
         }
         if self.narrow {
             self.show_narrow(ui, &v, &accounts, &mut actions);
@@ -2285,13 +2346,14 @@ impl App {
             });
     }
 
-    fn hint_bar(&self, ui: &mut Ui) {
+    fn hint_bar(&self, ui: &mut Ui, accounts: &[AccountInfo]) {
         egui::Panel::bottom("foot")
             .frame(footer_frame())
             .show(ui, |ui| {
+                let sync = sync_line(self.scoped(accounts));
                 let (text, tint) = match &self.notice {
                     Some(n) => (n.as_str(), READOUT),
-                    None => ("synced 09:41", TRACE),
+                    None => (sync.as_str(), TRACE),
                 };
                 let count = self.marked.len().to_string();
                 let mut items: Vec<(String, String)> = Vec::new();
@@ -3356,7 +3418,7 @@ impl App {
                         egui::Frame::NONE
                             .inner_margin(Margin::symmetric(8, 0))
                             .show(ui, |ui| {
-                                fault_card(ui, &a.name, &a.address);
+                                fault_card(ui, a);
                             });
                         ui.add_space(8.0);
                         break;
@@ -3364,14 +3426,20 @@ impl App {
                 }
                 if v.total == 0 {
                     self.rendered_rows = 0;
-                    self.empty_list(ui);
+                    self.empty_list(ui, accounts);
                     return;
                 }
                 self.rows(ui, v, accounts, actions);
             });
     }
 
-    fn empty_list(&self, ui: &mut Ui) {
+    fn scoped<'a>(&self, accounts: &'a [AccountInfo]) -> &'a [AccountInfo] {
+        self.account
+            .and_then(|i| accounts.get(i..=i))
+            .unwrap_or(accounts)
+    }
+
+    fn empty_list(&self, ui: &mut Ui, accounts: &[AccountInfo]) {
         let filtered = !self.search.is_empty() || self.filter != Filter::All;
         if filtered {
             empty_state(
@@ -3381,10 +3449,11 @@ impl App {
                 &[("Esc", "clear"), ("/", "search")],
             );
         } else if self.folder == Folder::Inbox {
+            let (headline, detail) = empty_inbox(self.scoped(accounts));
             empty_state(
                 ui,
-                "Inbox zero",
-                "Everything in kestrel, home and lists is read and filed. New mail shows up here as it arrives.",
+                headline,
+                &detail,
                 &[("g a", "go to archive"), ("c", "compose")],
             );
         } else {
