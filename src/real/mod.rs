@@ -355,6 +355,7 @@ pub(crate) struct Shared {
     reader: Option<Mutex<Store>>,
     pub accounts: Vec<AccountMeta>,
     states: Mutex<Vec<(SyncState, Option<String>)>>,
+    synced_at: Mutex<Vec<Option<i64>>>,
     ctx: Mutex<Option<egui::Context>>,
     pub stop: AtomicBool,
     generation: AtomicU64,
@@ -593,6 +594,9 @@ impl Shared {
     }
 
     pub fn set_state(&self, index: usize, state: SyncState, detail: Option<String>) {
+        if state == SyncState::Idle {
+            lock(&self.synced_at)[index] = Some(now());
+        }
         lock(&self.states)[index] = (state, detail);
     }
 
@@ -2092,6 +2096,7 @@ impl RealStore {
             reader,
             store: Mutex::new(store),
             states: Mutex::new(vec![(SyncState::Syncing, None); metas.len()]),
+            synced_at: Mutex::new(vec![None; metas.len()]),
             accounts: metas,
             ctx: Mutex::new(None),
             stop: AtomicBool::new(false),
@@ -2428,6 +2433,7 @@ impl MailStore for RealStore {
                     address: a.address.clone(),
                     unread: c.inbox_unread.get(i).copied().unwrap_or(0),
                     sync: states[i].0,
+                    synced_at: lock(&self.shared.synced_at)[i],
                     detail: states[i].1.clone(),
                     send_failed: c
                         .entries
