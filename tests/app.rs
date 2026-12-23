@@ -355,6 +355,41 @@ fn c_opens_the_composer_and_reply_prefills() {
 }
 
 #[test]
+fn compose_focuses_the_to_field_so_typing_lands_there() {
+    let mut h = harness(FakeStore::concept());
+    open_blank_composer(&mut h);
+    assert_eq!(h.state().1.draft.as_ref().unwrap().to_input, "");
+    assert!(h.get_by_label("name or address").is_focused());
+    assert_eq!(h.state().1.draft.as_ref().unwrap().to_input, "");
+    h.event(egui::Event::Text("bob@example.test".into()));
+    h.run();
+    assert_eq!(h.state().1.draft.as_ref().unwrap().to_input, "bob@example.test");
+}
+
+#[test]
+fn forward_focuses_the_to_field_and_reply_focuses_the_body() {
+    let mut h = harness(FakeStore::concept());
+    h.key_press(egui::Key::F);
+    h.run();
+    h.run();
+    assert!(h.state().1.draft.is_some());
+    assert_eq!(h.state().1.draft.as_ref().unwrap().to_input, "");
+    assert!(h.get_by_label("name or address").is_focused());
+    h.get_by_label("discard").click();
+    h.run();
+    h.run();
+    h.key_press(egui::Key::R);
+    h.run();
+    h.run();
+    assert!(h.get_by_label("message body").is_focused());
+    let before = h.state().1.draft.as_ref().unwrap().body.clone();
+    assert!(!before.ends_with('r'), "opening key leaked into the body: {before:?}");
+    h.event(egui::Event::Text("hello".into()));
+    h.run();
+    assert!(h.state().1.draft.as_ref().unwrap().body.ends_with("hello"));
+}
+
+#[test]
 fn sending_a_reply_files_it_in_sent() {
     let mut h = harness(FakeStore::concept());
     h.key_press(egui::Key::R);
@@ -617,6 +652,65 @@ fn dwell_of(h: &Harness<'static, (bool, App)>) -> std::time::Duration {
 
 fn is_unread(app: &App, id: MessageId) -> bool {
     app.store.get(id).unwrap().summary.unread
+}
+
+fn deliver(app: &mut App) -> MessageId {
+    let id = app
+        .store
+        .append(
+            Folder::Inbox,
+            Outgoing {
+                subject: "Just arrived".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let unread = FlagChange {
+        unread: Some(true),
+        flagged: None,
+    };
+    app.store.set_flags(id, unread).unwrap();
+    id
+}
+
+fn selected_id(app: &App) -> MessageId {
+    app.store.list(&app.query(), app.selected, 1).items[0].id
+}
+
+#[test]
+fn arriving_mail_keeps_the_selection_and_stays_unread() {
+    let mut h = harness(FakeStore::concept());
+    let was = selected_id(&h.state().1);
+    let id = deliver(&mut h.state_mut().1);
+    h.run();
+    let dwell = dwell_of(&h);
+    common::run_for(&mut h, dwell * 2);
+    assert_eq!(selected_id(&h.state().1), was);
+    assert!(is_unread(&h.state().1, id));
+}
+
+#[test]
+fn mail_into_an_empty_inbox_stays_unread() {
+    let mut h = harness(FakeStore::empty());
+    let id = deliver(&mut h.state_mut().1);
+    h.run();
+    let dwell = dwell_of(&h);
+    common::run_for(&mut h, dwell * 2);
+    assert!(is_unread(&h.state().1, id));
+}
+
+#[test]
+fn an_unfocused_window_marks_nothing_read() {
+    let mut h = harness(FakeStore::concept());
+    let (i, id, _) = unread_row(&h.state().1);
+    h.state_mut().1.selected = i - 1;
+    h.run();
+    h.key_press(egui::Key::J);
+    h.run();
+    h.input_mut().focused = false;
+    let dwell = dwell_of(&h);
+    common::run_for(&mut h, dwell * 2);
+    assert!(is_unread(&h.state().1, id));
 }
 
 #[test]
