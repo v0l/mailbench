@@ -348,6 +348,33 @@ async fn smtp_rejects_message_without_recipients() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_flag_change_elsewhere_is_not_listed_as_a_message() {
+    if !common::greenmail() {
+        return;
+    }
+    let name = user();
+    let mut other = imap(&name);
+    other
+        .append("INBOX", b"Subject: first\r\n\r\nfirst body\r\n")
+        .await
+        .unwrap();
+    let uid = other.search("INBOX", "ALL").await.unwrap()[0];
+    let mut held = imap(&name);
+    held.fetch("INBOX", uid).await.unwrap();
+    let seen = Flags {
+        seen: true,
+        ..Default::default()
+    };
+    other
+        .set_flags("INBOX", &[uid], &FlagUpdate::Add(seen))
+        .await
+        .unwrap();
+    let summaries = held.fetch_summaries("INBOX", &[uid]).await.unwrap();
+    let subjects: Vec<_> = summaries.iter().map(|m| m.subject.as_deref()).collect();
+    assert_eq!(subjects, vec![Some("first")]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn inline_image_arrives_as_related_part_with_matching_content_id() {
     if !common::greenmail() {
         return;

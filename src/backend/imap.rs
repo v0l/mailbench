@@ -55,9 +55,20 @@ impl AsyncRead for Stream {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
-        match self.get_mut() {
+        let room = buf.remaining();
+        let filled = buf.filled().len();
+        let read = match self.get_mut() {
             Stream::Plain(s) => Pin::new(s).poll_read(cx, buf),
             Stream::Tls(s) => Pin::new(s.as_mut()).poll_read(cx, buf),
+        };
+        match read {
+            Poll::Ready(Ok(())) if room > 0 && buf.filled().len() == filled => {
+                Poll::Ready(Err(std::io::Error::new(
+                    std::io::ErrorKind::ConnectionAborted,
+                    "the server closed the connection",
+                )))
+            }
+            other => other,
         }
     }
 }
@@ -598,6 +609,7 @@ impl Backend for ImapBackend {
                 let fetches: Vec<Fetch> = stream.try_collect().await?;
                 let mut out: Vec<MessageSummary> = fetches
                     .iter()
+                    .filter(|f| f.header().is_some())
                     .filter_map(|f| {
                         Some(summarize(
                             f.uid?,
@@ -661,8 +673,8 @@ impl Backend for ImapBackend {
                     .await?;
                 fetches
                     .iter()
-                    .find(|f| f.uid == Some(uid))
-                    .and_then(|f| f.body().map(<[u8]>::to_vec))
+                    .filter(|f| f.uid == Some(uid))
+                    .find_map(|f| f.body().map(<[u8]>::to_vec))
                     .ok_or_else(|| BackendError::Protocol(format!("message {uid} not found")))
             })
         )
