@@ -57,17 +57,14 @@ fn open(data: &Path) -> RealStore {
 
 fn suggested(real: &RealStore, text: &str) -> Vec<(String, String)> {
     let start = Instant::now();
-    loop {
-        let found: Vec<_> = real
-            .suggest(text, 10)
-            .into_iter()
-            .map(|c| (c.name, c.address))
-            .collect();
-        if !found.is_empty() || start.elapsed() > Duration::from_secs(3) {
-            return found;
-        }
-        std::thread::sleep(Duration::from_millis(20));
+    while !real.settled() {
+        assert!(start.elapsed() < Duration::from_secs(30), "never settled");
+        std::thread::yield_now();
     }
+    real.suggest(text, 10)
+        .into_iter()
+        .map(|c| (c.name, c.address))
+        .collect()
 }
 
 fn pair(name: &str, address: &str) -> (String, String) {
