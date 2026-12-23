@@ -1131,6 +1131,8 @@ impl Shared {
             notice,
             Box::new(move || {
                 *lock(&shared.focus) = Some(focus);
+                #[cfg(not(target_os = "android"))]
+                crate::background::signal(crate::background::Signal::Open);
                 if let Some(ctx) = lock(&shared.ctx).as_ref() {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                     ctx.request_repaint();

@@ -6,6 +6,9 @@ pub(crate) mod android_bridge;
 pub mod app;
 pub mod attach;
 pub mod autodetect;
+pub mod autostart;
+#[cfg(not(target_os = "android"))]
+pub mod background;
 pub mod avatar;
 pub mod backend;
 pub mod chat;

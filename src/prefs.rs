@@ -541,7 +541,28 @@ impl Density {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+fn on() -> bool {
+    true
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs {
+            theme: Default::default(),
+            density: Default::default(),
+            bodies: Default::default(),
+            reading: Default::default(),
+            keys: Default::default(),
+            layout: Default::default(),
+            plain_text_only: false,
+            developer_chat: false,
+            start_at_login: false,
+            close_to_tray: on(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Prefs {
     #[serde(default)]
     pub theme: Theme,
@@ -559,6 +580,10 @@ pub struct Prefs {
     pub plain_text_only: bool,
     #[serde(default)]
     pub developer_chat: bool,
+    #[serde(default)]
+    pub start_at_login: bool,
+    #[serde(default = "on")]
+    pub close_to_tray: bool,
 }
 
 pub fn load(store: &Store) -> Prefs {

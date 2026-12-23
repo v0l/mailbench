@@ -156,6 +156,27 @@ impl Panels {
         self.reading(ui);
         ui.add_space(8.0);
         self.keyboard(ui);
+        #[cfg(not(target_os = "android"))]
+        {
+            ui.add_space(8.0);
+            self.startup(ui);
+        }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    fn startup(&mut self, ui: &mut Ui) {
+        section(ui, "startup", "running in the background", |ui| {
+            ui.checkbox(&mut self.prefs.start_at_login, "start at login");
+            hint(
+                ui,
+                "Starts mailbench when you log in, so mail and notifications arrive. Without keychain unlock it waits for your password.",
+            );
+            ui.checkbox(&mut self.prefs.close_to_tray, "close to tray");
+            hint(
+                ui,
+                "Closing the window keeps mail arriving. Quit from the tray icon. Without a system tray, closing quits.",
+            );
+        });
     }
 
     pub fn mail(&mut self, ui: &mut Ui, store: &Store, accounts: &[AccountConfig]) {
@@ -173,13 +194,16 @@ impl Panels {
     pub fn flush(&mut self, store: &Store) -> Outcome {
         let mut out = Outcome::default();
         if self.prefs != self.saved {
-            match prefs::save(store, &self.prefs) {
+            match crate::autostart::save_prefs(store, &self.prefs) {
                 Ok(()) => {
                     out.bodies_changed = self.prefs.bodies != self.saved.bodies;
                     out.prefs_changed = true;
                     self.saved = self.prefs.clone();
                 }
-                Err(e) => self.note = Some((false, format!("Could not save settings: {e}"))),
+                Err(e) => {
+                    self.prefs.start_at_login = self.saved.start_at_login;
+                    self.note = Some((false, format!("Could not save settings: {e}")));
+                }
             }
         }
         out

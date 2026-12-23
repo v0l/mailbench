@@ -1973,6 +1973,13 @@ impl App {
         }
     }
 
+    pub fn forget_window(&mut self) {
+        self.applied_theme = None;
+        self.previews = None;
+        self.thumbs.clear();
+        self.avatar_textures.clear();
+    }
+
     pub fn apply_theme(&mut self, ctx: &egui::Context) {
         if self.applied_theme != Some(self.prefs.theme) {
             ctx.set_theme(self.prefs.theme.preference());
