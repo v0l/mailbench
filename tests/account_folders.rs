@@ -7,6 +7,8 @@ use mailbench::real::{AccountSetup, RealStore};
 use mailbench::store::{KdfParams, Store, Unlock};
 use std::time::{Duration, Instant};
 
+mod common;
+
 struct Offline;
 
 #[async_trait::async_trait]
@@ -126,6 +128,7 @@ fn open() -> (Harness<'static, State>, tempfile::TempDir) {
     let real = RealStore::open(store, vec![setup("imap", "mail"), setup("nostr", "dms")]);
     let app = App::with_store(Box::new(real));
     let mut h = Harness::builder()
+        .renderer(common::quiet_renderer())
         .with_size(egui::vec2(1280.0, 800.0))
         .with_pixels_per_point(1.0)
         .build_ui_state(

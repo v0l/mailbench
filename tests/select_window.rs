@@ -7,6 +7,8 @@ use mailbench::store::{KdfParams, Store};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
+mod common;
+
 const UNREAD: u32 = 6;
 
 struct Offline;
@@ -78,7 +80,7 @@ fn walk(size: egui::Vec2, shot: &str) {
     let mut h = Harness::builder()
         .with_size(size)
         .with_pixels_per_point(1.0)
-        .wgpu()
+        .renderer(common::quiet_renderer())
         .build_ui_state(
             |ui, (ready, app): &mut (bool, App)| {
                 if !*ready {

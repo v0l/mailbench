@@ -93,6 +93,7 @@ fn boot(size: egui::Vec2) -> Rig {
         Some(KdfParams::fast()),
     );
     let mut h = Harness::builder()
+        .renderer(common::quiet_renderer())
         .with_size(size)
         .with_pixels_per_point(1.0)
         .build_ui_state(

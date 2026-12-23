@@ -8,23 +8,11 @@ use mailbench::mailstore::*;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-fn quiet_renderer() -> egui_kittest::LazyRenderer {
-    static CREATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    egui_kittest::LazyRenderer::new(|| {
-        let _guard = CREATE.lock().unwrap_or_else(|e| e.into_inner());
-        let mut setup = egui_kittest::wgpu::default_wgpu_setup();
-        if let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut setup {
-            create.instance_descriptor.flags = eframe::egui_wgpu::wgpu::InstanceFlags::empty();
-        }
-        egui_kittest::wgpu::WgpuTestRenderer::from_setup(setup)
-    })
-}
-
 fn harness(size: egui::Vec2) -> Harness<'static, (bool, App)> {
     let mut app = App::with_store(Box::new(FakeStore::concept()));
     app.selected = 0;
     let mut h = Harness::builder()
-        .renderer(quiet_renderer())
+        .renderer(common::quiet_renderer())
         .with_size(size)
         .with_pixels_per_point(1.0)
         .build_ui_state(

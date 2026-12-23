@@ -20,18 +20,6 @@ fn face() -> Vec<u8> {
     out
 }
 
-fn quiet_renderer() -> egui_kittest::LazyRenderer {
-    static CREATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    egui_kittest::LazyRenderer::new(|| {
-        let _guard = CREATE.lock().unwrap_or_else(|e| e.into_inner());
-        let mut setup = egui_kittest::wgpu::default_wgpu_setup();
-        if let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut setup {
-            create.instance_descriptor.flags = eframe::egui_wgpu::wgpu::InstanceFlags::empty();
-        }
-        egui_kittest::wgpu::WgpuTestRenderer::from_setup(setup)
-    })
-}
-
 fn harness(
     store: FakeStore,
     size: egui::Vec2,
@@ -42,7 +30,7 @@ fn harness(
     app.prefs.reading.avatars = avatars;
     app.prefs.reading.remote_images = policy;
     let mut h = Harness::builder()
-        .renderer(quiet_renderer())
+        .renderer(common::quiet_renderer())
         .with_size(size)
         .with_pixels_per_point(1.0)
         .build_ui_state(

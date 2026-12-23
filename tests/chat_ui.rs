@@ -33,6 +33,7 @@ fn rig_with(
     app.chats = Some(view);
     app.open_chats();
     let mut h = Harness::builder()
+        .renderer(common::quiet_renderer())
         .with_size(size)
         .with_pixels_per_point(1.0)
         .build_ui_state(
@@ -57,10 +58,12 @@ fn rig_with(
 }
 
 fn dummy() -> H {
-    Harness::builder().build_ui_state(
-        |_, _: &mut (bool, App)| {},
-        (false, App::with_store(Box::new(FakeStore::concept()))),
-    )
+    Harness::builder()
+        .renderer(common::quiet_renderer())
+        .build_ui_state(
+            |_, _: &mut (bool, App)| {},
+            (false, App::with_store(Box::new(FakeStore::concept()))),
+        )
 }
 
 fn settle(h: &mut H) {
@@ -644,18 +647,21 @@ fn the_setting_off_hides_all_chat_ui_and_the_key() {
     let mut app = App::with_store(Box::new(FakeStore::concept()));
     app.open_chats();
     assert!(!app.chats_open && app.chats.is_none());
-    let mut h = Harness::builder().with_size(wide()).build_ui_state(
-        |ui, (ready, app): &mut (bool, App)| {
-            if !*ready {
-                mailbench::kit::setup(ui.ctx());
-                *ready = true;
-                ui.ctx().request_repaint();
-                return;
-            }
-            app.show(ui);
-        },
-        (false, app),
-    );
+    let mut h = Harness::builder()
+        .renderer(common::quiet_renderer())
+        .with_size(wide())
+        .build_ui_state(
+            |ui, (ready, app): &mut (bool, App)| {
+                if !*ready {
+                    mailbench::kit::setup(ui.ctx());
+                    *ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                app.show(ui);
+            },
+            (false, app),
+        );
     h.run_steps(4);
     assert!(h.query_by_label("open chats").is_none());
     h.key_press(egui::Key::T);
@@ -668,18 +674,21 @@ fn the_sidebar_lists_chats_with_the_unread_count_when_the_setting_is_on() {
     let mut app = App::with_store(Box::new(FakeStore::concept()));
     app.prefs.developer_chat = true;
     app.chat_opener = Some(Box::new(|| Some(ChatView::demo())));
-    let mut h = Harness::builder().with_size(wide()).build_ui_state(
-        |ui, (ready, app): &mut (bool, App)| {
-            if !*ready {
-                mailbench::kit::setup(ui.ctx());
-                *ready = true;
-                ui.ctx().request_repaint();
-                return;
-            }
-            app.show(ui);
-        },
-        (false, app),
-    );
+    let mut h = Harness::builder()
+        .renderer(common::quiet_renderer())
+        .with_size(wide())
+        .build_ui_state(
+            |ui, (ready, app): &mut (bool, App)| {
+                if !*ready {
+                    mailbench::kit::setup(ui.ctx());
+                    *ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                app.show(ui);
+            },
+            (false, app),
+        );
     h.run_steps(4);
     h.get_by_label("open chats").click();
     h.run_steps(4);
@@ -714,18 +723,21 @@ fn the_sidebar_chats_entry_opens_chats_at_phone_width_and_back_returns_to_mail()
     app.prefs.developer_chat = true;
     app.chat_opener = Some(Box::new(|| Some(ChatView::demo())));
     app.folders_open = true;
-    let mut h = Harness::builder().with_size(phone()).build_ui_state(
-        |ui, (ready, app): &mut (bool, App)| {
-            if !*ready {
-                mailbench::kit::setup(ui.ctx());
-                *ready = true;
-                ui.ctx().request_repaint();
-                return;
-            }
-            app.show(ui);
-        },
-        (false, app),
-    );
+    let mut h = Harness::builder()
+        .renderer(common::quiet_renderer())
+        .with_size(phone())
+        .build_ui_state(
+            |ui, (ready, app): &mut (bool, App)| {
+                if !*ready {
+                    mailbench::kit::setup(ui.ctx());
+                    *ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                app.show(ui);
+            },
+            (false, app),
+        );
     h.run_steps(4);
     let entry = h.get_by_label("open chats").rect();
     assert!(entry.height() >= 44.0, "{entry:?}");

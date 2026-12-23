@@ -90,38 +90,8 @@ fn harness(shell: Shell) -> Harness<'static, State> {
     harness_sized(shell, egui::vec2(1280.0, 800.0))
 }
 
-fn software_setup() -> eframe::egui_wgpu::WgpuSetup {
-    use eframe::egui_wgpu::{WgpuSetup, wgpu};
-    static SHARED: std::sync::OnceLock<eframe::egui_wgpu::WgpuSetupExisting> =
-        std::sync::OnceLock::new();
-    let existing = SHARED.get_or_init(|| {
-        let WgpuSetup::CreateNew(mut create) = egui_kittest::wgpu::default_wgpu_setup() else {
-            unreachable!()
-        };
-        create.instance_descriptor.backends = wgpu::Backends::VULKAN;
-        create.native_adapter_selector = Some(Arc::new(|adapters, _| {
-            adapters
-                .iter()
-                .find(|a| a.get_info().device_type == wgpu::DeviceType::Cpu)
-                .cloned()
-                .ok_or_else(|| "no software adapter".to_owned())
-        }));
-        let state = egui_kittest::wgpu::create_render_state(
-            WgpuSetup::CreateNew(create),
-            eframe::egui_wgpu::RendererOptions::PREDICTABLE,
-        );
-        eframe::egui_wgpu::WgpuSetupExisting {
-            instance: state.instance.clone(),
-            adapter: state.adapter.clone(),
-            device: state.device.clone(),
-            queue: state.queue.clone(),
-        }
-    });
-    WgpuSetup::Existing(existing.clone())
-}
-
 fn gpu_builder<S>() -> egui_kittest::HarnessBuilder<S> {
-    Harness::builder().wgpu_setup(software_setup())
+    Harness::builder().renderer(common::quiet_renderer())
 }
 
 fn harness_sized(shell: Shell, size: egui::Vec2) -> Harness<'static, State> {

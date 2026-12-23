@@ -475,6 +475,7 @@ fn kittest_formatted_message_reaches_the_server_with_both_parts() {
     let real = open(&me, &dir);
     let app = mailbench::app::App::with_store(Box::new(real));
     let mut h = Harness::builder()
+        .renderer(common::quiet_renderer())
         .with_size(egui::vec2(1280.0, 800.0))
         .with_pixels_per_point(1.0)
         .build_ui_state(
@@ -559,6 +560,7 @@ fn kittest_reply_through_the_composer_reaches_the_server_quoted() {
     let real = open(&me, &dir);
     let app = mailbench::app::App::with_store(Box::new(real));
     let mut h = Harness::builder()
+        .renderer(common::quiet_renderer())
         .with_size(egui::vec2(1280.0, 800.0))
         .with_pixels_per_point(1.0)
         .build_ui_state(

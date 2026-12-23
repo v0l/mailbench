@@ -15,6 +15,45 @@ fn image(key: &str) -> &'static str {
         .unwrap_or_else(|| panic!("no image {key} in tests/fixtures/images.env"))
 }
 
+fn quiet_setup() -> eframe::egui_wgpu::WgpuSetup {
+    use eframe::egui_wgpu::{WgpuSetup, WgpuSetupExisting, wgpu};
+    static SHARED: OnceLock<WgpuSetupExisting> = OnceLock::new();
+    let existing = SHARED.get_or_init(|| {
+        let WgpuSetup::CreateNew(mut create) = egui_kittest::wgpu::default_wgpu_setup() else {
+            unreachable!()
+        };
+        create.instance_descriptor.flags = wgpu::InstanceFlags::empty();
+        if cfg!(target_os = "linux") {
+            create.instance_descriptor.backends = wgpu::Backends::VULKAN;
+        }
+        create.native_adapter_selector = Some(std::sync::Arc::new(|adapters, _| {
+            adapters
+                .iter()
+                .find(|a| a.get_info().device_type == wgpu::DeviceType::Cpu)
+                .or_else(|| adapters.first())
+                .cloned()
+                .ok_or_else(|| "no adapter".to_owned())
+        }));
+        let state = egui_kittest::wgpu::create_render_state(
+            WgpuSetup::CreateNew(create),
+            eframe::egui_wgpu::RendererOptions::PREDICTABLE,
+        );
+        WgpuSetupExisting {
+            instance: state.instance.clone(),
+            adapter: state.adapter.clone(),
+            device: state.device.clone(),
+            queue: state.queue.clone(),
+        }
+    });
+    WgpuSetup::Existing(existing.clone())
+}
+
+pub fn quiet_renderer() -> egui_kittest::LazyRenderer {
+    egui_kittest::LazyRenderer::new(|| {
+        egui_kittest::wgpu::WgpuTestRenderer::from_setup(quiet_setup())
+    })
+}
+
 pub fn screens_dir() -> std::path::PathBuf {
     let d = std::env::var_os("SCREENS_DIR")
         .map(std::path::PathBuf::from)

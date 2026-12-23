@@ -54,6 +54,7 @@ fn setup(name: &str) -> AccountSetup {
 fn harness(store: RealStore) -> Harness<'static, State> {
     let app = App::with_store(Box::new(store));
     Harness::builder()
+        .renderer(common::quiet_renderer())
         .with_size(egui::vec2(1280.0, 800.0))
         .with_pixels_per_point(1.0)
         .build_ui_state(
