@@ -50,6 +50,7 @@ mailbench unread <id>...
 mailbench snooze <id>... --hours 4
 mailbench mark-all-read --folder inbox
 mailbench sync
+mailbench contacts import THUNDERBIRD_PROFILE_DIR
 ```
 
 Ids can be given together, so one command moves a whole set. Nothing is deleted. Archive, snooze, flag and read state changes are the only writes besides sending. Run `mark-all-read` only when the user asked for it.
