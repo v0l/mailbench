@@ -774,10 +774,7 @@ impl MailTools {
 }
 
 pub(super) fn store_error(e: StoreError) -> String {
-    match e {
-        StoreError::NotFound => "not found".into(),
-        StoreError::Backend(m) => m,
-    }
+    e.to_string()
 }
 
 pub fn read_tool_definitions() -> Vec<Value> {

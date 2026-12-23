@@ -24,9 +24,17 @@ pub use types::*;
 use async_trait::async_trait;
 use tokio::sync::mpsc::UnboundedReceiver;
 
+pub fn is_mail_address(text: &str) -> bool {
+    text.parse::<lettre::Address>().is_ok()
+}
+
 #[async_trait]
 pub trait Backend: Send {
     fn kind(&self) -> &'static str;
+
+    fn recipient_check(&self) -> fn(&str) -> bool {
+        is_mail_address
+    }
 
     fn fork(&self) -> Option<Box<dyn Backend>> {
         None
@@ -173,6 +181,10 @@ pub struct Account {
 impl Backend for Account {
     fn kind(&self) -> &'static str {
         self.mail.kind()
+    }
+
+    fn recipient_check(&self) -> fn(&str) -> bool {
+        self.outbound.recipient_check()
     }
 
     fn fork(&self) -> Option<Box<dyn Backend>> {

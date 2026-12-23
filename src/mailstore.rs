@@ -381,6 +381,15 @@ pub enum StoreError {
     Backend(String),
 }
 
+impl std::fmt::Display for StoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StoreError::NotFound => f.write_str("not found"),
+            StoreError::Backend(message) => f.write_str(message),
+        }
+    }
+}
+
 pub trait MailStore {
     fn attach(&self, _ctx: &egui::Context) {}
     fn accounts(&self) -> Vec<AccountInfo>;

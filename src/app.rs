@@ -178,6 +178,7 @@ pub struct Draft {
     pub bcc: String,
     pub agent: bool,
     pub signature: String,
+    refused: Option<(String, String)>,
     fingerprint: u64,
     changed_at: Option<std::time::Instant>,
 }
@@ -282,6 +283,7 @@ impl Draft {
             bcc: String::new(),
             agent: false,
             signature: String::new(),
+            refused: None,
             fingerprint: 0,
             changed_at: None,
         }
@@ -442,6 +444,17 @@ impl Draft {
         let mut all = split_recipients(list);
         all.extend(split_recipients(input));
         all.join(", ")
+    }
+
+    fn addressed(&self) -> String {
+        format!("{}\n{}\n{}", self.to, self.cc, self.bcc)
+    }
+
+    fn refusal(&self) -> Option<&str> {
+        self.refused
+            .as_ref()
+            .filter(|(addressed, _)| *addressed == self.addressed())
+            .map(|(_, why)| why.as_str())
     }
 
     pub fn commit_inputs(&mut self) {
@@ -3562,7 +3575,7 @@ impl App {
                 });
             }
             Err(e) => {
-                self.notice = Some(format!("Could not send: {e:?}"));
+                d.refused = Some((d.addressed(), format!("Could not send: {e}")));
                 self.draft = Some(d);
             }
         }
@@ -3894,6 +3907,10 @@ impl App {
                             draft.attachments.remove(i);
                         }
                     });
+                    ui.add_space(4.0);
+                }
+                if let Some(why) = draft.refusal() {
+                    ui.add(egui::Label::new(egui::RichText::new(why).color(FAULT)).wrap());
                     ui.add_space(4.0);
                 }
                 ui.horizontal(|ui| {
