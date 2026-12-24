@@ -62,13 +62,20 @@ fn users(prefix: &str) -> (String, String) {
     (me, peer)
 }
 
-fn open(me: &str, dir: &tempfile::TempDir) -> RealStore {
-    let store = Store::create(
+fn new_store(dir: &tempfile::TempDir) -> Store {
+    Store::create(
         &dir.path().join("mail.db"),
         None,
         Some(("pw", KdfParams::fast())),
     )
-    .unwrap();
+    .unwrap()
+}
+
+fn open(me: &str, dir: &tempfile::TempDir) -> RealStore {
+    open_with(me, new_store(dir))
+}
+
+fn open_with(me: &str, store: Store) -> RealStore {
     let real = RealStore::open(store, vec![account(me)]);
     real.set_send_hold(Duration::ZERO);
     real
@@ -229,6 +236,30 @@ fn mail_with_no_date_header_is_listed_by_its_received_date() {
     let subjects: Vec<_> = rows.iter().map(|r| r.subject.as_str()).collect();
     assert_eq!(subjects, vec!["undated", "old"]);
     assert_ne!(rows[0].when, "1 Jan");
+}
+
+#[test]
+fn mail_stored_with_no_date_gets_its_received_date_on_the_next_sync() {
+    if !common::greenmail() {
+        return;
+    }
+    let (me, _) = users("ru");
+    deliver(&me, b"Subject: undated\r\n\r\nbody\r\n");
+    let mut server = imap(&me);
+    let state = block_on(server.open_folder("INBOX")).unwrap();
+    let mut stored = block_on(server.fetch_summaries("INBOX", &state.uids)).unwrap();
+    stored[0].date = None;
+    let dir = tempfile::tempdir().unwrap();
+    let store = new_store(&dir);
+    let mut sink = StoreSink::new(&store, "acct", false);
+    sink.put_summaries("INBOX", &stored).unwrap();
+    sink.put_token("INBOX", &state.token).unwrap();
+
+    let real = open_with(&me, store);
+    until("the received date", || {
+        let rows = real.list(&Query::new(ms::Folder::Inbox), 0, 1).items;
+        rows.first().is_some_and(|r| r.when != "1 Jan")
+    });
 }
 
 #[test]

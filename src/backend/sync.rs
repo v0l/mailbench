@@ -10,6 +10,8 @@ pub trait SyncSink {
     fn reset_folder(&mut self, folder: &str) -> Result<()>;
     fn known_uids(&mut self, folder: &str) -> Result<Vec<u32>>;
     fn put_summaries(&mut self, folder: &str, messages: &[MessageSummary]) -> Result<()>;
+    fn undated_uids(&mut self, folder: &str) -> Result<Option<Vec<u32>>>;
+    fn put_dates(&mut self, folder: &str, messages: &[MessageSummary]) -> Result<()>;
     fn put_flags(&mut self, folder: &str, changes: &[(u32, Flags)]) -> Result<usize>;
     fn retain_uids(&mut self, folder: &str, uids: &[u32]) -> Result<()>;
     fn put_token(&mut self, folder: &str, token: &SyncToken) -> Result<()>;
@@ -109,6 +111,24 @@ async fn sync_folder_inner<S: SyncSink + ?Sized>(
     } else {
         Default::default()
     };
+    if let Some(mut undated) = sink.undated_uids(folder)? {
+        undated.retain(|u| state.uids.contains(u));
+        let mut fetched = Vec::new();
+        for chunk in undated.chunks(HEADER_BATCH) {
+            if sink.cancelled() {
+                return Err(stopped());
+            }
+            fetched.extend(backend.fetch_summaries(folder, chunk).await?);
+        }
+        sink.put_dates(folder, &fetched)?;
+        if !undated.is_empty() {
+            log::info!(
+                "folder {folder}: fetched the date of {} of {} undated messages",
+                fetched.iter().filter(|m| m.date.is_some()).count(),
+                undated.len()
+            );
+        }
+    }
     let mut missing: Vec<u32> = state
         .uids
         .iter()
