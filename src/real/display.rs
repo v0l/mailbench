@@ -173,12 +173,7 @@ pub fn envelope(raw: &[u8]) -> Envelope {
 pub fn plain_text(raw: &[u8]) -> String {
     MessageParser::default()
         .parse(raw)
-        .map(|m| {
-            m.text_bodies()
-                .map(|t| t.into_owned())
-                .collect::<Vec<_>>()
-                .join("\n\n")
-        })
+        .map(|m| crate::htmltext::message_text(&m))
         .unwrap_or_default()
 }
 
@@ -287,11 +282,7 @@ pub fn parse_body(raw: &[u8]) -> Body {
     let Some(msg) = MessageParser::default().parse(raw) else {
         return Body::default();
     };
-    let text = msg
-        .text_bodies()
-        .map(|t| t.into_owned())
-        .collect::<Vec<_>>()
-        .join("\n\n");
+    let text = crate::htmltext::message_text(&msg);
     let (paragraphs, quoted) = split_text(&text);
     let html = html_of(&msg);
     let mut inline = Vec::new();

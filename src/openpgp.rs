@@ -216,11 +216,7 @@ pub fn verify(raw: &[u8], extra_keys: &[SignedPublicKey]) -> Option<PgpStatus> {
         }
         return None;
     }
-    let text = msg
-        .text_bodies()
-        .map(|t| t.into_owned())
-        .collect::<Vec<_>>()
-        .join("\n");
+    let text = crate::htmltext::message_text(&msg);
     verify_inline(&text, &keys)
 }
 

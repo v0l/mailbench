@@ -456,6 +456,7 @@ pub(crate) fn summarize(
     flags: Flags,
     size: Option<u32>,
     header: &[u8],
+    received: Option<i64>,
 ) -> MessageSummary {
     let mut summary = MessageSummary {
         uid,
@@ -474,6 +475,7 @@ pub(crate) fn summarize(
         summary.in_reply_to = text_list(msg.in_reply_to());
         summary.references = text_list(msg.references());
     }
+    summary.date = summary.date.or(received);
     summary
 }
 
@@ -602,7 +604,7 @@ impl Backend for ImapBackend {
             "fetch_summaries",
             timed!(self, async {
                 let query = format!(
-                    "(UID FLAGS{} RFC822.SIZE {HEADER_FIELDS})",
+                    "(UID FLAGS INTERNALDATE{} RFC822.SIZE {HEADER_FIELDS})",
                     gmail_item(&caps)
                 );
                 let stream = s.uid_fetch(&set, &query).await?;
@@ -616,6 +618,7 @@ impl Backend for ImapBackend {
                             parse_fetch_flags(f),
                             f.size,
                             header_bytes(f),
+                            f.internal_date().map(|d| d.timestamp()),
                         ))
                     })
                     .collect();
@@ -927,5 +930,19 @@ mod tests {
         let old = r#"{"seen":true,"answered":false,"flagged":false,"deleted":false,"draft":false,"keywords":[]}"#;
         let flags: Flags = serde_json::from_str(old).unwrap();
         assert!(flags.labels.is_empty());
+    }
+
+    #[test]
+    fn a_message_without_a_date_header_takes_the_server_received_date() {
+        let header = b"Subject: no date\r\n\r\n";
+        let s = summarize(7, Flags::default(), None, header, Some(1_700_220_000));
+        assert_eq!(s.date, Some(1_700_220_000));
+    }
+
+    #[test]
+    fn a_date_header_wins_over_the_server_received_date() {
+        let header = b"Date: Fri, 17 Nov 2023 11:20:00 +0000\r\nSubject: dated\r\n\r\n";
+        let s = summarize(7, Flags::default(), None, header, Some(1_600_000_000));
+        assert_eq!(s.date, Some(1_700_220_000));
     }
 }
