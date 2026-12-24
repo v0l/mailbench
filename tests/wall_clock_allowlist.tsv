@@ -27,7 +27,6 @@ tests/common/mod.rs	std::thread::sleep(Duration::from_millis(100));	poll step in
 tests/common/mod.rs	std::thread::sleep(Duration::from_millis(300));	poll step inside a loop bounded by a deadline or a state check
 tests/crash_trace.rs	std::thread::sleep(Duration::from_millis(100));	poll step inside a loop bounded by a deadline or a state check
 tests/folder_actions.rs	std::thread::sleep(Duration::from_millis(50));	poll step inside a loop bounded by a deadline or a state check
-tests/folder_actions_greenmail.rs	std::thread::sleep(Duration::from_millis(100));	live mail server test, waits on the remote server
 tests/folders_syncing.rs	std::thread::sleep(Duration::from_millis(50));	poll step inside a loop bounded by a deadline or a state check
 tests/folders_syncing.rs	tokio::time::sleep(Duration::from_millis(20)).await;	poll step inside a loop bounded by a deadline or a state check
 tests/large_mailbox.rs	std::thread::sleep(Duration::from_millis(5));	poll step inside a loop bounded by a deadline or a state check
@@ -47,7 +46,6 @@ tests/open_perf.rs	std::thread::sleep(Duration::from_millis(500));	poll step ins
 tests/open_wipe_process.rs	match self.lines.recv_timeout(Duration::from_millis(200)) {	deadline bound of a poll or measurement, not a fixed wait
 tests/open_wipe_process.rs	std::thread::sleep(Duration::from_millis(100));	poll step inside a loop bounded by a deadline or a state check
 tests/open_wipe_process.rs	std::thread::sleep(Duration::from_millis(50));	poll step inside a loop bounded by a deadline or a state check
-tests/real_bulk.rs	std::thread::sleep(Duration::from_millis(100));	ignored live server test, waits on the remote server not on app state
 tests/real_composer.rs	std::thread::sleep(Duration::from_millis(100));	ignored live server test, waits on the remote server not on app state
 tests/real_composer.rs	std::thread::sleep(Duration::from_millis(150));	ignored live server test, waits on the remote server not on app state
 tests/real_drafts_stalwart.rs	std::thread::sleep(Duration::from_millis(150));	ignored live server test, waits on the remote server not on app state
