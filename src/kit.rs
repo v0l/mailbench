@@ -294,6 +294,7 @@ pub struct HtmlState {
     pub dark: bool,
     pub default_zoom: u32,
     pub shown_width: f32,
+    pub page_current: bool,
     pub find: Option<FindState>,
     pub selection: Option<(crate::htmlview::TextPos, crate::htmlview::TextPos)>,
     pub selection_for: Option<crate::htmlview::RenderKey>,
@@ -434,6 +435,7 @@ pub fn html_body(
         dark: state.dark,
     };
     let page = renderer.get(&key, body).or_else(|| renderer.latest_for(id));
+    state.page_current = page.as_ref().is_some_and(|p| p.key == key);
     let Some(page) = page else {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(60));
