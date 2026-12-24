@@ -11,6 +11,7 @@ const MESSAGE: &str = "message";
 const BODY: &str = "body";
 const FOLDER_IDS: &str = "folderids";
 const TOKEN: &str = "synctoken";
+const DATED: &str = "dated";
 
 pub struct StoreSink<'a> {
     store: &'a Store,
@@ -64,7 +65,7 @@ impl<'a> StoreSink<'a> {
     pub fn purge(store: &Store, account: &str) -> Result<()> {
         let prefix = format!("{account}\0");
         store.transaction(|| {
-            for kind in [FOLDERS, FOLDER_IDS, MESSAGE, BODY, TOKEN] {
+            for kind in [FOLDERS, FOLDER_IDS, MESSAGE, BODY, TOKEN, DATED] {
                 store.delete(kind, account)?;
                 store.delete_prefix(kind, &prefix)?;
             }
@@ -356,6 +357,42 @@ impl SyncSink for StoreSink<'_> {
                 self.store.put(MESSAGE, &id, &encode(m)?)?;
                 self.index(&id, &summary_text(m))?;
             }
+            Ok(())
+        })
+    }
+
+    fn undated_uids(&mut self, folder: &str) -> Result<Option<Vec<u32>>> {
+        if self
+            .store
+            .get(DATED, &self.folder_prefix(folder)?)?
+            .is_some()
+        {
+            return Ok(None);
+        }
+        Ok(Some(
+            self.messages(folder)?
+                .iter()
+                .filter(|m| m.date.is_none())
+                .map(|m| m.uid)
+                .collect(),
+        ))
+    }
+
+    fn put_dates(&mut self, folder: &str, messages: &[MessageSummary]) -> Result<()> {
+        let prefix = self.folder_prefix(folder)?;
+        self.store.transaction(|| {
+            for fetched in messages {
+                let id = format!("{prefix}{:010}", fetched.uid);
+                let Some(raw) = self.store.get(MESSAGE, &id)? else {
+                    continue;
+                };
+                let mut m: MessageSummary = decode(&raw)?;
+                if m.date.is_none() && fetched.date.is_some() {
+                    m.date = fetched.date;
+                    self.store.put(MESSAGE, &id, &encode(&m)?)?;
+                }
+            }
+            self.store.put(DATED, &prefix, &[])?;
             Ok(())
         })
     }

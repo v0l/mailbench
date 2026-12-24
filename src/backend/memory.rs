@@ -34,6 +34,14 @@ impl SyncSink for MemorySink {
             .unwrap_or_default())
     }
 
+    fn undated_uids(&mut self, _folder: &str) -> Result<Option<Vec<u32>>> {
+        Ok(None)
+    }
+
+    fn put_dates(&mut self, _folder: &str, _messages: &[MessageSummary]) -> Result<()> {
+        Ok(())
+    }
+
     fn put_summaries(&mut self, folder: &str, messages: &[MessageSummary]) -> Result<()> {
         let map = self.messages.entry(folder.to_string()).or_default();
         for m in messages {
