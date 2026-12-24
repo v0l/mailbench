@@ -1425,15 +1425,10 @@ impl Shell {
 
     fn opened(&mut self, store: Store) {
         let accounts = accounts::mail_accounts(&store);
-        if let Some(keep) = applog::keep_from_store(&store) {
-            applog::set_keep(keep);
-        }
+        applog::apply_settings(&store);
         match applog::store_key(&store) {
             Ok(key) => applog::init(key),
             Err(e) => log::warn!("the log key could not be read: {e}"),
-        }
-        if let Some(level) = applog::level_from_store(&store) {
-            applog::set_level(level);
         }
         applog::startup_block(&self.dir);
         applog::start_run(&self.dir);
