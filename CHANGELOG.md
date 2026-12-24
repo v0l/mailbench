@@ -6,6 +6,12 @@ All notable changes to mailbench are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- The CLI can delete, move and junk mail, reply to and forward a message with `send`, and save attachments.
+
+### Fixed
+- Mail removed by another client leaves the list as soon as the sync sees it.
+
 ## [0.2.1] - 2026-12-22
 
 ### Added

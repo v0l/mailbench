@@ -3,6 +3,7 @@ use super::sanitize;
 use super::tools::{Tools, definition, error_result, iso_date, text_result, with_items};
 use crate::mailstore::{
     Filter, FlagChange, Folder, MailStore, Message, MessageId, Query, StoreError, Summary,
+    move_target,
 };
 use base64::Engine;
 use serde_json::{Value, json};
@@ -125,11 +126,6 @@ fn ids_arg(args: &Value) -> Res<Vec<MessageId>> {
                 .and_then(parse_id)
         })
         .collect()
-}
-
-fn folder_named(name: &str) -> Option<Folder> {
-    let lower = name.to_lowercase();
-    Folder::UNIFIED.iter().find(|f| f.name() == lower).cloned()
 }
 
 impl MailTools {
@@ -352,7 +348,7 @@ impl MailTools {
                 .into_iter()
                 .map(|f| (f.clone(), f.name().to_string(), String::new()))
                 .collect(),
-            Some(name) => match folder_named(name) {
+            Some(name) => match Folder::named(name) {
                 Some(f) => vec![(f.clone(), f.name().to_string(), String::new())],
                 None => vec![(
                     Folder::Inbox,
@@ -728,7 +724,7 @@ impl MailTools {
         let messages = self.check_all(prefs, &ids)?;
         let mut targets = Vec::new();
         for m in &messages {
-            targets.push(self.move_target(m.summary.account, name)?);
+            targets.push(move_target(&self.store().tree(), m.summary.account, name)?);
         }
         let mut store = self.store();
         for (m, target) in messages.iter().zip(targets) {
@@ -741,29 +737,6 @@ impl MailTools {
             list.join("\n")
         );
         Ok(text_result(&text, json!({"moved": list, "folder": name})))
-    }
-
-    fn move_target(&self, account: usize, name: &str) -> Res<Folder> {
-        match folder_named(name) {
-            Some(Folder::Inbox) => Ok(Folder::Inbox),
-            Some(Folder::Archive) => Ok(Folder::Archive),
-            Some(Folder::Trash) => Ok(Folder::Trash),
-            Some(Folder::Junk) => Ok(Folder::Junk),
-            Some(_) => Err(format!("messages cannot be moved into {name}")),
-            None => {
-                let lower = name.to_lowercase();
-                self.store()
-                    .tree()
-                    .into_iter()
-                    .find(|t| {
-                        t.account == account
-                            && t.selectable
-                            && (t.path.to_lowercase() == lower || t.leaf.to_lowercase() == lower)
-                    })
-                    .map(|t| t.folder)
-                    .ok_or_else(|| format!("no folder named {name}"))
-            }
-        }
     }
 
     fn uri_id(uri: &str, kind: &str) -> Option<String> {

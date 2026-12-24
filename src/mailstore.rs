@@ -23,6 +23,11 @@ impl Folder {
         Folder::Trash,
     ];
 
+    pub fn named(name: &str) -> Option<Folder> {
+        let lower = name.to_lowercase();
+        Folder::UNIFIED.iter().find(|f| f.name() == lower).cloned()
+    }
+
     pub fn name(&self) -> &str {
         match self {
             Folder::Inbox => "inbox",
@@ -353,6 +358,17 @@ pub struct Restore {
 
 pub use crate::backend::Attachment as OutAttachment;
 
+impl From<AttachmentData> for OutAttachment {
+    fn from(a: AttachmentData) -> OutAttachment {
+        OutAttachment {
+            name: a.name,
+            mime: a.mime,
+            data: a.data.to_vec(),
+            cid: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FlagChange {
     pub unread: Option<bool>,
@@ -397,6 +413,24 @@ impl std::fmt::Display for StoreError {
         match self {
             StoreError::NotFound => f.write_str("not found"),
             StoreError::Backend(message) => f.write_str(message),
+        }
+    }
+}
+
+pub fn move_target(tree: &[TreeFolder], account: usize, name: &str) -> Result<Folder, String> {
+    match Folder::named(name) {
+        Some(f @ (Folder::Inbox | Folder::Archive | Folder::Trash | Folder::Junk)) => Ok(f),
+        Some(_) => Err(format!("messages cannot be moved into {name}")),
+        None => {
+            let lower = name.to_lowercase();
+            tree.iter()
+                .find(|t| {
+                    t.account == account
+                        && t.selectable
+                        && (t.path.to_lowercase() == lower || t.leaf.to_lowercase() == lower)
+                })
+                .map(|t| t.folder.clone())
+                .ok_or_else(|| format!("no folder named {name}"))
         }
     }
 }
