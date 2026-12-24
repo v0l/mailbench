@@ -1634,12 +1634,7 @@ impl App {
                                 .attachments(m.summary.id)
                                 .unwrap_or_default()
                                 .into_iter()
-                                .map(|a| OutAttachment {
-                                    name: a.name,
-                                    mime: a.mime,
-                                    data: a.data.to_vec(),
-                                    cid: None,
-                                })
+                                .map(OutAttachment::from)
                                 .collect()
                         } else {
                             Vec::new()

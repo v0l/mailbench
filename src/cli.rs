@@ -1,6 +1,8 @@
 use crate::accounts::{self, AccountConfig};
+use crate::app::{Draft, Reply};
 use crate::mailstore::{
-    Filter, FlagChange, Folder, MailStore, MessageId, Outgoing, Query, Summary,
+    Filter, FlagChange, Folder, MailStore, Message, MessageId, OutAttachment, Outgoing, Query,
+    Summary, move_target,
 };
 use crate::real::RealStore;
 use crate::shell::default_data_dir;
@@ -46,6 +48,15 @@ pub enum Command {
     Send(SendArgs),
     Sync,
     Archive(Ids),
+    #[command(about = "Move to trash, or with --forever remove what is already in trash")]
+    Delete(DeleteArgs),
+    #[command(name = "move", about = "Move messages into a folder")]
+    Move(MoveArgs),
+    #[command(
+        name = "save-attachments",
+        about = "Write the attachments of a message to files"
+    )]
+    SaveAttachments(SaveArgs),
     Flag(Ids),
     #[command(name = "mark-read")]
     MarkRead(Ids),
@@ -371,12 +382,32 @@ pub struct SearchArgs {
 
 #[derive(Args, Debug)]
 pub struct SendArgs {
-    #[arg(long, required = true)]
+    #[arg(long, required_unless_present_any = ["reply", "reply_all"])]
     pub to: Vec<String>,
     #[arg(long)]
     pub cc: Vec<String>,
-    #[arg(long)]
-    pub subject: String,
+    #[arg(long, required_unless_present_any = ["reply", "reply_all", "forward"])]
+    pub subject: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with_all = ["reply_all", "forward"],
+        help = "Reply to the sender of a message"
+    )]
+    pub reply: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "forward",
+        help = "Reply to everyone on a message"
+    )]
+    pub reply_all: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        help = "Forward a message with its attachments"
+    )]
+    pub forward: Option<String>,
     #[arg(
         long,
         value_name = "FILE",
@@ -387,6 +418,33 @@ pub struct SendArgs {
     pub attach: Vec<PathBuf>,
     #[arg(long, help = "Show what would be sent and send nothing")]
     pub dry_run: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct DeleteArgs {
+    #[arg(required = true)]
+    pub ids: Vec<String>,
+    #[arg(long, help = "Delete for good; only for messages in trash")]
+    pub forever: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct MoveArgs {
+    #[arg(required = true)]
+    pub ids: Vec<String>,
+    #[arg(long, help = "inbox, archive, trash, junk or a folder of the account")]
+    pub to: String,
+}
+
+#[derive(Args, Debug)]
+pub struct SaveArgs {
+    pub id: String,
+    #[arg(
+        long,
+        default_value = ".",
+        help = "Folder to write into; existing files are kept"
+    )]
+    pub dir: PathBuf,
 }
 
 #[derive(Args, Debug)]
@@ -641,11 +699,23 @@ fn search_cmd(cli: &Cli, a: &SearchArgs) -> Res<()> {
     Ok(())
 }
 
+fn loaded(real: &RealStore, id: MessageId, text: &str) -> Res<Message> {
+    let mut message = real.get(id).map_err(|_| format!("no message {text}"))?;
+    until(Duration::from_secs(30), || {
+        message = real.get(id).unwrap_or(message.clone());
+        message.body_state != crate::mailstore::BodyState::Loading
+    });
+    if message.body_state != crate::mailstore::BodyState::Ready {
+        return Err("the message body could not be fetched".into());
+    }
+    Ok(message)
+}
+
 fn read_cmd(cli: &Cli, a: &ReadArgs) -> Res<()> {
     let s = session(cli)?;
     let id = parse_id(&a.id)?;
-    let mut message = s.real.get(id).map_err(|_| format!("no message {}", a.id))?;
     if a.raw {
+        s.real.get(id).map_err(|_| format!("no message {}", a.id))?;
         let mut raw = None;
         until(Duration::from_secs(30), || {
             let _ = s.real.get(id);
@@ -658,13 +728,7 @@ fn read_cmd(cli: &Cli, a: &ReadArgs) -> Res<()> {
             .map_err(|e| e.to_string())?;
         return Ok(());
     }
-    until(Duration::from_secs(30), || {
-        message = s.real.get(id).unwrap_or(message.clone());
-        message.body_state != crate::mailstore::BodyState::Loading
-    });
-    if message.body_state != crate::mailstore::BodyState::Ready {
-        return Err("the message body could not be fetched".into());
-    }
+    let message = loaded(&s.real, id, &a.id)?;
     let body = message.paragraphs.join("\n\n");
     if a.json {
         print_json(&json!({
@@ -716,72 +780,165 @@ fn read_body(source: &Option<String>) -> Res<String> {
     }
 }
 
+impl SendArgs {
+    fn original(&self) -> Option<(&str, Reply)> {
+        [
+            (&self.reply, Reply::One),
+            (&self.reply_all, Reply::All),
+            (&self.forward, Reply::Forward),
+        ]
+        .into_iter()
+        .find_map(|(id, mode)| id.as_deref().map(|id| (id, mode)))
+    }
+}
+
+fn answer(real: &RealStore, text: &str, mode: Reply) -> Res<Outgoing> {
+    let message = loaded(real, parse_id(text)?, text)?;
+    let accounts = real.accounts();
+    let own: Vec<String> = accounts.iter().map(|a| a.address.clone()).collect();
+    let signature = accounts
+        .get(message.summary.account)
+        .map(|a| a.signature.clone())
+        .unwrap_or_default();
+    let attachments = if mode == Reply::Forward && !message.attachments.is_empty() {
+        real.attachments(message.summary.id)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(OutAttachment::from)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(Draft::reply(&message, mode, &signature, &own, attachments, None).outgoing())
+}
+
 fn send_cmd(cli: &Cli, a: &SendArgs) -> Res<()> {
-    let body = read_body(&a.body_file)?;
-    let mut attachments = Vec::new();
+    let typed = read_body(&a.body_file)?;
+    let store = open_store()?;
+    let configs = chosen(&store, &cli.account)?;
+    drop(store);
+    let mut opened = None;
+    let (config, mut message) = match a.original() {
+        None => {
+            if configs.len() > 1 && cli.account.is_none() {
+                eprintln!(
+                    "note: sending from {}; pick another with --account",
+                    configs[0].address
+                );
+            }
+            let message = Outgoing {
+                body: typed,
+                ..Default::default()
+            };
+            (&configs[0], message)
+        }
+        Some((id, mode)) => {
+            let s = session(cli)?;
+            let mut message = answer(&s.real, id, mode)?;
+            message.body = format!("{}{}", typed.trim_end(), message.body);
+            let address = s
+                .real
+                .accounts()
+                .get(message.account)
+                .map(|x| x.address.clone())
+                .ok_or("the account of that message is gone")?;
+            let config = configs
+                .iter()
+                .find(|c| c.address == address)
+                .ok_or_else(|| format!("no account for {address}"))?;
+            opened = Some(s.real);
+            (config, message)
+        }
+    };
+    if !a.to.is_empty() {
+        message.to = a.to.join(", ");
+    }
+    if !a.cc.is_empty() {
+        message.cc = Draft::recipients(&message.cc, &a.cc.join(", "));
+    }
+    if let Some(subject) = &a.subject {
+        message.subject = subject.clone();
+    }
     for path in &a.attach {
         let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "attachment".into());
-        attachments.push(crate::backend::Attachment {
+        message.attachments.push(OutAttachment {
             name,
             mime: "application/octet-stream".into(),
             data,
             cid: None,
         });
     }
-    let store = open_store()?;
-    let configs = chosen(&store, &cli.account)?;
-    drop(store);
-    if configs.len() > 1 && cli.account.is_none() {
-        eprintln!(
-            "note: sending from {}; pick another with --account",
-            configs[0].address
-        );
-    }
-    let from = configs[0].address.clone();
+    let from = config.address.clone();
     if matches!(
-        configs[0].credential,
+        config.credential,
         accounts::Credential::Nostr { .. } | accounts::Credential::NostrBunker { .. }
-    ) && !attachments.is_empty()
+    ) && !message.attachments.is_empty()
     {
         return Err("nostr accounts cannot send attachments yet".into());
     }
     if a.dry_run {
         println!(
             "From: {from}\nTo: {}\nSubject: {}\nAttachments: {}\nBytes: {}",
-            a.to.join(", "),
-            a.subject,
-            attachments.len(),
-            body.len()
+            message.to,
+            message.subject,
+            message.attachments.len(),
+            message.body.len()
         );
         return Ok(());
     }
-    let mut s = session(&Cli {
-        demo: false,
-        background: false,
-        account: Some(configs[0].id.clone()),
-        mailto: None,
-        command: None,
-    })?;
-    let message = Outgoing {
-        account: 0,
-        to: a.to.join(", "),
-        cc: a.cc.join(", "),
-        subject: a.subject.clone(),
-        body,
-        attachments,
-        ..Default::default()
+    let mut real = match opened {
+        Some(real) => real,
+        None => {
+            session(&Cli {
+                demo: false,
+                background: false,
+                account: Some(config.id.clone()),
+                mailto: None,
+                command: None,
+            })?
+            .real
+        }
     };
-    s.real
-        .append(Folder::Sent, message)
+    real.append(Folder::Sent, message)
         .map_err(|e| e.to_string())?;
-    if !until(SETTLE, || s.real.pending() == 0) {
+    if !until(SETTLE, || real.pending() == 0) {
         return Err("the message is queued but the server did not take it; it will go out next time the app or the CLI syncs".into());
     }
     println!("sent from {from}");
+    Ok(())
+}
+
+fn save_cmd(cli: &Cli, a: &SaveArgs) -> Res<()> {
+    let s = session(cli)?;
+    let message = loaded(&s.real, parse_id(&a.id)?, &a.id)?;
+    if message.attachments.is_empty() {
+        return Err(format!("{} has no attachments", a.id));
+    }
+    let items = s
+        .real
+        .attachments(message.summary.id)
+        .map_err(|e| e.to_string())?;
+    let paths: Vec<PathBuf> = crate::attach::unique_names(&items)
+        .iter()
+        .map(|name| a.dir.join(name))
+        .collect();
+    if let Some(taken) = paths.iter().find(|p| p.exists()) {
+        return Err(format!("{} already exists", taken.display()));
+    }
+    std::fs::create_dir_all(&a.dir).map_err(|e| format!("{}: {e}", a.dir.display()))?;
+    for (path, item) in paths.iter().zip(&items) {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .and_then(|mut file| file.write_all(&item.data))
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        println!("{}", path.display());
+    }
     Ok(())
 }
 
@@ -793,10 +950,60 @@ fn change_cmd(
     let mut s = session(cli)?;
     let parsed = ids.iter().map(|t| parse_id(t)).collect::<Res<Vec<_>>>()?;
     apply(&mut s.real, &parsed).map_err(|e| format!("{e:?}"))?;
-    if !until(SETTLE, || s.real.pending() == 0) {
+    sent_to_server(&s.real)
+}
+
+fn sent_to_server(real: &RealStore) -> Res<()> {
+    if !until(SETTLE, || real.pending() == 0) {
         return Err("changes are queued but the server did not take them yet".into());
     }
     Ok(())
+}
+
+fn found(real: &RealStore, ids: &[String]) -> Res<Vec<Message>> {
+    ids.iter()
+        .map(|t| {
+            real.get(parse_id(t)?)
+                .map_err(|_| format!("no message {t}"))
+        })
+        .collect()
+}
+
+fn delete_cmd(cli: &Cli, a: &DeleteArgs) -> Res<()> {
+    let mut s = session(cli)?;
+    let messages = found(&s.real, &a.ids)?;
+    for (m, text) in messages.iter().zip(&a.ids) {
+        match (a.forever, m.folder == Folder::Trash) {
+            (true, false) => return Err(format!("{text} is not in trash; delete it first")),
+            (false, true) => {
+                return Err(format!(
+                    "{text} is already in trash; add --forever to delete it for good"
+                ));
+            }
+            _ => {}
+        }
+    }
+    let ids: Vec<MessageId> = messages.iter().map(|m| m.summary.id).collect();
+    let done = if a.forever {
+        s.real.delete_forever(&ids)
+    } else {
+        s.real.bulk_move(&ids, Folder::Trash)
+    };
+    done.map_err(|e| e.to_string())?;
+    sent_to_server(&s.real)
+}
+
+fn move_cmd(cli: &Cli, ids: &[String], to: &str) -> Res<()> {
+    let mut s = session(cli)?;
+    let tree = s.real.tree();
+    let moves = found(&s.real, ids)?
+        .iter()
+        .map(|m| Ok((m.summary.id, move_target(&tree, m.summary.account, to)?)))
+        .collect::<Res<Vec<_>>>()?;
+    for (id, folder) in moves {
+        s.real.move_to(id, folder).map_err(|e| e.to_string())?;
+    }
+    sent_to_server(&s.real)
 }
 
 fn flags(unread: Option<bool>, flagged: Option<bool>) -> FlagChange {
@@ -1459,6 +1666,9 @@ pub fn run(cli: &Cli) -> Res<()> {
             }
         }),
         Command::Archive(i) => change_cmd(cli, &i.ids, |r, ids| r.bulk_move(ids, Folder::Archive)),
+        Command::Delete(a) => delete_cmd(cli, a),
+        Command::Move(a) => move_cmd(cli, &a.ids, &a.to),
+        Command::SaveAttachments(a) => save_cmd(cli, a),
         Command::Flag(i) => change_cmd(cli, &i.ids, |r, ids| {
             r.bulk_flags(ids, flags(None, Some(true)))
         }),

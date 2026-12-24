@@ -478,6 +478,226 @@ fn snooze_and_mark_all_read_use_the_bulk_paths() {
     );
 }
 
+fn subjects(dir: &Path, folder: &str) -> Vec<(String, String)> {
+    json_of(dir, &["list", "--folder", folder, "--json"])
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| {
+            (
+                m["id"].as_str().unwrap().to_string(),
+                m["subject"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+fn only_id(dir: &Path, folder: &str) -> String {
+    let found = subjects(dir, folder);
+    assert_eq!(found.len(), 1, "{folder}: {found:?}");
+    found[0].0.clone()
+}
+
+fn refused(dir: &Path, args: &[&str], why: &str) {
+    let out = mailbench(dir, args);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{args:?} succeeded");
+    assert!(err.contains(why), "{args:?}: {err}");
+}
+
+#[test]
+fn delete_moves_to_trash_and_only_forever_removes_from_there() {
+    if !common::greenmail() {
+        return;
+    }
+    let (_name, dir) = seeded("cd");
+    let d = dir.path();
+    let id = only_id(d, "inbox");
+    refused(d, &["delete", "--forever", &id], "not in trash");
+    ok(d, &["delete", &id]);
+    assert_eq!(subjects(d, "inbox"), []);
+    let trashed = only_id(d, "trash");
+    ok(d, &["delete", "--forever", &trashed]);
+    assert_eq!(subjects(d, "trash"), []);
+    assert_eq!(subjects(d, "inbox"), []);
+    refused(d, &["delete", "--forever", &trashed], "no message");
+}
+
+#[test]
+fn mail_deleted_by_another_client_is_gone_from_the_first_list() {
+    if !common::greenmail() {
+        return;
+    }
+    let (name, dir) = seeded("cx");
+    let d = dir.path();
+    only_id(d, "inbox");
+    let mut other = ImapBackend::new(ImapConfig::new(
+        "127.0.0.1",
+        3143,
+        Security::Plain,
+        Auth::Password {
+            user: name,
+            password: "secret".into(),
+        },
+    ));
+    let state = block_on(other.open_folder("INBOX")).unwrap();
+    block_on(other.delete_messages("INBOX", &state.uids)).unwrap();
+    assert_eq!(subjects(d, "inbox"), []);
+}
+
+#[test]
+fn move_puts_a_message_into_the_named_folder() {
+    if !common::greenmail() {
+        return;
+    }
+    let (_name, dir) = seeded("cm");
+    let d = dir.path();
+    let id = only_id(d, "inbox");
+    refused(
+        d,
+        &["move", &id, "--to", "nowhere"],
+        "no folder named nowhere",
+    );
+    refused(
+        d,
+        &["move", &id, "--to", "drafts"],
+        "cannot be moved into drafts",
+    );
+    ok(d, &["move", &id, "--to", "Archive"]);
+    assert_eq!(subjects(d, "inbox"), []);
+    let archived = only_id(d, "archive");
+    ok(d, &["move", &archived, "--to", "inbox"]);
+    assert_eq!(subjects(d, "archive"), []);
+    only_id(d, "inbox");
+}
+
+#[test]
+fn junk_moves_a_message_to_junk() {
+    if !common::greenmail() {
+        return;
+    }
+    let (_name, dir) = seeded("cj2");
+    let d = dir.path();
+    ok(d, &["junk", &only_id(d, "inbox")]);
+    assert_eq!(subjects(d, "inbox"), []);
+    only_id(d, "junk");
+}
+
+fn arrived(dir: &Path, subject: &str) -> String {
+    for _ in 0..60 {
+        if let Some(found) = subjects(dir, "inbox")
+            .into_iter()
+            .find(|(_, s)| s == subject)
+        {
+            return found.0;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    panic!("{subject} never arrived");
+}
+
+#[test]
+fn send_reply_quotes_the_message_and_threads_on_it() {
+    if !common::greenmail() {
+        return;
+    }
+    let (name, dir) = seeded("cr");
+    let d = dir.path();
+    let id = only_id(d, "inbox");
+    let body = d.join("body.txt");
+    std::fs::write(&body, "Save me one.").unwrap();
+    let body = body.to_str().unwrap();
+    for flag in ["--reply", "--reply-all"] {
+        let out = ok(d, &["send", flag, &id, "--body-file", body, "--dry-run"]);
+        assert!(out.contains("To: Zed <zed@localhost>"), "{out}");
+        assert!(
+            out.contains("Subject: Re: Quarterly pineapple report"),
+            "{out}"
+        );
+    }
+    let me = format!("{name}@localhost");
+    ok(
+        d,
+        &["send", "--reply", &id, "--to", &me, "--body-file", body],
+    );
+    let got = arrived(d, "Re: Quarterly pineapple report");
+    let text = ok(d, &["read", &got, "--raw"]);
+    assert!(text.contains("In-Reply-To: <"), "{text}");
+    assert!(text.contains("Save me one."), "{text}");
+    assert!(text.contains("> The pineapples are ripe."), "{text}");
+}
+
+fn send_with_file(dir: &Path, to: &str, file: &Path) -> String {
+    ok(
+        dir,
+        &[
+            "send",
+            "--to",
+            to,
+            "--subject",
+            "Numbers",
+            "--attach",
+            file.to_str().unwrap(),
+        ],
+    );
+    arrived(dir, "Numbers")
+}
+
+#[test]
+fn send_forward_carries_the_attachments_to_the_new_recipient() {
+    if !common::greenmail() {
+        return;
+    }
+    let (name, dir) = seeded("cf");
+    let d = dir.path();
+    let me = format!("{name}@localhost");
+    let file = d.join("numbers.txt");
+    std::fs::write(&file, "1 2 3").unwrap();
+    let id = send_with_file(d, &me, &file);
+    refused(d, &["send", "--forward", &id], "--to");
+    ok(d, &["send", "--forward", &id, "--to", &me]);
+    let got = arrived(d, "Fwd: Numbers");
+    let read = json_of(d, &["read", &got, "--json"]);
+    assert_eq!(read["attachments"][0]["name"], "numbers.txt");
+    assert!(read.to_string().contains("Forwarded message"), "{read}");
+}
+
+#[test]
+fn save_attachments_writes_the_files_and_never_overwrites() {
+    if !common::greenmail() {
+        return;
+    }
+    let (name, dir) = seeded("cv");
+    let d = dir.path();
+    let file = d.join("numbers.txt");
+    std::fs::write(&file, "1 2 3").unwrap();
+    let id = send_with_file(d, &format!("{name}@localhost"), &file);
+    let out = d.join("saved");
+    let to = out.to_str().unwrap();
+    let printed = ok(d, &["save-attachments", &id, "--dir", to]);
+    assert!(printed.contains("numbers.txt"), "{printed}");
+    assert_eq!(
+        std::fs::read_to_string(out.join("numbers.txt")).unwrap(),
+        "1 2 3"
+    );
+    std::fs::write(out.join("numbers.txt"), "mine").unwrap();
+    refused(d, &["save-attachments", &id, "--dir", to], "numbers.txt");
+    assert_eq!(
+        std::fs::read_to_string(out.join("numbers.txt")).unwrap(),
+        "mine"
+    );
+    let plain = subjects(d, "inbox")
+        .into_iter()
+        .find(|(_, s)| s == "Quarterly pineapple report")
+        .unwrap()
+        .0;
+    refused(
+        d,
+        &["save-attachments", &plain, "--dir", to],
+        "no attachments",
+    );
+}
+
 fn nostr_config(secret: &str, relay: &str) -> AccountConfig {
     accounts::nostr_config(secret, vec![relay.to_string()]).unwrap()
 }

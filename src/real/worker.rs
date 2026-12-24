@@ -88,6 +88,11 @@ impl SyncSink for LockedSink {
         Ok(n)
     }
     fn retain_uids(&mut self, folder: &str, uids: &[u32]) -> Result<()> {
+        let keep: std::collections::HashSet<u32> = uids.iter().copied().collect();
+        self.fresh |= self
+            .with(|s| s.known_uids(folder))?
+            .iter()
+            .any(|uid| !keep.contains(uid));
         self.with(|s| s.retain_uids(folder, uids))
     }
     fn put_token(&mut self, folder: &str, token: &SyncToken) -> Result<()> {
