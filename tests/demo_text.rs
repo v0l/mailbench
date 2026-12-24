@@ -70,7 +70,6 @@ fn harness(setup: AccountSetup, size: (f32, f32)) -> (tempfile::TempDir, Harness
 
 fn until(h: &mut Harness<'static, State>, what: &str, cond: impl Fn(&App) -> bool) {
     common::run_until(h, what, Duration::from_secs(30), |(_, app)| cond(app));
-    h.run_ok();
 }
 
 fn collect(shape: &egui::Shape, out: &mut Vec<String>) {

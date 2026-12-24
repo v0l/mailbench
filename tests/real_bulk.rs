@@ -7,7 +7,7 @@ use mailbench::real::{AccountSetup, RealStore};
 use mailbench::runtime::block_on;
 use mailbench::store::{KdfParams, Store, Unlock};
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 mod common;
 
@@ -57,12 +57,7 @@ fn open_app(path: &Path, name: &str, port: u16) -> Harness<'static, (bool, App)>
 }
 
 fn until(h: &mut Harness<'static, (bool, App)>, what: &str, cond: impl Fn(&App) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !cond(&h.state().1) {
-        assert!(Instant::now() < deadline, "timed out waiting for {what}");
-        std::thread::sleep(Duration::from_millis(100));
-        h.run_ok();
-    }
+    common::run_until(h, what, Duration::from_secs(30), |(_, app)| cond(app));
 }
 
 fn count(app: &App, folder: UiFolder) -> usize {

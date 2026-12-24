@@ -65,15 +65,7 @@ fn harness(real: RealStore) -> Harness<'static, State> {
 }
 
 fn until(h: &mut Harness<'static, State>, what: &str, cond: impl Fn(&App) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        h.run_ok();
-        if cond(&h.state().1) {
-            return;
-        }
-        assert!(Instant::now() < deadline, "timed out waiting for {what}");
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    common::run_until(h, what, Duration::from_secs(30), |(_, app)| cond(app));
 }
 
 async fn open() -> (

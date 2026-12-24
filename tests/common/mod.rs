@@ -666,6 +666,7 @@ pub fn run_until<S>(
     loop {
         h.run_ok();
         if cond(h.state()) {
+            h.run_ok();
             return;
         }
         assert!(Instant::now() < deadline, "timed out waiting for {what}");
