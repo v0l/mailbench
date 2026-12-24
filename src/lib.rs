@@ -50,3 +50,4 @@ pub mod snooze;
 pub mod spoof;
 pub mod store;
 pub mod thread;
+pub mod thunderbird;

@@ -38,6 +38,7 @@ mailbench rules list
 mailbench rules remove <rule-id>
 mailbench log path|tail|export FILE|level NAME
 mailbench config get|set KEY VALUE|export FILE|import FILE
+mailbench contacts import THUNDERBIRD_PROFILE_DIR
 ```
 
 The CLI opens the same encrypted store as the app (WAL, so both can run at once). It unlocks with the keychain, then `MAILBENCH_PASSWORD`, then a prompt. The agent skill is in `skills/mailbench/SKILL.md`.
