@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -38,6 +39,9 @@ jobs:
   linux:
     runs-on: ubuntu-22.04
     env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
       VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
       __EGL_VENDOR_LIBRARY_FILENAMES: /usr/share/glvnd/egl_vendor.d/50_mesa.json
       LIBGL_ALWAYS_SOFTWARE: "1"
@@ -50,13 +54,20 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
+          prefix-key: v1-rust-dbg0
           key: ci-linux
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Disk before
+        run: df -h && du -sh target 2>/dev/null || true
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: . tests/fixtures/images.env && docker pull "$STALWART_IMAGE" && docker pull "$STRFRY_IMAGE" && docker pull "$GREENMAIL_IMAGE" && docker pull "$DOVECOT_IMAGE"
       - run: xvfb-run -a cargo test --locked
         env:
           MAILBENCH_REQUIRE_DOCKER: "1"
+      - name: Disk after
+        if: always()
+        run: df -h && du -sh target 2>/dev/null || true
 
   android:
     runs-on: ubuntu-22.04
