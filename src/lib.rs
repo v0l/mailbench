@@ -19,6 +19,7 @@ pub mod dns;
 pub mod documents;
 pub mod fake;
 pub mod flowed;
+pub mod htmltext;
 pub mod htmlview;
 pub mod inline;
 pub mod insets;

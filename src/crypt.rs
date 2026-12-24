@@ -296,11 +296,7 @@ pub fn encrypted_kind(raw: &[u8]) -> Option<EncryptedKind> {
             return Some(EncryptedKind::Smime(root.decoded().to_vec()));
         }
     }
-    let text = msg
-        .text_bodies()
-        .map(|t| t.into_owned())
-        .collect::<Vec<_>>()
-        .join("\n");
+    let text = crate::htmltext::message_text(&msg);
     let start = text.find("-----BEGIN PGP MESSAGE-----")?;
     Some(EncryptedKind::Pgp(text.as_bytes()[start..].to_vec()))
 }
