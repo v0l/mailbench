@@ -20,7 +20,8 @@ struct Candidate {
 }
 
 fn busy(shared: &Shared, index: usize) -> bool {
-    lock(&shared.states)[index].0 != SyncState::Idle
+    shared.is_offline(index)
+        || lock(&shared.states)[index].0 != SyncState::Idle
         || !lock(&shared.fetch_state).is_empty()
         || !lock(&shared.parse_pending).is_empty()
 }

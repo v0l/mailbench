@@ -386,6 +386,7 @@ pub(crate) struct Shared {
     wake_lock: Mutex<()>,
     seq: AtomicU64,
     kicks: Mutex<Vec<tokio::sync::mpsc::UnboundedSender<()>>>,
+    offline: Mutex<std::collections::HashSet<usize>>,
     contacts: Mutex<HashMap<String, ContactRecord>>,
     hold: Mutex<Duration>,
     signatures: Mutex<HashMap<String, String>>,
@@ -987,6 +988,21 @@ impl Shared {
     pub fn note_attachments(&self, id: u64, has: bool) {
         lock(&self.known_attachments).insert(id, has);
         self.patch(id, |e| e.attachments = has);
+    }
+
+    pub fn is_offline(&self, account: usize) -> bool {
+        lock(&self.offline).contains(&account)
+    }
+
+    fn set_offline(&self, account: usize, offline: bool) {
+        log::info!("account {account} offline={offline}");
+        if offline {
+            lock(&self.offline).insert(account);
+        } else {
+            lock(&self.offline).remove(&account);
+        }
+        self.kick(account);
+        self.signal();
     }
 
     fn kick(&self, account: usize) {
@@ -2118,6 +2134,7 @@ impl RealStore {
             wake_lock: Mutex::new(()),
             seq: AtomicU64::new(0),
             kicks: Mutex::new(Vec::new()),
+            offline: Default::default(),
             searchers: Mutex::new(Vec::new()),
             search: Mutex::new(search::SearchState::default()),
             search_tx: Mutex::new(None),
@@ -2422,6 +2439,10 @@ impl MailStore for RealStore {
         store.without_waiting(|| self.shared.avatars.get(&store, url, fetch))
     }
 
+    fn set_offline(&mut self, account: usize, offline: bool) {
+        self.shared.set_offline(account, offline);
+    }
+
     fn accounts(&self) -> Vec<AccountInfo> {
         let states = lock(&self.shared.states).clone();
         self.shared.with_cache(|c| {
@@ -2430,10 +2451,12 @@ impl MailStore for RealStore {
                 .iter()
                 .enumerate()
                 .map(|(i, a)| AccountInfo {
+                    id: a.id.clone(),
                     name: a.name.clone(),
                     address: a.address.clone(),
                     unread: c.inbox_unread.get(i).copied().unwrap_or(0),
                     sync: states[i].0,
+                    offline: self.shared.is_offline(i),
                     synced_at: lock(&self.shared.synced_at)[i],
                     detail: states[i].1.clone(),
                     send_failed: c

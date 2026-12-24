@@ -2,7 +2,7 @@ use crate::accounts::{self, AccountConfig, Credential, Step};
 use crate::app::App;
 use crate::autodetect::{self, Detected, Net, Provider, ServerSettings};
 use crate::backend::Security;
-use crate::kit::{form_footer, header_frame, pane_fill, title};
+use crate::kit::{FaultKey, form_footer, header_frame, pane_fill, title};
 use crate::log as applog;
 use crate::mailto::Mailto;
 use crate::oauth;
@@ -1759,8 +1759,15 @@ impl Shell {
             },
             Screen::Main(main) => {
                 main.app.show(ui);
+                let account = main.app.account_requested.take();
                 if std::mem::take(&mut main.app.settings_requested) {
                     self.open_settings();
+                    if let (Some((id, key)), Some(form)) = (account, &mut self.settings) {
+                        form.focus_account(&id);
+                        if key == FaultKey::SignIn {
+                            form.request_sign_in(&id);
+                        }
+                    }
                 }
             }
         }

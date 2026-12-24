@@ -338,6 +338,7 @@ impl FakeStore {
         ACCOUNTS
             .iter()
             .map(|a| AccountInfo {
+                id: a.address.into(),
                 name: a.name.into(),
                 address: a.address.into(),
                 unread: 0,
@@ -345,6 +346,7 @@ impl FakeStore {
                 synced_at: Some(1_700_214_060),
                 detail: None,
                 send_failed: 0,
+                offline: false,
                 indexed: None,
                 signature: String::new(),
                 server_folders: true,
@@ -513,6 +515,12 @@ impl MailStore for FakeStore {
                 .count();
         }
         out
+    }
+
+    fn set_offline(&mut self, account: usize, offline: bool) {
+        if let Some(a) = self.accounts.get_mut(account) {
+            a.offline = offline;
+        }
     }
 
     fn edit_send(&mut self, id: MessageId) -> Result<Outgoing, StoreError> {

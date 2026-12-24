@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod failing;
+
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::process::Command;

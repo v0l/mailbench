@@ -1,107 +1,16 @@
 mod common;
 
+use common::failing::{MemKeychain, NoNet, rejecting_imap, work};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use mailbench::accounts::{self, AccountConfig, Credential};
-use mailbench::autodetect::{Net, ServerSettings};
-use mailbench::backend::*;
-use mailbench::dns::Srv;
+use mailbench::accounts;
 use mailbench::mailstore::SyncState;
 use mailbench::settings_page::{Section, Tab};
 use mailbench::shell::{Env, Shell};
-use mailbench::store::{KdfParams, Keychain, Store, StoreError};
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
+use mailbench::store::{KdfParams, Keychain, Store};
 use std::rc::Rc;
-use std::result::Result;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-
-#[derive(Default)]
-struct MemKeychain {
-    map: RefCell<HashMap<String, Vec<u8>>>,
-}
-
-impl Keychain for MemKeychain {
-    fn get(&self, a: &str) -> Result<Option<Vec<u8>>, StoreError> {
-        Ok(self.map.borrow().get(a).cloned())
-    }
-    fn set(&self, a: &str, s: &[u8]) -> Result<(), StoreError> {
-        self.map.borrow_mut().insert(a.into(), s.to_vec());
-        Ok(())
-    }
-    fn delete(&self, a: &str) -> Result<(), StoreError> {
-        self.map.borrow_mut().remove(a);
-        Ok(())
-    }
-}
-
-struct NoNet;
-
-impl Net for NoNet {
-    fn get(&self, _: &str) -> Option<String> {
-        None
-    }
-    fn srv(&self, _: &str) -> Vec<Srv> {
-        Vec::new()
-    }
-    fn mx(&self, _: &str) -> Vec<String> {
-        Vec::new()
-    }
-}
-
-fn rejecting_imap() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            std::thread::spawn(move || {
-                let mut out = stream.try_clone().unwrap();
-                let mut input = BufReader::new(stream);
-                let _ = out.write_all(b"* OK mock ready\r\n");
-                loop {
-                    let mut line = String::new();
-                    if input.read_line(&mut line).unwrap_or(0) == 0 {
-                        return;
-                    }
-                    let mut parts = line.trim().splitn(2, ' ');
-                    let tag = parts.next().unwrap_or("").to_string();
-                    let cmd = parts.next().unwrap_or("").to_uppercase();
-                    let reply = if cmd.starts_with("CAPABILITY") {
-                        format!("* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n")
-                    } else if cmd.starts_with("LOGIN") || cmd.starts_with("AUTHENTICATE") {
-                        format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n")
-                    } else {
-                        format!("{tag} OK done\r\n")
-                    };
-                    if out.write_all(reply.as_bytes()).is_err() {
-                        return;
-                    }
-                }
-            });
-        }
-    });
-    port
-}
-
-fn work(port: u16) -> AccountConfig {
-    AccountConfig {
-        id: "a-imap".into(),
-        name: "work".into(),
-        display_name: String::new(),
-        signature: String::new(),
-        address: "me@work.test".into(),
-        username: "me".into(),
-        imap: ServerSettings::new("127.0.0.1", port, Security::Plain),
-        smtp: ServerSettings::new("127.0.0.1", 1, Security::Plain),
-        credential: Credential::Password("wrong".into()),
-        backfill: Default::default(),
-        notify: Default::default(),
-        sync: Default::default(),
-    }
-}
 
 fn out_dir() -> std::path::PathBuf {
     let d = common::screens_dir();
@@ -110,7 +19,7 @@ fn out_dir() -> std::path::PathBuf {
 }
 
 fn run_at(size: egui::Vec2, prefix: &str) {
-    let port = rejecting_imap();
+    let (port, _) = rejecting_imap();
     let dir = tempfile::tempdir().unwrap();
     let kc: Rc<dyn Keychain> = Rc::new(MemKeychain::default());
     {

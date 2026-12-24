@@ -47,6 +47,7 @@ pub struct SettingsForm {
     exported: Option<String>,
     signing: Option<Signing>,
     sign_error: Option<String>,
+    sign_in_wanted: Option<usize>,
     disk: HashMap<String, (u64, u64)>,
     dir: std::path::PathBuf,
     acts: Acts,
@@ -259,6 +260,7 @@ impl SettingsForm {
             exported: None,
             signing: None,
             sign_error: None,
+            sign_in_wanted: None,
             disk: HashMap::new(),
             dir: dir.to_path_buf(),
             acts: Acts::default(),
@@ -361,6 +363,10 @@ impl SettingsForm {
             &format!("{RENAME_DISMISSED_PREFIX}{id}"),
             b"1",
         );
+    }
+
+    pub fn request_sign_in(&mut self, id: &str) {
+        self.sign_in_wanted = self.drafts.iter().position(|d| d.id == id);
     }
 
     pub fn focus_account(&mut self, id: &str) {
@@ -522,6 +528,7 @@ impl SettingsForm {
         self.page.accounts = self.drafts.len();
         self.page.account = self.page.account.min(self.drafts.len().saturating_sub(1));
         self.acts = Acts::default();
+        self.acts.sign_in = self.sign_in_wanted.take();
         self.keys(&ctx);
         self.draw(ui, store);
         self.draw_modals(&ctx, store);

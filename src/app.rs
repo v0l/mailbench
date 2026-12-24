@@ -783,6 +783,7 @@ pub struct App {
     chosen: bool,
     pub thread_focus: Option<MessageId>,
     pub settings_requested: bool,
+    pub account_requested: Option<(String, FaultKey)>,
     pub allow_open: bool,
     pub prefs: crate::prefs::Prefs,
     applied_theme: Option<crate::prefs::Theme>,
@@ -930,6 +931,7 @@ impl App {
             chosen: false,
             thread_focus: None,
             settings_requested: false,
+            account_requested: None,
             allow_open: true,
             prefs: Default::default(),
             applied_theme: None,
@@ -2547,6 +2549,7 @@ impl App {
                 VALUE,
             );
             let status = match a.sync {
+                _ if a.offline => "offline",
                 SyncState::Idle if a.send_failed > 0 => "send failed",
                 SyncState::Idle => "idle",
                 SyncState::Syncing => "sync",
@@ -3419,12 +3422,20 @@ impl App {
                     });
                 ui.add_space(6.0);
                 for (i, a) in accounts.iter().enumerate() {
-                    if a.sync == SyncState::Failed || (self.force_failed && i == 0) {
-                        egui::Frame::NONE
+                    if a.sync == SyncState::Failed || a.offline || (self.force_failed && i == 0) {
+                        let pressed = egui::Frame::NONE
                             .inner_margin(Margin::symmetric(8, 0))
-                            .show(ui, |ui| {
-                                fault_card(ui, a);
-                            });
+                            .show(ui, |ui| fault_card(ui, a))
+                            .inner;
+                        match pressed {
+                            Some(FaultKey::WorkOffline) => self.store.set_offline(i, true),
+                            Some(FaultKey::GoOnline) => self.store.set_offline(i, false),
+                            Some(key @ (FaultKey::SignIn | FaultKey::Settings)) => {
+                                self.settings_requested = true;
+                                self.account_requested = Some((a.id.clone(), key));
+                            }
+                            None => {}
+                        }
                         ui.add_space(8.0);
                         break;
                     }

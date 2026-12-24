@@ -1425,9 +1425,61 @@ pub fn body_editor(ui: &mut Ui, text: &mut String, rows: usize) {
         });
 }
 
-pub fn fault_card(ui: &mut Ui, account: &AccountInfo) {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FaultKey {
+    SignIn,
+    WorkOffline,
+    GoOnline,
+    Settings,
+}
+
+impl FaultKey {
+    pub const ALL: [FaultKey; 4] = [
+        FaultKey::SignIn,
+        FaultKey::WorkOffline,
+        FaultKey::GoOnline,
+        FaultKey::Settings,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            FaultKey::SignIn => "sign in again",
+            FaultKey::WorkOffline => "work offline",
+            FaultKey::GoOnline => "go online",
+            FaultKey::Settings => "settings",
+        }
+    }
+
+    pub fn shown_for(self, account: &AccountInfo) -> bool {
+        match self {
+            FaultKey::SignIn => account.needs_sign_in(),
+            FaultKey::WorkOffline => !account.offline,
+            FaultKey::GoOnline => account.offline,
+            FaultKey::Settings => true,
+        }
+    }
+
+    fn key(self) -> Key {
+        let key = Key::new(self.label());
+        match self {
+            FaultKey::SignIn => key.solid(READOUT).min_width(130.0),
+            FaultKey::WorkOffline | FaultKey::GoOnline => key.outline(VALUE).min_width(120.0),
+            FaultKey::Settings => key.outline(VALUE).min_width(90.0),
+        }
+    }
+}
+
+pub fn fault_card(ui: &mut Ui, account: &AccountInfo) -> Option<FaultKey> {
     let address = &account.address;
-    let (title, what) = if account.needs_sign_in() {
+    let mut pressed = None;
+    let (title, what) = if account.offline {
+        (
+            "working offline",
+            format!(
+                "{address} is not being synced. Your stored mail is still readable. Go online to try again."
+            ),
+        )
+    } else if account.needs_sign_in() {
         (
             "sign in failed",
             format!(
@@ -1460,14 +1512,15 @@ pub fn fault_card(ui: &mut Ui, account: &AccountInfo) {
             }
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
-                if account.needs_sign_in() {
-                    ui.add(Key::new("sign in again").solid(READOUT).min_width(130.0));
+                for key in FaultKey::ALL {
+                    if key.shown_for(account) && ui.add(key.key()).clicked() {
+                        pressed = Some(key);
+                    }
                 }
-                ui.add(Key::new("work offline").outline(VALUE).min_width(120.0));
-                ui.add(Key::new("settings").outline(VALUE).min_width(90.0));
             });
         },
     );
+    pressed
 }
 
 pub fn empty_state(ui: &mut Ui, headline: &str, detail: &str, keys: &[(&str, &str)]) {

@@ -63,6 +63,8 @@ impl AccountInfo {
 
 #[derive(Clone, Debug)]
 pub struct AccountInfo {
+    pub id: String,
+    pub offline: bool,
     pub name: String,
     pub address: String,
     pub unread: usize,
@@ -404,6 +406,7 @@ impl std::fmt::Display for StoreError {
 pub trait MailStore {
     fn attach(&self, _ctx: &egui::Context) {}
     fn accounts(&self) -> Vec<AccountInfo>;
+    fn set_offline(&mut self, account: usize, offline: bool);
     fn avatar(&self, _url: &str, _fetch: bool) -> Option<std::sync::Arc<Vec<u8>>> {
         None
     }

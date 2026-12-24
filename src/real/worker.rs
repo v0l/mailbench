@@ -635,6 +635,10 @@ pub(super) async fn serve_fetches(
         if shared.stop.load(Ordering::Relaxed) {
             return;
         }
+        if shared.is_offline(index) {
+            shared.finish_fetch(req.id, None);
+            continue;
+        }
         let wait = req.queued.elapsed();
         let mut result = backend.fetch(&req.folder, req.uid).await;
         if matches!(result, Err(BackendError::Connection(_))) {
@@ -686,6 +690,10 @@ pub(super) async fn serve_searches(
         if shared.stop.load(Ordering::Relaxed) {
             return;
         }
+        if shared.is_offline(index) {
+            shared.finish_remote(index, &req.text, &req.folder, Vec::new());
+            continue;
+        }
         let found = match backend.search(&req.folder, &req.query).await {
             Err(BackendError::Connection(_)) => backend.search(&req.folder, &req.query).await,
             other => other,
@@ -703,6 +711,12 @@ pub(super) async fn run(
     let account = shared.accounts[index].id.clone();
     let mut picture_checked: Option<Instant> = None;
     while !shared.stop.load(Ordering::Relaxed) {
+        if shared.is_offline(index) {
+            if kick.recv().await.is_none() {
+                return;
+            }
+            continue;
+        }
         shared.set_state(index, SyncState::Syncing, None);
         if let Ok(caps) = backend.capabilities().await {
             shared.set_caps(index, caps);
