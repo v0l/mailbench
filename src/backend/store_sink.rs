@@ -41,12 +41,7 @@ fn plain_text(raw: &[u8]) -> String {
     let Some(msg) = mail_parser::MessageParser::default().parse(raw) else {
         return String::new();
     };
-    let mut text = String::new();
-    for i in 0..msg.text_body().len() {
-        text.push(' ');
-        text.push_str(&msg.body_text(i).unwrap_or_default());
-    }
-    text
+    crate::htmltext::message_text(&msg)
 }
 
 impl<'a> StoreSink<'a> {
@@ -267,6 +262,7 @@ impl<'a> StoreSink<'a> {
             Some(m) => summary_text(&decode(&m)?),
             None => String::new(),
         };
+        text.push(' ');
         text.push_str(&plain_text(raw));
         if let Some(msg) = mail_parser::MessageParser::default().parse(raw) {
             for p in msg.attachments() {

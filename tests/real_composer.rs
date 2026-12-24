@@ -170,6 +170,67 @@ fn reply_arrives_quoted_with_threading_headers_and_a_copy_lands_in_sent() {
     assert!(copy.contains("> first line"), "{copy}");
 }
 
+fn deliver(me: &str, raw: &[u8]) {
+    block_on(imap(me).append("INBOX", raw)).unwrap();
+}
+
+#[test]
+fn a_reply_to_html_only_mail_quotes_each_block_on_its_own_line() {
+    if !common::greenmail() {
+        return;
+    }
+    let (me, peer) = users("rh");
+    deliver(
+        &me,
+        format!(
+            "From: {peer}@localhost\r\nTo: {me}@localhost\r\nSubject: Invoice\r\n\
+             Content-Type: text/html; charset=utf-8\r\n\r\n\
+             <h2>Invoice ready</h2><p>Your total is 90 EUR.</p>\r\n"
+        )
+        .as_bytes(),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let real = open(&me, &dir);
+    let original = first_inbox(&real);
+    let draft = Draft::reply(
+        &original,
+        Reply::One,
+        "",
+        &[format!("{me}@localhost")],
+        Vec::new(),
+        None,
+    );
+    assert!(
+        draft
+            .body
+            .contains("> Invoice ready\n>\n> Your total is 90 EUR."),
+        "{}",
+        draft.body
+    );
+}
+
+#[test]
+fn mail_with_no_date_header_is_listed_by_its_received_date() {
+    if !common::greenmail() {
+        return;
+    }
+    let (me, _) = users("rd");
+    deliver(&me, b"Subject: undated\r\n\r\nbody\r\n");
+    deliver(
+        &me,
+        b"Date: Wed, 15 Jan 2020 10:00:00 +0000\r\nSubject: old\r\n\r\nbody\r\n",
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let real = open(&me, &dir);
+    until("inbox sync", || {
+        real.counts(&Query::new(ms::Folder::Inbox)).all == 2
+    });
+    let rows = real.list(&Query::new(ms::Folder::Inbox), 0, 2).items;
+    let subjects: Vec<_> = rows.iter().map(|r| r.subject.as_str()).collect();
+    assert_eq!(subjects, vec!["undated", "old"]);
+    assert_ne!(rows[0].when, "1 Jan");
+}
+
 #[test]
 fn a_held_send_can_be_undone_and_is_not_delivered() {
     if !common::greenmail() {
