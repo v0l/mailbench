@@ -1,3 +1,5 @@
+use clap::CommandFactory;
+use mailbench::cli::Cli;
 use mailbench::store::{KdfParams, Store};
 use std::path::Path;
 use std::process::{Command, Output};
@@ -67,6 +69,108 @@ fn exported_settings_import_into_a_fresh_store() {
         serde_json::from_str(&ok(second.path(), &["config", "get", "log", "--json"])).unwrap();
     assert_eq!(got["keep"], 7);
     assert_eq!(got["level"], "trace");
+}
+
+const UNLOGGED: [&str; 5] = [
+    "bench-select",
+    "log path",
+    "log tail",
+    "log since-crash",
+    "log export",
+];
+
+fn leaves(command: &clap::Command, prefix: &str, out: &mut Vec<String>) {
+    let subs: Vec<_> = command
+        .get_subcommands()
+        .filter(|c| c.get_name() != "help")
+        .collect();
+    if subs.is_empty() {
+        out.push(prefix.to_string());
+    }
+    for sub in subs {
+        let name = format!("{prefix} {}", sub.get_name());
+        leaves(sub, name.trim(), out);
+    }
+}
+
+fn sample_args(name: &str) -> &'static [&'static str] {
+    match name {
+        "accounts" | "folders" | "list" | "sync" | "drafts" | "mark-all-read" => &[],
+        "keys list" | "mcp token" | "mcp status" | "mcp audit" => &[],
+        "rules list" | "config get" => &[],
+        "read" | "archive" | "delete" | "flag" | "mark-read" | "unread" => &["1"],
+        "save-attachments" | "junk" | "not-junk" => &["1"],
+        "search" => &["zebraquery"],
+        "send" => &[
+            "--to",
+            "zebra@canary.invalid",
+            "--subject",
+            "zebrasubject",
+            "--dry-run",
+        ],
+        "move" => &["1", "--to", "zebrafolder"],
+        "snooze" => &["1", "--hours", "1"],
+        "keys import-pgp" | "keys import-p12" => &["zebra-missing.key"],
+        "keys remove" => &["zebrakind", "zebraid"],
+        "decrypt" | "verify-smime" => &["zebra-missing.eml"],
+        "mcp serve" => &["--bind", "192.0.2.1"],
+        "mcp allow" => &["zebra@canary.invalid"],
+        "log level" => &["info"],
+        "config set" => &["log.keep", "3"],
+        "config export" => &["zebra-missing/out.json"],
+        "config import" => &["zebra-missing.json"],
+        "contacts import" => &["zebra-profile"],
+        "rules add" => &["--subject", "zebrasubject", "--flag"],
+        "rules remove" => &["9"],
+        other => panic!("{other} has no sample arguments here"),
+    }
+}
+
+fn tail(dir: &Path) -> String {
+    ok(dir, &["log", "tail", "--lines", "1000"])
+}
+
+#[test]
+fn every_command_leaves_its_start_and_result_in_the_log() {
+    let mut names = Vec::new();
+    leaves(&Cli::command(), "", &mut names);
+    for name in names.iter().filter(|n| !UNLOGGED.contains(&n.as_str())) {
+        let dir = sandbox();
+        let mut args: Vec<&str> = name.split(' ').collect();
+        args.extend(sample_args(name));
+        let out = mailbench(dir.path(), &args);
+        let read = mailbench(dir.path(), &["log", "tail", "--lines", "1000"]);
+        let log = String::from_utf8_lossy(&read.stdout).into_owned();
+        assert!(
+            read.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            log.contains(&format!("command {name} started")),
+            "{name}: {log}"
+        );
+        let end = if out.status.success() {
+            format!("command {name} done in ")
+        } else {
+            format!("command {name} failed after ")
+        };
+        assert!(log.contains(&end), "{name}: {log}");
+        assert!(!log.contains("zebra"), "{name}: {log}");
+    }
+}
+
+#[test]
+fn a_failed_command_logs_its_cause_without_what_was_typed() {
+    let dir = sandbox();
+    let out = mailbench(
+        dir.path(),
+        &["keys", "remove", "zebra@canary.invalid", "zebraid"],
+    );
+    assert!(!out.status.success());
+    let log = tail(dir.path());
+    assert!(log.contains("unknown key kind <arg>"), "{log}");
+    assert!(!log.contains("zebra"), "{log}");
 }
 
 #[test]

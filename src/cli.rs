@@ -7,10 +7,11 @@ use crate::mailstore::{
 use crate::real::RealStore;
 use crate::shell::default_data_dir;
 use crate::store::{OsKeychain, Store, Unlock};
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory, Parser, Subcommand};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::log as applog;
@@ -484,10 +485,15 @@ fn open_store() -> Res<Store> {
             db.display()
         ));
     }
-    let methods =
-        Store::methods(&db).map_err(|e| format!("could not read the data file: {e:?}"))?;
+    let store = unlock_store(&db)?;
+    applog::apply_settings(&store);
+    Ok(store)
+}
+
+fn unlock_store(db: &std::path::Path) -> Res<Store> {
+    let methods = Store::methods(db).map_err(|e| format!("could not read the data file: {e:?}"))?;
     if methods.keychain {
-        if let Ok(store) = Store::open(&db, &[Unlock::Keychain(&OsKeychain)]) {
+        if let Ok(store) = Store::open(db, &[Unlock::Keychain(&OsKeychain)]) {
             return Ok(store);
         }
         if !methods.password {
@@ -497,7 +503,7 @@ fn open_store() -> Res<Store> {
         }
     }
     let password = prompt_password()?;
-    Store::open(&db, &[Unlock::Password(&password)]).map_err(|e| format!("could not unlock: {e:?}"))
+    Store::open(db, &[Unlock::Password(&password)]).map_err(|e| format!("could not unlock: {e:?}"))
 }
 
 fn chosen(store: &Store, wanted: &Option<String>) -> Res<Vec<AccountConfig>> {
@@ -539,6 +545,7 @@ fn session(cli: &Cli) -> Res<Session> {
     }
     for a in real.accounts() {
         if let Some(d) = a.detail {
+            log::warn!("account sync: {}", scrub(&d, &typed_values()));
             eprintln!("warning: {}: {d}", a.address);
         }
     }
@@ -922,10 +929,12 @@ fn save_cmd(cli: &Cli, a: &SaveArgs) -> Res<()> {
         .real
         .attachments(message.summary.id)
         .map_err(|e| e.to_string())?;
-    let paths: Vec<PathBuf> = crate::attach::unique_names(&items)
-        .iter()
-        .map(|name| a.dir.join(name))
-        .collect();
+    let names = crate::attach::unique_names(&items);
+    PRIVATE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .extend(names.clone());
+    let paths: Vec<PathBuf> = names.iter().map(|name| a.dir.join(name)).collect();
     if let Some(taken) = paths.iter().find(|p| p.exists()) {
         return Err(format!("{} already exists", taken.display()));
     }
@@ -1137,12 +1146,8 @@ fn mcp_serve_cmd(a: &ServeArgs) -> Res<()> {
     } else {
         Some(a.port)
     };
-    if let Ok(key) = applog::store_key(&store) {
-        applog::init(key);
-        applog::startup_block(&dir);
-        applog::start_run(&dir);
-        applog::start_resource_log(crate::real::sync_interval());
-    }
+    applog::start_run(&dir);
+    applog::start_resource_log(crate::real::sync_interval());
     let running = crate::mcp::runner::start(&store, &dir, port, true)?;
     for addr in &running.server.addrs {
         eprintln!("listening on http://{addr}/mcp");
@@ -1631,10 +1636,98 @@ fn bench_select_cmd(a: &BenchSelectArgs) -> Res<()> {
     Ok(())
 }
 
+fn command_words() -> (Vec<String>, Vec<String>) {
+    let root = Cli::command();
+    let mut current = &root;
+    let mut names = Vec::new();
+    let mut values = Vec::new();
+    for arg in std::env::args_os().skip(1) {
+        let arg = arg.to_string_lossy().into_owned();
+        if let Some(flag) = arg.strip_prefix("--") {
+            values.extend(flag.split_once('=').map(|(_, v)| v.to_string()));
+        } else if let Some(sub) = current.find_subcommand(&arg) {
+            names.push(arg);
+            current = sub;
+        } else {
+            values.push(arg);
+        }
+    }
+    (names, values)
+}
+
+static PRIVATE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn typed_values() -> Vec<String> {
+    let mut values = command_words().1;
+    values.extend(PRIVATE.lock().unwrap_or_else(|e| e.into_inner()).clone());
+    values.retain(|v| !v.is_empty());
+    values.sort_by_key(|v| std::cmp::Reverse(v.len()));
+    values
+}
+
+fn scrub(text: &str, values: &[String]) -> String {
+    let mut out = text.to_string();
+    for value in values {
+        let mut kept = String::new();
+        let mut from = 0;
+        for (at, found) in out.match_indices(value.as_str()) {
+            let end = at + found.len();
+            let inside = out[..at].ends_with(char::is_alphanumeric)
+                || out[end..].starts_with(char::is_alphanumeric);
+            if !inside {
+                kept.push_str(&out[from..at]);
+                kept.push_str("<arg>");
+                from = end;
+            }
+        }
+        kept.push_str(&out[from..]);
+        out = kept;
+    }
+    out.split(' ')
+        .map(|word| {
+            if word.contains('@') {
+                "<address>"
+            } else {
+                word
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 pub fn run(cli: &Cli) -> Res<()> {
     let Some(command) = &cli.command else {
         return Ok(());
     };
+    let reads_the_log = matches!(
+        command,
+        Command::Log(LogCmd::Path | LogCmd::Tail(_) | LogCmd::SinceCrash | LogCmd::Export(_))
+    );
+    if reads_the_log || matches!(command, Command::BenchSelect(_)) {
+        return dispatch(cli, command);
+    }
+    let dir = default_data_dir();
+    if let Err(e) = applog::start(&dir, applog::current_level().to_level_filter(), Vec::new()) {
+        eprintln!("warning: {e}");
+    }
+    applog::startup_block(&dir);
+    let name = command_words().0.join(" ");
+    log::info!("command {name} started");
+    let began = Instant::now();
+    let result = dispatch(cli, command);
+    let ms = began.elapsed().as_millis();
+    match &result {
+        Ok(()) => log::info!("command {name} done in {ms} ms"),
+        Err(e) => log::error!(
+            "command {name} failed after {ms} ms: {}",
+            scrub(e, &typed_values())
+        ),
+    }
+    log::logger().flush();
+    result
+}
+
+fn dispatch(cli: &Cli, command: &Command) -> Res<()> {
     match command {
         Command::Keys(k) => keys_cmd(k),
         Command::BenchSelect(a) => bench_select_cmd(a),
