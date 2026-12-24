@@ -531,7 +531,7 @@ fn add_jmap_account_through_the_form_syncs_opens_and_sends() {
     });
     save(&mut h, "jmap-add-account-tested");
     h.get_by_label("save and sync").click();
-    h.run_ok();
+    h.run_steps(3);
     assert_eq!(h.state().1.screen_name(), "mail");
     until(&mut h, "message synced", |s| {
         s.app()
@@ -761,7 +761,7 @@ fn new_mail_asks_the_window_for_a_repaint_and_shows_with_no_input() {
         s.add_form().unwrap().test.all_ok()
     });
     h.get_by_label("save and sync").click();
-    h.run_ok();
+    h.run_steps(3);
     until(&mut h, "idle", |s| {
         s.app().is_some_and(|a| {
             a.store
@@ -863,7 +863,7 @@ fn add_account_against_greenmail_tests_then_saves_and_syncs_the_inbox() {
     h.get_by_label_contains("incoming mail (IMAP): connected and signed in");
     h.get_by_label_contains("outgoing mail (SMTP): connected and signed in");
     h.get_by_label("save and sync").click();
-    h.run_ok();
+    h.run_steps(3);
     assert_eq!(h.state().1.screen_name(), "mail");
     until(&mut h, "message synced", |s| {
         s.app()
@@ -934,7 +934,7 @@ fn removing_an_account_in_settings_deletes_its_synced_data() {
         s.add_form().unwrap().test.all_ok()
     });
     h.get_by_label("save and sync").click();
-    h.run_ok();
+    h.run_steps(3);
     until(&mut h, "idle", |s| {
         s.app().is_some_and(|a| {
             a.store
@@ -1139,7 +1139,7 @@ fn render_login_screens() {
     });
     save(&mut h, "test-ok");
     h.get_by_label("save and sync").click();
-    h.run_ok();
+    h.run_steps(3);
     until(&mut h, "idle", |s| {
         s.app().is_some_and(|a| {
             a.store
@@ -1266,7 +1266,7 @@ fn add_nostr_through_the_form(
         h.run();
     }
     h.get_by_label("save and sync").click();
-    h.run_ok();
+    h.run_steps(3);
 }
 
 #[test]
@@ -1398,7 +1398,7 @@ fn a_new_greenmail_account_shows_its_folders_with_new_folder_last() {
         s.add_form().unwrap().test.all_ok()
     });
     h.get_by_label("save and sync").click();
-    h.run_ok();
+    h.run_steps(3);
     assert_eq!(h.state().1.screen_name(), "mail");
     assert_folder_rows(&mut h, "greenmail", true);
 }
@@ -1515,7 +1515,7 @@ fn a_new_jmap_account_shows_its_folders_with_new_folder_last() {
         s.add_form().unwrap().test.all_ok()
     });
     h.get_by_label("save and sync").click();
-    h.run_ok();
+    h.run_steps(3);
     assert_folder_rows(&mut h, "jmap", true);
 }
 

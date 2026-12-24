@@ -1,7 +1,6 @@
 src/htmlview.rs	std::thread::sleep(Duration::from_millis(20));	poll step inside a loop bounded by a deadline or a state check
 src/oauth.rs	let err = sign_in(&ep, &client, "", &|_| {}, Duration::from_millis(200)).unwrap_err();	poll step inside a loop bounded by a deadline or a state check
 tests/account_folders.rs	std::thread::sleep(Duration::from_millis(50));	poll step inside a loop bounded by a deadline or a state check
-tests/app.rs	std::thread::sleep(std::time::Duration::from_millis(25));	poll step inside a loop bounded by a deadline or a state check
 tests/avatar.rs	std::thread::sleep(Duration::from_millis(10));	poll step inside a loop bounded by a deadline or a state check
 tests/avatar.rs	std::thread::sleep(Duration::from_millis(2));	poll step inside a loop bounded by a deadline or a state check
 tests/avatar.rs	std::thread::sleep(Duration::from_millis(20));	poll step inside a loop bounded by a deadline or a state check

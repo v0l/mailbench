@@ -73,6 +73,13 @@ pub fn save_keep(store: &crate::store::Store, keep: u32) -> Result<(), String> {
     save_setting(store, "log_keep", serde_json::json!(keep))
 }
 
+pub fn apply_settings(store: &crate::store::Store) {
+    if let Some(keep) = keep_from_store(store) {
+        set_keep(keep);
+    }
+    set_level(level_from_store(store).unwrap_or_else(current_level));
+}
+
 pub fn set_keep(keep: u32) {
     KEEP.store(keep, std::sync::atomic::Ordering::Relaxed);
 }
@@ -558,6 +565,16 @@ pub fn init_with(
     level: LevelFilter,
     extra: Vec<log4rs::config::Appender>,
 ) -> Result<(), String> {
+    start(dir, level, extra)?;
+    *key_cell().lock().unwrap_or_else(|e| e.into_inner()) = Some(key);
+    Ok(())
+}
+
+pub fn start(
+    dir: &Path,
+    level: LevelFilter,
+    extra: Vec<log4rs::config::Appender>,
+) -> Result<(), String> {
     let _ = std::fs::create_dir_all(dir);
     match log4rs::init_config(config(dir, level, extra)?) {
         Ok(handle) => {
@@ -567,7 +584,6 @@ pub fn init_with(
         }
         Err(e) => return Err(format!("the log could not start: {e}")),
     }
-    *key_cell().lock().unwrap_or_else(|e| e.into_inner()) = Some(key);
     Ok(())
 }
 
@@ -603,24 +619,22 @@ fn last(items: &[String], lines: usize) -> Vec<String> {
 
 pub fn tail(dir: &Path, key: &[u8; 32], lines: usize) -> std::io::Result<Vec<String>> {
     let mut all: Vec<String> = Vec::new();
+    for sealed in log_files(dir, "sealed") {
+        if sealed.exists() {
+            let blob = std::fs::read(&sealed)?;
+            let text = unseal(key, &blob).ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "the sealed log could not be opened",
+                )
+            })?;
+            all.extend(String::from_utf8_lossy(&text).lines().map(str::to_string));
+        }
+    }
     for plain in plain_files(dir) {
         if plain.exists() {
             let text = std::fs::read_to_string(&plain)?;
             all.extend(text.lines().map(str::to_string));
-        }
-    }
-    if all.is_empty() {
-        for sealed in log_files(dir, "sealed") {
-            if sealed.exists() {
-                let blob = std::fs::read(&sealed)?;
-                let text = unseal(key, &blob).ok_or_else(|| {
-                    std::io::Error::new(
-                        std::io::ErrorKind::InvalidData,
-                        "the sealed log could not be opened",
-                    )
-                })?;
-                all.extend(String::from_utf8_lossy(&text).lines().map(str::to_string));
-            }
         }
     }
     if all.is_empty() {

@@ -73,6 +73,13 @@ fn settle(h: &mut H) {
     }
 }
 
+fn wait_message(r: &mut Rig, id: &MessageId, what: &str, cond: impl Fn(&ChatMessage) -> bool) {
+    common::run_until(&mut r.h, what, Duration::from_secs(30), |(_, app)| {
+        let chats = app.chats.as_ref().unwrap();
+        chats.ctrl.state.message(&crew(), id).is_some_and(&cond)
+    });
+}
+
 fn crew() -> RoomId {
     RoomId::new("crew")
 }
@@ -436,9 +443,9 @@ fn reacting_toggles_through_the_backend() {
     let mut r = rig_with(wide(), None, seed_basic);
     open_crew(&mut r);
     let id = MessageId::new("m2");
-    view(&mut r).ctrl.react(&crew(), &id, "\u{2713}");
-    settle(&mut r.h);
     let me = MemberId::new("me");
+    view(&mut r).ctrl.react(&crew(), &id, "\u{2713}");
+    wait_message(&mut r, &id, "the reaction", |m| m.reacted("\u{2713}", &me));
     assert!(
         view(&mut r)
             .ctrl
@@ -448,7 +455,9 @@ fn reacting_toggles_through_the_backend() {
             .reacted("\u{2713}", &me)
     );
     view(&mut r).ctrl.react(&crew(), &id, "\u{2713}");
-    settle(&mut r.h);
+    wait_message(&mut r, &id, "the reaction removal", |m| {
+        m.reactions.is_empty()
+    });
     assert!(
         view(&mut r)
             .ctrl

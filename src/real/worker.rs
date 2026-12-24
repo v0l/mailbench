@@ -82,6 +82,13 @@ impl SyncSink for LockedSink {
         }
         Ok(())
     }
+    fn undated_uids(&mut self, folder: &str) -> Result<Option<Vec<u32>>> {
+        self.with(|s| s.undated_uids(folder))
+    }
+    fn put_dates(&mut self, folder: &str, messages: &[MessageSummary]) -> Result<()> {
+        self.fresh |= !messages.is_empty();
+        self.with(|s| s.put_dates(folder, messages))
+    }
     fn put_flags(&mut self, folder: &str, changes: &[(u32, Flags)]) -> Result<usize> {
         let n = self.with(|s| s.put_flags(folder, changes))?;
         self.fresh |= n > 0;
