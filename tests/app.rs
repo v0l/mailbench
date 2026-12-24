@@ -1683,11 +1683,17 @@ fn html_harness(html: &str) -> Harness<'static, (bool, App)> {
     let id = store.list(&Query::new(Folder::Inbox), 0, 1).items[0].id;
     store.set_html(id, html);
     let mut h = harness(store);
-    for _ in 0..40 {
-        h.run();
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }
+    wait_for_page(&mut h);
     h
+}
+
+fn wait_for_page(h: &mut Harness<'static, (bool, App)>) {
+    common::run_until(
+        h,
+        "the HTML page to render",
+        std::time::Duration::from_secs(60),
+        |(_, app)| app.html_state.page_current,
+    );
 }
 
 fn copied(h: &Harness<'static, (bool, App)>) -> Option<String> {
@@ -1830,6 +1836,8 @@ fn wide_harness(
     store: FakeStore,
     app_setup: impl FnOnce(&mut App),
 ) -> Harness<'static, (bool, App)> {
+    let first = store.list(&Query::new(Folder::Inbox), 0, 1).items[0].id;
+    let html = !store.get(first).unwrap().html.is_empty();
     let mut app = App::with_store(Box::new(store));
     app.selected = 0;
     app_setup(&mut app);
@@ -1850,9 +1858,11 @@ fn wide_harness(
             },
             (false, app),
         );
-    for _ in 0..40 {
+    if html {
+        wait_for_page(&mut h);
+    } else {
         h.run();
-        std::thread::sleep(std::time::Duration::from_millis(25));
+        h.run();
     }
     h
 }
