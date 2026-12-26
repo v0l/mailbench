@@ -69,7 +69,14 @@ pub fn new_app_key() -> String {
     Keys::generate().secret_key().to_secret_hex()
 }
 
+fn pick_tls_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+}
+
 fn bunker_signer(url: &str, app_key: &str) -> Result<nostr_connect::client::NostrConnect> {
+    pick_tls_provider();
     let uri = NostrConnectURI::parse(url.trim())
         .map_err(|e| BackendError::Auth(format!("bad bunker url: {e}")))?;
     let keys =
@@ -573,6 +580,7 @@ fn conn<E: std::fmt::Display>(e: E) -> BackendError {
 
 impl NostrBackend {
     pub fn new(cfg: NostrConfig) -> Result<Self> {
+        pick_tls_provider();
         let (signer, me): (Arc<dyn NostrSigner>, PublicKey) = match &cfg.bunker {
             Some(b) => (Arc::new(bunker_signer(&b.url, &b.app_key)?), b.user),
             None => {
