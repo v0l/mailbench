@@ -36,7 +36,10 @@ pub struct ReceiveArgs {
 
 #[derive(Args, Debug)]
 pub struct OpenArgs {
-    #[arg(long, help = "Replace the mail on this machine without asking. The old store is kept")]
+    #[arg(
+        long,
+        help = "Replace the mail on this machine without asking. The old store is kept"
+    )]
     pub replace: bool,
     #[arg(long, help = "Do not add this machine's keychain as a way to unlock")]
     pub no_keychain: bool,
@@ -157,7 +160,7 @@ fn open(args: &OpenArgs) -> Result<(), String> {
     Ok(())
 }
 
-const GRACE: Duration = Duration::from_millis(500);
+const RESPONSE_FLUSH: Duration = Duration::from_millis(500);
 
 fn receive(args: &ReceiveArgs) -> Result<(), String> {
     let dir = default_data_dir();
@@ -170,14 +173,11 @@ fn receive(args: &ReceiveArgs) -> Result<(), String> {
         Arc::new(Terminal { arrived }),
     ))
     .map_err(text)?;
-    println!(
-        "{name:?} listening on {}, Ctrl+C to stop",
-        receiving.addr
-    );
+    println!("{name:?} listening on {}, Ctrl+C to stop", receiving.addr);
     waiting
         .recv()
         .map_err(|_| "the listener stopped".to_string())?;
-    std::thread::sleep(GRACE);
+    std::thread::sleep(RESPONSE_FLUSH);
     let opened = open(&args.open);
     drop(receiving);
     opened.map_err(|e| format!("{e}. Run `mailbench share open` to try again"))

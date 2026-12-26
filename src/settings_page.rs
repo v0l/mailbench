@@ -3,6 +3,7 @@ pub enum Section {
     General,
     Accounts,
     Security,
+    Transfer,
     MailHandling,
     Agents,
     Updates,
@@ -10,10 +11,11 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 7] = [
+    pub const ALL: [Section; 8] = [
         Section::General,
         Section::Accounts,
         Section::Security,
+        Section::Transfer,
         Section::MailHandling,
         Section::Agents,
         Section::Updates,
@@ -25,6 +27,7 @@ impl Section {
             Section::General => "general",
             Section::Accounts => "accounts",
             Section::Security => "security",
+            Section::Transfer => "another machine",
             Section::MailHandling => "mail handling",
             Section::Agents => "agents",
             Section::Updates => "updates",
@@ -235,6 +238,7 @@ mod tests {
         for want in [
             Section::Accounts,
             Section::Security,
+            Section::Transfer,
             Section::MailHandling,
             Section::Agents,
             Section::Updates,

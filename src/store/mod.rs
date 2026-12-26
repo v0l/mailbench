@@ -555,8 +555,9 @@ impl Store {
     pub fn in_use(path: &Path) -> Result<bool> {
         let conn = Connection::open(path)?;
         conn.busy_timeout(Duration::ZERO)?;
-        let claimed = conn
-            .execute_batch("PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE; SELECT COUNT(*) FROM meta; COMMIT");
+        let claimed = conn.execute_batch(
+            "PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE; SELECT COUNT(*) FROM meta; COMMIT",
+        );
         match claimed {
             Ok(()) => Ok(false),
             Err(rusqlite::Error::SqliteFailure(e, _))

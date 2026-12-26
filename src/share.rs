@@ -56,6 +56,7 @@ fn outgoing_path(dir: &Path) -> PathBuf {
 pub struct Outgoing {
     pub path: PathBuf,
     pub size: u64,
+    pub reused: bool,
 }
 
 pub fn prepare(store: &Store, dir: &Path, fresh: bool) -> Result<Outgoing> {
@@ -63,7 +64,8 @@ pub fn prepare(store: &Store, dir: &Path, fresh: bool) -> Result<Outgoing> {
         return Err(ShareError::NoPassword);
     }
     let path = outgoing_path(dir);
-    if fresh || !path.exists() {
+    let reused = !fresh && path.exists();
+    if !reused {
         let began = Instant::now();
         std::fs::create_dir_all(share_dir(dir).join("outgoing"))?;
         forget(&path)?;
@@ -78,7 +80,7 @@ pub fn prepare(store: &Store, dir: &Path, fresh: bool) -> Result<Outgoing> {
         );
     }
     let size = std::fs::metadata(&path)?.len();
-    Ok(Outgoing { path, size })
+    Ok(Outgoing { path, size, reused })
 }
 
 fn forget(path: &Path) -> io::Result<()> {
@@ -172,18 +174,28 @@ fn move_store(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 fn set_logs_aside(dir: &Path) -> io::Result<()> {
-    for plain in crate::log::plain_files(dir) {
-        let sealed = plain.with_extension("sealed");
+    for sealed in crate::log::sealed_files(dir) {
         if sealed.exists() {
-            std::fs::rename(&sealed, plain.with_extension("sealed-old-store"))?;
+            std::fs::rename(&sealed, sealed.with_extension("sealed-old-store"))?;
         }
     }
     Ok(())
 }
 
+pub fn tidy(dir: &Path) {
+    let holds_a_cut_transfer = std::fs::read_dir(share_dir(dir).join("partial"))
+        .is_ok_and(|entries| entries.flatten().next().is_some())
+        || resumable(dir);
+    if !holds_a_cut_transfer && let Err(e) = forget_pairing(dir) {
+        log::warn!("share: the pairing files were not removed: {e}");
+    }
+}
+
 fn forget_pairing(dir: &Path) -> io::Result<()> {
-    forget(&share_dir(dir).join("identity.pem"))?;
-    forget(&share_dir(dir).join("peers.json"))
+    for name in ["identity.pem", "peers.json", "history.jsonl"] {
+        forget(&share_dir(dir).join(name))?;
+    }
+    Ok(())
 }
 
 fn unused_name(db: &Path) -> PathBuf {
@@ -206,7 +218,10 @@ pub fn set_password(store: &Store, password: &str, kdf: Option<KdfParams>) -> Re
 }
 
 pub fn machine_name() -> String {
-    let host = gethostname::gethostname().to_string_lossy().trim().to_string();
+    let host = gethostname::gethostname()
+        .to_string_lossy()
+        .trim()
+        .to_string();
     if host.is_empty() || host == "localhost" {
         "mailbench".into()
     } else {
@@ -366,9 +381,7 @@ pub fn find(wanted: &str) -> Result<Target> {
         });
     }
     let mut found = look()?;
-    found.retain(|f| {
-        f.name == wanted || (wanted.len() >= ID_PREFIX && f.id.starts_with(wanted))
-    });
+    found.retain(|f| f.name == wanted || (wanted.len() >= ID_PREFIX && f.id.starts_with(wanted)));
     match found.as_slice() {
         [one] => Ok(Target {
             addrs: one.addrs.clone(),
@@ -405,15 +418,16 @@ pub async fn send(node: &Node, dir: &Path, target: &Target, outgoing: &Outgoing)
         ),
         Err(e) => log::warn!("share: not sent after {ms} ms: {e}"),
     }
-    let resumable = matches!(
-        sent,
-        Err(sharebench::Error::Interrupted(_) | sharebench::Error::Connect(_))
-    );
+    let resumable = match &sent {
+        Err(sharebench::Error::Interrupted(_)) => true,
+        Err(sharebench::Error::Connect(_)) => outgoing.reused,
+        _ => false,
+    };
     if !resumable {
         forget(&outgoing_path(dir))?;
     }
     sent?;
-    forget_pairing(dir)?;
+    tidy(dir);
     Ok(())
 }
 

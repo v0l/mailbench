@@ -152,6 +152,7 @@ impl SettingsForm {
                 match self.page.section {
                     Section::General => self.panels.general(ui),
                     Section::Security => self.security(ui, store),
+                    Section::Transfer => self.transfer_page(ui, store),
                     Section::MailHandling => self.mail_handling(ui, store),
                     Section::Agents => {
                         let accounts = self.drafts.clone();
@@ -164,6 +165,23 @@ impl SettingsForm {
                 }
                 ui.add_space(16.0);
             });
+    }
+
+    fn transfer_page(&mut self, ui: &mut Ui, store: &Store) {
+        let narrow = self.page.narrow;
+        let ctx = ui.ctx().clone();
+        let listen = self.share_listen;
+        let dir = self.dir.clone();
+        let panel = self
+            .transfer
+            .get_or_insert_with(|| TransferPanel::new(dir, listen, ctx));
+        match panel.show(ui, Some(store), narrow) {
+            TransferEvent::None => {}
+            TransferEvent::SetPassword => self.page.open_section(Section::Security),
+            TransferEvent::Install { incoming, replace } => {
+                self.acts.install = Some((incoming, replace));
+            }
+        }
     }
 
     fn security(&mut self, ui: &mut Ui, store: &Store) {

@@ -134,6 +134,7 @@ pub struct FirstForm {
     pub confirm: String,
     pub error: Option<String>,
     pub keychain_available: bool,
+    copy_wanted: bool,
 }
 
 impl FirstForm {
@@ -149,6 +150,7 @@ impl FirstForm {
             confirm: String::new(),
             error: None,
             keychain_available,
+            copy_wanted: false,
         }
     }
 
@@ -263,6 +265,13 @@ impl FirstForm {
                         go = true;
                     }
                 });
+                ui.add_space(4.0);
+                if ui
+                    .add(Key::new("copy from another machine").outline(VALUE))
+                    .clicked()
+                {
+                    self.copy_wanted = true;
+                }
             });
         });
         go
@@ -1201,6 +1210,32 @@ impl AddForm {
 
 mod settings_form;
 pub use settings_form::{RenameOffer, SettingsEvent, SettingsForm};
+pub mod transfer;
+use crate::kit::{NARROW_BELOW, tap_key};
+use transfer::{TransferEvent, TransferPanel};
+
+fn installed_lines(installed: &crate::share::Installed) -> Vec<(bool, String)> {
+    let mut lines = vec![(
+        true,
+        "The accounts, settings and mail are on this machine now.".to_string(),
+    )];
+    if let Some(kept) = &installed.kept {
+        lines.push((true, format!("The old store is kept at {}", kept.display())));
+    }
+    if !installed.keychain_added {
+        lines.push((false, "Unlock it with the password.".into()));
+    }
+    if installed.held_sends > 0 {
+        lines.push((
+            false,
+            format!(
+                "Mail that was still waiting to be sent ({}) is held back. Retry it from the list.",
+                installed.held_sends
+            ),
+        ));
+    }
+    lines
+}
 
 pub struct Main {
     pub app: App,
@@ -1211,7 +1246,29 @@ enum Screen {
     Unlock(UnlockForm),
     Add(Box<AddForm>, Option<Box<Main>>),
     Main(Box<Main>),
+    Transfer(Box<TransferPanel>),
+    Moving(Box<Moving>),
 }
+
+struct Moving {
+    incoming: Option<Box<Store>>,
+    replace: bool,
+    since: std::time::Instant,
+    outcome: Vec<(bool, String)>,
+}
+
+impl Moving {
+    fn new(incoming: Box<Store>, replace: bool) -> Self {
+        Moving {
+            incoming: Some(incoming),
+            replace,
+            since: std::time::Instant::now(),
+            outcome: Vec::new(),
+        }
+    }
+}
+
+const CLOSE_LIMIT: Duration = Duration::from_secs(10);
 
 pub struct Shell {
     dir: PathBuf,
@@ -1229,6 +1286,7 @@ pub struct Shell {
     agent_server: Option<crate::mcp::runner::Running>,
     agent_error: Option<String>,
     mailto: Option<Mailto>,
+    share_listen: std::net::SocketAddr,
 }
 
 pub const UPDATE_REPO: &str = "v0l/mailbench";
@@ -1282,6 +1340,7 @@ impl Shell {
             agent_server: None,
             agent_error: None,
             mailto: None,
+            share_listen: crate::share::any_address(),
         };
         crate::attach::wipe_open_dir(&shell.open_dir);
         shell.start();
@@ -1546,6 +1605,22 @@ impl Shell {
             Screen::Unlock(_) => "unlock",
             Screen::Add(..) => "add account",
             Screen::Main(_) => "mail",
+            Screen::Transfer(_) => "copy from another machine",
+            Screen::Moving(_) => "moving in",
+        }
+    }
+
+    pub fn listen_for_copies_on(&mut self, addr: std::net::SocketAddr) {
+        self.share_listen = addr;
+    }
+
+    pub fn transfer_panel(&mut self) -> Option<&mut TransferPanel> {
+        if let Some(form) = &mut self.settings {
+            return form.transfer.as_mut();
+        }
+        match &mut self.screen {
+            Screen::Transfer(panel) => Some(panel),
+            _ => None,
         }
     }
 
@@ -1590,7 +1665,9 @@ impl Shell {
 
     pub fn open_settings(&mut self) {
         if let Some(store) = &self.store {
-            self.settings = Some(SettingsForm::new(store, &self.dir));
+            let mut form = SettingsForm::new(store, &self.dir);
+            form.share_listen = self.share_listen;
+            self.settings = Some(form);
         }
     }
 
@@ -1728,8 +1805,30 @@ impl Shell {
             Screen::First(form) => {
                 if form.show(ui) {
                     self.submit_first();
+                } else if std::mem::take(&mut form.copy_wanted) {
+                    let panel =
+                        TransferPanel::new(self.dir.clone(), self.share_listen, ui.ctx().clone());
+                    self.screen = Screen::Transfer(Box::new(panel));
+                    ui.ctx().request_repaint();
                 }
             }
+            Screen::Transfer(panel) => {
+                let mut back = false;
+                let mut event = TransferEvent::None;
+                let narrow = ui.available_width() < NARROW_BELOW;
+                page(ui, |ui| {
+                    event = panel.show(ui, None, narrow);
+                    form_footer(ui, |ui| {
+                        back = tap_key(ui, narrow, Key::new("back").outline(VALUE)).clicked();
+                    });
+                });
+                match event {
+                    TransferEvent::Install { incoming, replace } => self.move_in(incoming, replace),
+                    _ if back => self.start(),
+                    _ => {}
+                }
+            }
+            Screen::Moving(_) => self.moving(ui),
             Screen::Unlock(form) => {
                 if form.show(ui) {
                     self.submit_unlock();
@@ -1768,6 +1867,59 @@ impl Shell {
         }
     }
 
+    fn move_in(&mut self, incoming: Box<Store>, replace: bool) {
+        crate::log::seal();
+        self.settings = None;
+        self.return_to_settings = false;
+        self.agent_server = None;
+        self.screen = Screen::Moving(Box::new(Moving::new(incoming, replace)));
+        self.store = None;
+        self.attached = None;
+    }
+
+    fn moving(&mut self, ui: &mut Ui) {
+        let db = self.db_path();
+        let Screen::Moving(moving) = &mut self.screen else {
+            return;
+        };
+        let closing = db.exists() && Store::in_use(&db).unwrap_or(false);
+        if closing && moving.since.elapsed() < CLOSE_LIMIT {
+            ui.ctx().request_repaint_after(Duration::from_millis(100));
+        } else if let Some(incoming) = moving.incoming.take() {
+            moving.outcome = match crate::share::adopt(
+                &self.dir,
+                *incoming,
+                Some(&*self.keychain),
+                moving.replace,
+            ) {
+                Ok(installed) => installed_lines(&installed),
+                Err(e) => {
+                    log::error!("share: the copy was not installed: {e}");
+                    vec![(false, format!("The copy was not installed: {e}"))]
+                }
+            };
+        }
+        let narrow = ui.available_width() < NARROW_BELOW;
+        let mut done = false;
+        page(ui, |ui| {
+            section(ui, "copy from another machine", "", |ui| {
+                if moving.outcome.is_empty() {
+                    hint(ui, "Closing the mail that is open");
+                    return;
+                }
+                for (ok, line) in &moving.outcome {
+                    status(ui, *ok, line);
+                }
+                form_footer(ui, |ui| {
+                    done = tap_key(ui, narrow, Key::new("continue").solid(READOUT)).clicked();
+                });
+            });
+        });
+        if done {
+            self.start();
+        }
+    }
+
     fn settings_ui(&mut self, ui: &mut Ui) {
         let (Some(form), Some(store)) = (&mut self.settings, &self.store) else {
             return;
@@ -1791,6 +1943,7 @@ impl Shell {
                     self.settings = None;
                 }
             }
+            SettingsEvent::Install { incoming, replace } => self.move_in(incoming, replace),
             SettingsEvent::AddAccount => {
                 self.settings = None;
                 self.return_to_settings = true;

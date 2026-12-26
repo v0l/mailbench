@@ -168,6 +168,8 @@ pub fn header_frame() -> egui::Frame {
     })
 }
 
+pub const NARROW_BELOW: f32 = 700.0;
+
 pub fn form_footer(ui: &mut Ui, buttons: impl FnOnce(&mut Ui)) {
     ui.add_space(10.0);
     let r = ui.available_rect_before_wrap();

@@ -13,7 +13,6 @@ pub const REACTIONS: [&str; 6] = ["+1", "\u{2665}", "\u{2605}", "\u{2713}", "?",
 pub const GROUP_WITHIN_SECS: i64 = 300;
 pub const ROW_WIDE: f32 = 56.0;
 pub const ROW_NARROW: f32 = 64.0;
-pub const NARROW_BELOW: f32 = 700.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatExit {
@@ -341,7 +340,7 @@ impl ChatView {
 
     pub fn show(&mut self, ui: &mut Ui) -> ChatExit {
         let ctx = ui.ctx().clone();
-        self.narrow = ui.available_width() < NARROW_BELOW;
+        self.narrow = ui.available_width() < crate::kit::NARROW_BELOW;
         if self.ctrl.pump() {
             ctx.request_repaint();
         }

@@ -295,6 +295,10 @@ fn log_files(dir: &Path, extension: &str) -> Vec<PathBuf> {
     out
 }
 
+pub fn sealed_files(dir: &Path) -> Vec<PathBuf> {
+    log_files(dir, "sealed")
+}
+
 pub fn plain_files(dir: &Path) -> Vec<PathBuf> {
     log_files(dir, "plain")
 }
@@ -390,11 +394,20 @@ pub fn stale_markers(dir: &Path) -> Vec<(PathBuf, String)> {
 }
 
 pub fn start_run(dir: &Path) {
+    let ours = marker_path(dir, std::process::id());
+    if MARKER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|m| m.path == ours)
+    {
+        return;
+    }
     for (path, info) in stale_markers(dir) {
         log::warn!("the previous run {UNCLEAN}: {info}");
         let _ = std::fs::remove_file(path);
     }
-    let path = marker_path(dir, std::process::id());
+    let path = ours;
     let opened = std::fs::OpenOptions::new()
         .create(true)
         .truncate(true)
@@ -475,6 +488,11 @@ pub fn resource_line() -> Option<String> {
 }
 
 pub fn start_resource_log(interval: std::time::Duration) {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| spawn_resource_log(interval));
+}
+
+fn spawn_resource_log(interval: std::time::Duration) {
     let spawned = std::thread::Builder::new()
         .name("resource-log".into())
         .spawn(move || {
@@ -723,6 +741,24 @@ mod tests {
         end_run();
         assert!(marker_paths(dir.path()).is_empty());
         assert!(since_crash(dir.path(), &key()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn starting_the_same_run_again_does_not_wait_on_its_own_marker() {
+        let _globals = own_process_globals();
+        let dir = tempfile::tempdir().unwrap();
+        start_run(dir.path());
+        let (done, finished) = std::sync::mpsc::channel();
+        let again = dir.path().to_path_buf();
+        std::thread::spawn(move || {
+            start_run(&again);
+            let _ = done.send(());
+        });
+        finished
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("the second start blocked on the marker it already holds");
+        assert_eq!(marker_paths(dir.path()).len(), 1);
+        end_run();
     }
 
     #[cfg(target_os = "linux")]

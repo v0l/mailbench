@@ -814,8 +814,6 @@ pub struct App {
     pub chats_open: bool,
 }
 
-const NARROW_BELOW: f32 = 700.0;
-
 fn any_in(accounts: &[AccountInfo], state: SyncState) -> bool {
     accounts.iter().any(|a| a.sync == state)
 }
@@ -2076,7 +2074,7 @@ impl App {
         let accounts = self.store.accounts();
         let failed = self.force_failed || accounts.iter().any(|a| a.sync == SyncState::Failed);
         let mut actions = Vec::new();
-        self.narrow = ui.available_width() < NARROW_BELOW;
+        self.narrow = ui.available_width() < crate::kit::NARROW_BELOW;
         let account_before = self.account;
         let folder_before = self.folder.clone();
         self.header(ui, &accounts, failed, &mut actions);

@@ -8,6 +8,7 @@ use crate::kit::{footer_frame, header_frame, pane_fill, selection};
 use crate::mailstore::{AccountInfo, SyncState};
 use crate::oauth;
 use crate::settings_page::{Level, Nav, Outcome, PageState, Section, Tab, move_item};
+use crate::shell::transfer::{TransferEvent, TransferPanel};
 use crate::store::{KdfParams, Keychain, Store, StoreError, UnlockMethods};
 use egui::{Rect, Sense, Ui};
 use egui_bench::prelude::*;
@@ -19,7 +20,6 @@ mod agents;
 mod view;
 
 const MIN_PASSWORD: usize = 8;
-const NARROW_BELOW: f32 = 700.0;
 const NAV_W: f32 = 190.0;
 const LIST_W: f32 = 300.0;
 const DETAIL_MAX: f32 = 640.0;
@@ -42,6 +42,8 @@ pub struct SettingsForm {
     pub allow_open: bool,
     pub panels: crate::settings::Panels,
     pub agents: agents::AgentsPanel,
+    pub transfer: Option<TransferPanel>,
+    pub share_listen: std::net::SocketAddr,
     updater: egui_bench::update::Updater,
     relay_text: HashMap<String, String>,
     exported: Option<String>,
@@ -113,6 +115,7 @@ struct Acts {
     allow_open_changed: bool,
     accept_rename: Option<String>,
     dismiss_rename: Option<String>,
+    install: Option<(Box<Store>, bool)>,
 }
 
 pub enum SettingsEvent {
@@ -123,6 +126,7 @@ pub enum SettingsEvent {
     Rebuild,
     AddAccount,
     AllowOpen,
+    Install { incoming: Box<Store>, replace: bool },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -238,6 +242,8 @@ impl SettingsForm {
                 crate::settings::default_backup_path(dir),
             ),
             agents: agents::AgentsPanel::new(store),
+            transfer: None,
+            share_listen: crate::share::any_address(),
             original: drafts.clone(),
             live_ids: drafts.iter().map(|d| d.id.clone()).collect(),
             drafts,
@@ -524,7 +530,7 @@ impl SettingsForm {
         self.poll_sign_in(&ctx);
         self.poll_offers(&ctx);
         self.infos = infos.to_vec();
-        self.page.narrow = ui.available_width() < NARROW_BELOW;
+        self.page.narrow = ui.available_width() < crate::kit::NARROW_BELOW;
         self.page.accounts = self.drafts.len();
         self.page.account = self.page.account.min(self.drafts.len().saturating_sub(1));
         self.acts = Acts::default();
@@ -543,7 +549,10 @@ impl SettingsForm {
         if self.agents.flush(store) {
             event = SettingsEvent::Agents;
         }
-        let acts = std::mem::take(&mut self.acts);
+        let mut acts = std::mem::take(&mut self.acts);
+        if let Some((incoming, replace)) = acts.install.take() {
+            return SettingsEvent::Install { incoming, replace };
+        }
         if let Some(i) = acts.remove {
             self.removing = Some(i);
         }

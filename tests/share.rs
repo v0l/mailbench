@@ -42,9 +42,12 @@ fn a_sent_store_opens_with_the_password_and_not_with_the_senders_keychain() {
         Err(StoreError::WrongKey)
     ));
     let theirs = Store::open(&waiting, &[Unlock::Password(PASSWORD)]).unwrap();
-    assert_eq!(&*theirs.get("settings", "greeting").unwrap().unwrap(), b"hello");
+    assert_eq!(
+        &*theirs.get("settings", "greeting").unwrap().unwrap(),
+        b"hello"
+    );
     drop(theirs);
-    assert!(Store::open(&from.path(), &[Unlock::Keychain(&kc)]).is_ok());
+    assert!(Store::open(from.path(), &[Unlock::Keychain(&kc)]).is_ok());
 }
 
 #[test]
@@ -75,7 +78,10 @@ fn an_existing_store_is_only_replaced_when_asked_and_is_kept() {
     arrive(&from, b.path());
 
     let refused = share::install(b.path(), PASSWORD, Some(&kc), false).unwrap_err();
-    assert!(matches!(refused, share::ShareError::WouldReplace), "{refused}");
+    assert!(
+        matches!(refused, share::ShareError::WouldReplace),
+        "{refused}"
+    );
     assert!(share::incoming_path(b.path()).exists());
 
     let installed = share::install(b.path(), PASSWORD, Some(&kc), true).unwrap();
@@ -84,7 +90,10 @@ fn an_existing_store_is_only_replaced_when_asked_and_is_kept() {
     let old = Store::open(&kept, &[Unlock::Keychain(&kc)]).unwrap();
     assert_eq!(&*old.get("settings", "greeting").unwrap().unwrap(), b"old");
     let new = Store::open(&b.path().join("mail.db"), &[Unlock::Keychain(&kc)]).unwrap();
-    assert_eq!(&*new.get("settings", "greeting").unwrap().unwrap(), b"hello");
+    assert_eq!(
+        &*new.get("settings", "greeting").unwrap().unwrap(),
+        b"hello"
+    );
 }
 
 #[test]
@@ -98,7 +107,9 @@ fn a_store_in_use_is_not_replaced() {
     let refused = share::install(b.path(), PASSWORD, Some(&kc), true).unwrap_err();
 
     assert!(matches!(refused, share::ShareError::InUse), "{refused}");
-    open_elsewhere.put("settings", "after", b"still here").unwrap();
+    open_elsewhere
+        .put("settings", "after", b"still here")
+        .unwrap();
     assert!(share::incoming_path(b.path()).exists());
 }
 
@@ -110,7 +121,85 @@ fn a_store_without_a_password_is_not_prepared() {
 
     let refused = share::prepare(&from, a.path(), true).unwrap_err();
 
-    assert!(matches!(refused, share::ShareError::NoPassword), "{refused}");
+    assert!(
+        matches!(refused, share::ShareError::NoPassword),
+        "{refused}"
+    );
+}
+
+#[test]
+fn mail_still_waiting_to_be_sent_is_held_back_so_it_is_not_sent_twice() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let kc = MemKeychain::default();
+    let from = sender(a.path(), &kc, Some(PASSWORD));
+    let message = serde_json::json!({
+        "account": "a", "folder": "Sent", "to": "b@example.com", "cc": "",
+        "subject": "s", "body": "t", "date": 1
+    });
+    let op = serde_json::json!({"Send": {"account": "a", "local": "one"}});
+    from.put("local", "one", message.to_string().as_bytes())
+        .unwrap();
+    from.put("outbox", "1", op.to_string().as_bytes()).unwrap();
+    arrive(&from, b.path());
+
+    let installed = share::install(b.path(), PASSWORD, Some(&kc), false).unwrap();
+
+    assert_eq!(installed.held_sends, 1);
+    let mine = Store::open(&b.path().join("mail.db"), &[Unlock::Keychain(&kc)]).unwrap();
+    assert!(mine.list("outbox").unwrap().is_empty());
+    let held: serde_json::Value =
+        serde_json::from_slice(&mine.get("local", "one").unwrap().unwrap()).unwrap();
+    assert!(held["send_error"].as_str().unwrap().contains("Retry"));
+    assert_eq!(from.list("outbox").unwrap(), ["1"]);
+}
+
+#[test]
+fn the_log_still_reads_after_a_store_with_another_key_replaces_this_one() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let kc = MemKeychain::default();
+    let from = sender(a.path(), &kc, Some(PASSWORD));
+    let old = sender(b.path(), &kc, Some(PASSWORD));
+    let old_key = mailbench::log::store_key(&old).unwrap();
+    drop(old);
+    let plain = mailbench::log::path_in(b.path());
+    std::fs::write(plain.with_file_name("log.1.plain"), "rotated line\n").unwrap();
+    std::fs::write(&plain, "current line\n").unwrap();
+    mailbench::log::seal_all(b.path(), &old_key).unwrap();
+    arrive(&from, b.path());
+
+    share::install(b.path(), PASSWORD, Some(&kc), true).unwrap();
+
+    let mine = Store::open(&b.path().join("mail.db"), &[Unlock::Keychain(&kc)]).unwrap();
+    let new_key = mailbench::log::store_key(&mine).unwrap();
+    assert_ne!(new_key, old_key);
+    std::fs::write(&plain, "written since\n").unwrap();
+    let left = mailbench::log::tail(b.path(), &new_key, 10);
+    assert_eq!(left.unwrap(), ["written since"]);
+}
+
+struct Silent;
+
+impl share::Talk for Silent {
+    fn say(&self, _: String) {}
+    fn ask(&self, _: String) -> bool {
+        false
+    }
+}
+
+#[test]
+fn an_unreachable_machine_leaves_no_copy_to_go_stale() {
+    let a = tempfile::tempdir().unwrap();
+    let kc = MemKeychain::default();
+    let from = sender(a.path(), &kc, Some(PASSWORD));
+    let unreachable = share::find("127.0.0.1:1").unwrap();
+    let node = share::node(a.path(), "desk", std::sync::Arc::new(Silent)).unwrap();
+
+    let outgoing = share::prepare(&from, a.path(), false).unwrap();
+    assert!(!outgoing.reused);
+    let sent = mailbench::runtime::block_on(share::send(&node, a.path(), &unreachable, &outgoing));
+
+    assert!(sent.is_err());
+    assert!(!share::resumable(a.path()), "a stale copy was left behind");
 }
 
 #[test]
@@ -134,5 +223,8 @@ fn a_newer_schema_is_refused_with_the_reason_and_an_unstamped_one_is_migrated() 
 
     stamp(0);
     share::install(b.path(), PASSWORD, Some(&kc), false).unwrap();
-    assert_eq!(Store::schema(&b.path().join("mail.db")).unwrap(), Store::SCHEMA);
+    assert_eq!(
+        Store::schema(&b.path().join("mail.db")).unwrap(),
+        Store::SCHEMA
+    );
 }
