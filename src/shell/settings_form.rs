@@ -8,11 +8,13 @@ use crate::kit::{footer_frame, header_frame, pane_fill, selection};
 use crate::mailstore::{AccountInfo, SyncState};
 use crate::oauth;
 use crate::settings_page::{Level, Nav, Outcome, PageState, Section, Tab, move_item};
+use crate::share::Pairing;
 use crate::shell::transfer::{TransferEvent, TransferPanel};
 use crate::store::{KdfParams, Keychain, Store, StoreError, UnlockMethods};
 use egui::{Rect, Sense, Ui};
 use egui_bench::prelude::*;
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
@@ -115,7 +117,7 @@ struct Acts {
     allow_open_changed: bool,
     accept_rename: Option<String>,
     dismiss_rename: Option<String>,
-    install: Option<(Box<Store>, bool)>,
+    install: Option<(Box<Store>, bool, Arc<Pairing>)>,
 }
 
 pub enum SettingsEvent {
@@ -126,7 +128,11 @@ pub enum SettingsEvent {
     Rebuild,
     AddAccount,
     AllowOpen,
-    Install { incoming: Box<Store>, replace: bool },
+    Install {
+        incoming: Box<Store>,
+        replace: bool,
+        pairing: Arc<Pairing>,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -550,8 +556,12 @@ impl SettingsForm {
             event = SettingsEvent::Agents;
         }
         let mut acts = std::mem::take(&mut self.acts);
-        if let Some((incoming, replace)) = acts.install.take() {
-            return SettingsEvent::Install { incoming, replace };
+        if let Some((incoming, replace, pairing)) = acts.install.take() {
+            return SettingsEvent::Install {
+                incoming,
+                replace,
+                pairing,
+            };
         }
         if let Some(i) = acts.remove {
             self.removing = Some(i);

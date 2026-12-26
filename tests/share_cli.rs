@@ -33,6 +33,46 @@ fn address_in(line: &str) -> String {
         .to_string()
 }
 
+fn assert_no_pairing_file(dir: &Path) {
+    for name in ["identity.pem", "peers.json", "history.jsonl"] {
+        let path = dir.join("share").join(name);
+        assert!(!path.exists(), "{} is in plain text", path.display());
+    }
+}
+
+fn send_again_without_pairing(from: &Path, to: &Path) {
+    let mut receiver = mailbench(
+        to,
+        &[
+            "share",
+            "receive",
+            "--listen",
+            "127.0.0.1:0",
+            "--no-keychain",
+            "--replace",
+        ],
+    );
+    let mut heard = BufReader::new(receiver.stdout.take().unwrap());
+    let mut first = String::new();
+    heard.read_line(&mut first).unwrap();
+    assert_no_pairing_file(to);
+    receiver.stdin.take().unwrap().write_all(b"y\n").unwrap();
+
+    let sent = mailbench(from, &["share", "send", &address_in(&first)])
+        .wait_with_output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&sent.stdout).into_owned();
+    let failed = String::from_utf8_lossy(&sent.stderr).into_owned();
+    assert!(sent.status.success(), "{said}{failed}");
+    assert_eq!(said.lines().find_map(code_in), None, "paired again: {said}");
+    let mut got = String::new();
+    heard.read_to_string(&mut got).unwrap();
+    let received = receiver.wait_with_output().unwrap();
+    let failed = String::from_utf8_lossy(&received.stderr).into_owned();
+    assert!(received.status.success(), "{got}{failed}");
+    assert!(got.contains("are on this machine now"), "{got}{failed}");
+}
+
 fn log_of(dir: &Path) -> String {
     let out = mailbench(dir, &["log", "tail", "--lines", "100000"])
         .wait_with_output()
@@ -72,6 +112,7 @@ fn a_store_goes_between_two_processes_and_no_secret_reaches_a_log() {
     let mut first = String::new();
     heard.read_line(&mut first).unwrap();
     let addr = address_in(&first);
+    assert_no_pairing_file(b.path());
     receiver.stdin.take().unwrap().write_all(b"y\ny\n").unwrap();
 
     let mut sender = mailbench(a.path(), &["share", "send", &addr]);
@@ -104,13 +145,21 @@ fn a_store_goes_between_two_processes_and_no_secret_reaches_a_log() {
         &*store.get("local", "one").unwrap().unwrap(),
         MAIL.as_bytes()
     );
+    drop(store);
+    for _ in 0..2 {
+        send_again_without_pairing(a.path(), b.path());
+    }
     for dir in [a.path(), b.path()] {
+        assert_no_pairing_file(dir);
         let log = log_of(dir);
         assert!(log.contains("command share"), "{log}");
+        assert!(
+            log.contains("the pairing is kept in the mail store"),
+            "{log}"
+        );
         for secret in [PASSWORD, MAIL, &code, "PRIVATE KEY"] {
             assert!(!log.contains(secret), "{secret} reached the log: {log}");
         }
-        assert!(!dir.join("share/identity.pem").exists());
         assert!(!dir.join("share/outgoing/mail.db").exists());
     }
 }

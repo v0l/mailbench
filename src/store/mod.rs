@@ -218,6 +218,8 @@ pub fn tokenize(text: &str) -> Vec<String> {
     terms
 }
 
+pub const THIS_MACHINE: &str = "this-machine";
+
 pub struct Store {
     conn: Connection,
     key: DataKey,
@@ -544,6 +546,7 @@ impl Store {
         let conn = Connection::open(dest)?;
         conn.execute_batch("PRAGMA secure_delete=ON")?;
         conn.execute("DELETE FROM wraps WHERE name = ?1", params![WRAP_KEYCHAIN])?;
+        conn.execute("DELETE FROM records WHERE kind = ?1", params![THIS_MACHINE])?;
         conn.execute(
             "UPDATE meta SET v = ?1 WHERE k = 'store_id'",
             params![hex(&random::<16>()).as_bytes()],

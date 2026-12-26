@@ -1,13 +1,14 @@
+use std::collections::BTreeMap;
 use std::io;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use sharebench::discovery::{self, Advert, Found};
-use sharebench::{Arrival, Handler, Item, Listening, Node, Offer, Peer};
+use sharebench::{Arrival, Handler, Item, Listening, Node, Offer, Peer, Records};
 
-use crate::store::{KdfParams, Keychain, Store, StoreError, Unlock};
+use crate::store::{KdfParams, Keychain, Store, StoreError, THIS_MACHINE, Unlock};
 
 pub const KIND: &str = "mailbench-store";
 const FILE: &str = "mail.db";
@@ -50,6 +51,93 @@ pub fn incoming_path(dir: &Path) -> PathBuf {
 
 fn outgoing_path(dir: &Path) -> PathBuf {
     share_dir(dir).join("outgoing").join(FILE)
+}
+
+#[derive(Default)]
+pub struct Pairing(Mutex<Kept>);
+
+#[derive(Default)]
+struct Kept {
+    store: Option<Store>,
+    memory: BTreeMap<String, zeroize::Zeroizing<Vec<u8>>>,
+}
+
+impl Pairing {
+    fn kept(&self) -> MutexGuard<'_, Kept> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn keep_in(&self, store: &Store) -> Result<()> {
+        let mut kept = self.kept();
+        if kept.store.is_none() {
+            kept.store = Some(store.try_clone()?);
+            log::info!("share: the pairing is kept in the mail store");
+        }
+        Ok(())
+    }
+
+    pub fn release(&self) -> Result<()> {
+        let mut kept = self.kept();
+        if let Some(store) = kept.store.take() {
+            for name in store.list(THIS_MACHINE)? {
+                if let Some(data) = store.get(THIS_MACHINE, &name)? {
+                    kept.memory.insert(name, data);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn copy_into(&self, store: &Store) -> Result<()> {
+        for (name, data) in &self.kept().memory {
+            store.put(THIS_MACHINE, name, data)?;
+        }
+        Ok(())
+    }
+}
+
+impl Records for Pairing {
+    fn read(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
+        let kept = self.kept();
+        let held = match &kept.store {
+            Some(store) => store.get(THIS_MACHINE, name).map_err(io::Error::other)?,
+            None => kept.memory.get(name).cloned(),
+        };
+        Ok(held.map(|data| data.to_vec()))
+    }
+
+    fn replace(&self, name: &str, data: &[u8]) -> io::Result<()> {
+        let mut kept = self.kept();
+        match &kept.store {
+            Some(store) => store
+                .put(THIS_MACHINE, name, data)
+                .map_err(io::Error::other),
+            None => {
+                kept.memory.insert(name.into(), data.to_vec().into());
+                Ok(())
+            }
+        }
+    }
+
+    fn create(&self, name: &str, data: &[u8]) -> io::Result<()> {
+        let mut kept = self.kept();
+        match &kept.store {
+            Some(store) => store
+                .transaction(|| {
+                    if store.get(THIS_MACHINE, name)?.is_none() {
+                        store.put(THIS_MACHINE, name, data)?;
+                    }
+                    Ok::<_, StoreError>(())
+                })
+                .map_err(io::Error::other),
+            None => {
+                kept.memory
+                    .entry(name.into())
+                    .or_insert_with(|| data.to_vec().into());
+                Ok(())
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -110,7 +198,9 @@ pub fn adopt(
     incoming: Store,
     keychain: Option<&dyn Keychain>,
     replace: bool,
+    pairing: &Pairing,
 ) -> Result<Installed> {
+    pairing.release()?;
     let db = dir.join(FILE);
     let exists = db.exists();
     if exists {
@@ -129,6 +219,7 @@ pub fn adopt(
         None => false,
     };
     let held_sends = crate::real::hold_queued_sends(&incoming, HELD)?;
+    pairing.copy_into(&incoming)?;
     let waiting = incoming.path().to_path_buf();
     drop(incoming);
     let kept = exists.then(|| unused_name(&db));
@@ -143,7 +234,6 @@ pub fn adopt(
         }
         return Err(e.into());
     }
-    forget_pairing(dir)?;
     log::info!(
         "share: store installed, keychain unlock added: {keychain_added}, queued mail held back: {held_sends}"
     );
@@ -160,7 +250,8 @@ pub fn install(
     keychain: Option<&dyn Keychain>,
     replace: bool,
 ) -> Result<Installed> {
-    adopt(dir, unlock_incoming(dir, password)?, keychain, replace)
+    let incoming = unlock_incoming(dir, password)?;
+    adopt(dir, incoming, keychain, replace, &Pairing::default())
 }
 
 fn move_store(from: &Path, to: &Path) -> io::Result<()> {
@@ -182,23 +273,7 @@ fn set_logs_aside(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn holds_a_file(dir: &Path) -> bool {
-    std::fs::read_dir(dir).is_ok_and(|entries| {
-        entries.flatten().any(|e| {
-            let path = e.path();
-            !path.is_dir() || holds_a_file(&path)
-        })
-    })
-}
-
-pub fn tidy(dir: &Path) {
-    let holds_a_cut_transfer = holds_a_file(&share_dir(dir).join("partial")) || resumable(dir);
-    if !holds_a_cut_transfer && let Err(e) = forget_pairing(dir) {
-        log::warn!("share: the pairing files were not removed: {e}");
-    }
-}
-
-fn forget_pairing(dir: &Path) -> io::Result<()> {
+fn forget_plain_pairing(dir: &Path) -> io::Result<()> {
     for name in ["identity.pem", "peers.json", "history.jsonl"] {
         forget(&share_dir(dir).join(name))?;
     }
@@ -311,13 +386,15 @@ impl Handler for Sharing {
     }
 }
 
-pub fn node(dir: &Path, name: &str, talk: Arc<dyn Talk>) -> Result<Node> {
+pub fn node(dir: &Path, name: &str, pairing: Arc<Pairing>, talk: Arc<dyn Talk>) -> Result<Node> {
+    forget_plain_pairing(dir)?;
     let sharing = Sharing {
         dir: dir.to_path_buf(),
         talk,
         one_at_a_time: Mutex::default(),
     };
-    Ok(Node::open(&share_dir(dir), name, Arc::new(sharing))?)
+    let sharing = Arc::new(sharing);
+    Ok(Node::open_with(&share_dir(dir), name, sharing, pairing)?)
 }
 
 pub struct Receiving {
@@ -341,9 +418,10 @@ pub async fn receive(
     dir: &Path,
     name: &str,
     listen: SocketAddr,
+    pairing: Arc<Pairing>,
     talk: Arc<dyn Talk>,
 ) -> Result<Receiving> {
-    let node = node(dir, name, talk)?;
+    let node = node(dir, name, pairing, talk)?;
     let listening = node.listen(listen).await?;
     let advert = (!local_only(listen))
         .then(|| discovery::advertise(&node, listening.addr.port()))
@@ -438,7 +516,6 @@ pub async fn send(
     if !resumable {
         forget(&outgoing_path(dir))?;
     }
-    tidy(dir);
     Ok(sent?)
 }
 

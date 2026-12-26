@@ -178,8 +178,12 @@ impl SettingsForm {
         match panel.show(ui, Some(store), narrow) {
             TransferEvent::None => {}
             TransferEvent::SetPassword => self.page.open_section(Section::Security),
-            TransferEvent::Install { incoming, replace } => {
-                self.acts.install = Some((incoming, replace));
+            TransferEvent::Install {
+                incoming,
+                replace,
+                pairing,
+            } => {
+                self.acts.install = Some((incoming, replace, pairing));
             }
         }
     }

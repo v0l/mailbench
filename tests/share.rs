@@ -2,7 +2,7 @@ mod common;
 
 use common::failing::MemKeychain;
 use mailbench::share;
-use mailbench::store::{KdfParams, Store, StoreError, Unlock};
+use mailbench::store::{KdfParams, Store, StoreError, THIS_MACHINE, Unlock};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -195,7 +195,7 @@ fn an_unreachable_machine_leaves_no_copy_to_go_stale() {
     let kc = MemKeychain::default();
     let from = sender(a.path(), &kc, Some(PASSWORD));
     let unreachable = share::find("127.0.0.1:1").unwrap();
-    let node = share::node(a.path(), "desk", std::sync::Arc::new(Silent)).unwrap();
+    let node = share::node(a.path(), "desk", Arc::default(), Arc::new(Silent)).unwrap();
 
     let outgoing = share::prepare(&from, a.path(), false).unwrap();
     assert!(!outgoing.reused);
@@ -244,19 +244,68 @@ async fn relay(to: std::net::SocketAddr, cut_after: Arc<AtomicUsize>) -> std::ne
 }
 
 #[test]
-fn an_emptied_staging_folder_does_not_keep_the_pairing_key() {
+fn a_store_backed_pairing_is_sealed_outlives_its_owner_and_is_not_copied_to_another_machine() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let kc = MemKeychain::default();
+    let from = sender(a.path(), &kc, Some(PASSWORD));
+    let pairing = Arc::new(share::Pairing::default());
+    pairing.keep_in(&from).unwrap();
+    let open = |pairing: Arc<share::Pairing>| {
+        share::node(a.path(), "desk", pairing, Arc::new(Silent)).unwrap()
+    };
+    let id = open(pairing).id().to_string();
+
+    let again = Arc::new(share::Pairing::default());
+    again.keep_in(&from).unwrap();
+    assert_eq!(open(again).id(), id);
+    for entry in std::fs::read_dir(a.path()).unwrap().flatten() {
+        if entry.path().is_file() {
+            let bytes = std::fs::read(entry.path()).unwrap();
+            assert!(!bytes.windows(11).any(|w| w == b"PRIVATE KEY"));
+        }
+    }
+    arrive(&from, b.path());
+    let theirs = share::unlock_incoming(b.path(), PASSWORD).unwrap();
+    assert!(theirs.list(THIS_MACHINE).unwrap().is_empty());
+}
+
+#[test]
+fn installing_a_copy_keeps_the_receivers_pairing_in_the_new_store() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let kc = MemKeychain::default();
+    let from = sender(a.path(), &kc, Some(PASSWORD));
+    let pairing = Arc::new(share::Pairing::default());
+    let id = share::node(b.path(), "new", pairing.clone(), Arc::new(Silent))
+        .unwrap()
+        .id()
+        .to_string();
+    arrive(&from, b.path());
+    let incoming = share::unlock_incoming(b.path(), PASSWORD).unwrap();
+
+    share::adopt(b.path(), incoming, Some(&kc), false, &pairing).unwrap();
+
+    let mine = Store::open(&b.path().join("mail.db"), &[Unlock::Keychain(&kc)]).unwrap();
+    let after = Arc::new(share::Pairing::default());
+    after.keep_in(&mine).unwrap();
+    let node = share::node(b.path(), "new", after, Arc::new(Silent)).unwrap();
+    assert_eq!(node.id(), id);
+}
+
+#[test]
+fn pairing_files_left_in_plain_text_are_removed() {
     let a = tempfile::tempdir().unwrap();
     let share_dir = share::share_dir(a.path());
-    std::fs::create_dir_all(share_dir.join("partial").join("peer")).unwrap();
-    std::fs::write(share_dir.join("identity.pem"), "key").unwrap();
+    std::fs::create_dir_all(&share_dir).unwrap();
+    let names = ["identity.pem", "peers.json", "history.jsonl"];
+    for name in names {
+        std::fs::write(share_dir.join(name), "old").unwrap();
+    }
 
-    std::fs::write(share_dir.join("partial/peer/cut"), "half").unwrap();
-    share::tidy(a.path());
-    assert!(share_dir.join("identity.pem").exists());
+    share::node(a.path(), "desk", Arc::default(), Arc::new(Silent)).unwrap();
 
-    std::fs::remove_file(share_dir.join("partial/peer/cut")).unwrap();
-    share::tidy(a.path());
-    assert!(!share_dir.join("identity.pem").exists());
+    for name in names {
+        assert!(!share_dir.join(name).exists(), "{name} stayed");
+    }
 }
 
 #[test]
@@ -268,12 +317,12 @@ fn a_cut_transfer_carries_on_where_it_stopped() {
     let cut_after = Arc::new(AtomicUsize::new(usize::MAX));
     mailbench::runtime::block_on(async {
         let listen = "127.0.0.1:0".parse().unwrap();
-        let receiving = share::receive(b.path(), "there", listen, Arc::new(Agrees))
+        let receiving = share::receive(b.path(), "there", listen, Arc::default(), Arc::new(Agrees))
             .await
             .unwrap();
         let through = relay(receiving.addr, cut_after.clone()).await;
         let target = share::find(&through.to_string()).unwrap();
-        let node = share::node(a.path(), "here", Arc::new(Agrees)).unwrap();
+        let node = share::node(a.path(), "here", Arc::default(), Arc::new(Agrees)).unwrap();
         share::pair(&node, &target).await.unwrap();
         let outgoing = share::prepare(&from, a.path(), false).unwrap();
 
@@ -283,6 +332,11 @@ fn a_cut_transfer_carries_on_where_it_stopped() {
         assert!(share::resumable(a.path()));
 
         cut_after.store(usize::MAX, Ordering::SeqCst);
+        drop(receiving);
+        let restarted = share::receive(b.path(), "there", listen, Arc::default(), Arc::new(Agrees))
+            .await
+            .unwrap();
+        let target = share::find(&restarted.addr.to_string()).unwrap();
         let again = share::prepare(&from, a.path(), false).unwrap();
         assert!(again.reused);
         let report = share::send(&node, a.path(), &target, &again).await.unwrap();

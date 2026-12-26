@@ -7,7 +7,7 @@ All notable changes to mailbench are listed here. The format follows
 ## [Unreleased]
 
 ### Added
-- Copy accounts, settings and mail to another machine, from Settings, another machine, or with `mailbench share`. The copy opens there with your password.
+- Copy accounts, settings and mail to another machine, from Settings, another machine, or with `mailbench share`. The copy opens there with your password. Pairing is remembered in the encrypted store.
 - The CLI can delete, move and junk mail, reply to and forward a message with `send`, and save attachments.
 
 ### Fixed

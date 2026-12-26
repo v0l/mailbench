@@ -8303,7 +8303,7 @@ dependencies = [
 [[package]]
 name = "sharebench"
 version = "0.1.0"
-source = "git+https://github.com/v0l/sharebench?rev=8e3e85a3a5d8a82875cd84949371486264fd613a#8e3e85a3a5d8a82875cd84949371486264fd613a"
+source = "git+https://github.com/v0l/sharebench?rev=5b463be71761af1395b94b9b5bcb9e23932a7fda#5b463be71761af1395b94b9b5bcb9e23932a7fda"
 dependencies = [
  "aws-lc-rs",
  "axum",

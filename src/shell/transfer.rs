@@ -8,7 +8,7 @@ use egui_bench::prelude::*;
 use sharebench::discovery::Found;
 
 use crate::kit::tap_key;
-use crate::share::{self, Talk};
+use crate::share::{self, Pairing, Talk};
 use crate::store::Store;
 
 pub struct Question {
@@ -71,7 +71,11 @@ struct Listener {
 
 pub enum TransferEvent {
     None,
-    Install { incoming: Box<Store>, replace: bool },
+    Install {
+        incoming: Box<Store>,
+        replace: bool,
+        pairing: Arc<Pairing>,
+    },
     SetPassword,
 }
 
@@ -80,6 +84,7 @@ pub struct TransferPanel {
     listen: SocketAddr,
     voice: Voice,
     listener: Option<Listener>,
+    pairing: Arc<Pairing>,
     pub address: String,
     pub password: String,
     unlocking: Option<Receiver<share::Result<Store>>>,
@@ -95,6 +100,7 @@ impl TransferPanel {
                 ctx,
             },
             listener: None,
+            pairing: Arc::default(),
             address: String::new(),
             password: String::new(),
             unlocking: None,
@@ -112,16 +118,16 @@ impl TransferPanel {
     fn start_receiving(&mut self) {
         let (stop, stopped) = tokio::sync::oneshot::channel();
         let (dir, listen, voice) = (self.dir.clone(), self.listen, self.voice.clone());
+        let pairing = self.pairing.clone();
         self.listener = Some(Listener { stop: Some(stop) });
         crate::runtime::spawn(async move {
             let talk = Arc::new(voice.clone());
-            match share::receive(&dir, &share::machine_name(), listen, talk).await {
+            match share::receive(&dir, &share::machine_name(), listen, pairing, talk).await {
                 Ok(receiving) => {
                     voice.desk().listening = Some(receiving.addr);
                     voice.ctx.request_repaint();
                     let _ = stopped.await;
                     drop(receiving);
-                    share::tidy(&dir);
                     log::info!("share: stopped listening");
                 }
                 Err(e) => {
@@ -169,8 +175,9 @@ impl TransferPanel {
         };
         self.voice.desk().sending = true;
         let (dir, voice) = (self.dir.clone(), self.voice.clone());
+        let pairing = self.pairing.clone();
         std::thread::spawn(move || {
-            let sent = send_now(&store, &dir, &wanted, &voice);
+            let sent = send_now(&store, &dir, &wanted, pairing, &voice);
             let mut desk = voice.desk();
             desk.sending = false;
             desk.question = None;
@@ -206,6 +213,7 @@ impl TransferPanel {
                 TransferEvent::Install {
                     incoming: Box::new(store),
                     replace,
+                    pairing: self.pairing.clone(),
                 }
             }
             Err(e) => {
@@ -251,6 +259,11 @@ impl TransferPanel {
 
     pub fn show(&mut self, ui: &mut Ui, store: Option<&Store>, narrow: bool) -> TransferEvent {
         let has_mail = self.dir.join("mail.db").exists();
+        if let Some(store) = store
+            && let Err(e) = self.pairing.keep_in(store)
+        {
+            log::warn!("share: the pairing is not remembered: {e}");
+        }
         let mut event = self.poll_unlock(has_mail);
         section(
             ui,
@@ -417,11 +430,13 @@ fn send_now(
     store: &Store,
     dir: &std::path::Path,
     wanted: &str,
+    pairing: Arc<Pairing>,
     voice: &Voice,
 ) -> share::Result<()> {
     let target = share::find(wanted)?;
     let outgoing = share::prepare(store, dir, false)?;
-    let node = share::node(dir, &share::machine_name(), Arc::new(voice.clone()))?;
+    let talk = Arc::new(voice.clone());
+    let node = share::node(dir, &share::machine_name(), pairing, talk)?;
     voice.say(format!("Sending {}", share::size_text(outgoing.size)));
     crate::runtime::block_on(share::send(&node, dir, &target, &outgoing))?;
     Ok(())

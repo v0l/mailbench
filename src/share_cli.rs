@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use clap::{Args, Subcommand};
 
-use crate::share::{self, ShareError, Talk};
+use crate::share::{self, Pairing, ShareError, Talk};
 use crate::shell::{MIN_PASSWORD, default_data_dir};
 use crate::store::{Keychain, OsKeychain, Store};
 
@@ -129,7 +129,7 @@ fn require_password(store: &Store) -> Result<(), String> {
     share::set_password(store, &first, None).map_err(text)
 }
 
-fn open(args: &OpenArgs) -> Result<(), String> {
+fn open(args: &OpenArgs, pairing: impl FnOnce() -> Arc<Pairing>) -> Result<(), String> {
     let dir = default_data_dir();
     if !share::incoming_path(&dir).exists() {
         return Err(text(ShareError::NothingWaiting));
@@ -143,7 +143,7 @@ fn open(args: &OpenArgs) -> Result<(), String> {
         || (dir.join("mail.db").exists()
             && yes("Replace the mail on this machine? The old store is kept beside it."));
     let keychain: Option<&dyn Keychain> = (!args.no_keychain).then_some(&OsKeychain);
-    let installed = share::adopt(&dir, incoming, keychain, replace).map_err(text)?;
+    let installed = share::adopt(&dir, incoming, keychain, replace, &pairing()).map_err(text)?;
     println!("The accounts, settings and mail are on this machine now.");
     if let Some(kept) = installed.kept {
         println!("The old store is kept at {}", kept.display());
@@ -162,14 +162,30 @@ fn open(args: &OpenArgs) -> Result<(), String> {
 
 const RESPONSE_FLUSH: Duration = Duration::from_millis(500);
 
-fn receive(args: &ReceiveArgs) -> Result<(), String> {
+fn remembered(unlocked: impl FnOnce() -> Result<Store, String>) -> Arc<Pairing> {
+    let pairing = Arc::new(Pairing::default());
+    if default_data_dir().join("mail.db").exists()
+        && let Err(e) = unlocked().and_then(|s| pairing.keep_in(&s).map_err(text))
+    {
+        log::warn!("share: the pairing is not remembered: {e}");
+        println!("Pairing will not be remembered: {e}");
+    }
+    pairing
+}
+
+fn receive(
+    args: &ReceiveArgs,
+    unlocked: impl FnOnce() -> Result<Store, String>,
+) -> Result<(), String> {
     let dir = default_data_dir();
+    let pairing = remembered(unlocked);
     let name = name_of(&args.name);
     let (arrived, waiting) = channel();
     let receiving = crate::runtime::block_on(share::receive(
         &dir,
         &name,
         args.listen.unwrap_or_else(share::any_address),
+        pairing.clone(),
         Arc::new(Terminal { arrived }),
     ))
     .map_err(text)?;
@@ -178,9 +194,8 @@ fn receive(args: &ReceiveArgs) -> Result<(), String> {
         .recv()
         .map_err(|_| "the listener stopped".to_string())?;
     std::thread::sleep(RESPONSE_FLUSH);
-    let opened = open(&args.open);
+    let opened = open(&args.open, || pairing);
     drop(receiving);
-    share::tidy(&dir);
     opened.map_err(|e| format!("{e}. Run `mailbench share open` to try again"))
 }
 
@@ -191,19 +206,22 @@ fn peers() -> Result<(), String> {
     Ok(())
 }
 
-fn node(name: &Option<String>) -> Result<sharebench::Node, String> {
+fn node(name: &Option<String>, store: &Store) -> Result<sharebench::Node, String> {
     let (arrived, _) = channel();
+    let pairing = Arc::new(Pairing::default());
+    pairing.keep_in(store).map_err(text)?;
     share::node(
         &default_data_dir(),
         &name_of(name),
+        pairing,
         Arc::new(Terminal { arrived }),
     )
     .map_err(text)
 }
 
-fn pair(args: &PeerArgs) -> Result<(), String> {
+fn pair(store: &Store, args: &PeerArgs) -> Result<(), String> {
     let target = share::find(&args.peer).map_err(text)?;
-    let node = node(&args.name)?;
+    let node = node(&args.name, store)?;
     let peer = crate::runtime::block_on(share::pair(&node, &target)).map_err(text)?;
     println!("Paired with {peer:?}");
     Ok(())
@@ -217,7 +235,7 @@ fn send(store: &Store, args: &SendArgs) -> Result<(), String> {
         println!("Carrying on with the copy that was cut off. Use --fresh for a new one.");
     }
     let outgoing = share::prepare(store, &dir, args.fresh).map_err(text)?;
-    let node = node(&args.to.name)?;
+    let node = node(&args.to.name, store)?;
     println!(
         "Sending {}. It goes encrypted and opens with your password.",
         share::size_text(outgoing.size)
@@ -230,9 +248,9 @@ fn send(store: &Store, args: &SendArgs) -> Result<(), String> {
 pub fn run(cmd: &ShareCmd, unlocked: impl FnOnce() -> Result<Store, String>) -> Result<(), String> {
     match cmd {
         ShareCmd::Peers => peers(),
-        ShareCmd::Receive(a) => receive(a),
-        ShareCmd::Open(a) => open(a),
-        ShareCmd::Pair(a) => pair(a),
+        ShareCmd::Receive(a) => receive(a, unlocked),
+        ShareCmd::Open(a) => open(a, || remembered(unlocked)),
+        ShareCmd::Pair(a) => pair(&unlocked()?, a),
         ShareCmd::Send(a) => send(&unlocked()?, a),
     }
 }

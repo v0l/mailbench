@@ -6,7 +6,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use mailbench::accounts;
 use mailbench::settings_page::Section;
 use mailbench::shell::{Env, Shell};
-use mailbench::store::{KdfParams, Keychain, Store, Unlock};
+use mailbench::store::{KdfParams, Keychain, Store, THIS_MACHINE, Unlock};
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -223,6 +223,14 @@ fn send_from_settings_to_a_first_run(size: egui::Vec2, prefix: &str) {
     assert_eq!(receiver.state().1.screen_name(), "mail");
     let store = Store::open(&b.path().join("mail.db"), &[Unlock::Keychain(&*kc)]).unwrap();
     assert_eq!(accounts::mail_accounts(&store)[0].name, work(port).name);
+    let theirs = Store::open(&a.path().join("mail.db"), &[Unlock::Keychain(&*kc)]).unwrap();
+    for (store, dir) in [(&theirs, a.path()), (&store, b.path())] {
+        let kept = store.list(THIS_MACHINE).unwrap();
+        for name in ["identity.pem", "peers.json"] {
+            assert!(kept.iter().any(|k| k == name), "{name} not in {kept:?}");
+            assert!(!dir.join("share").join(name).exists(), "{name} is on disk");
+        }
+    }
 }
 
 fn replace_mail_that_is_open(size: egui::Vec2, prefix: &str) {

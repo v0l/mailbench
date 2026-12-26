@@ -1212,6 +1212,7 @@ mod settings_form;
 pub use settings_form::{RenameOffer, SettingsEvent, SettingsForm};
 pub mod transfer;
 use crate::kit::{NARROW_BELOW, tap_key};
+use crate::share::Pairing;
 use transfer::{TransferEvent, TransferPanel};
 
 fn installed_lines(installed: &crate::share::Installed) -> Vec<(bool, String)> {
@@ -1253,15 +1254,17 @@ enum Screen {
 struct Moving {
     incoming: Option<Box<Store>>,
     replace: bool,
+    pairing: Arc<Pairing>,
     since: std::time::Instant,
     outcome: Vec<(bool, String)>,
 }
 
 impl Moving {
-    fn new(incoming: Box<Store>, replace: bool) -> Self {
+    fn new(incoming: Box<Store>, replace: bool, pairing: Arc<Pairing>) -> Self {
         Moving {
             incoming: Some(incoming),
             replace,
+            pairing,
             since: std::time::Instant::now(),
             outcome: Vec::new(),
         }
@@ -1828,7 +1831,11 @@ impl Shell {
                     });
                 });
                 match event {
-                    TransferEvent::Install { incoming, replace } => self.move_in(incoming, replace),
+                    TransferEvent::Install {
+                        incoming,
+                        replace,
+                        pairing,
+                    } => self.move_in(incoming, replace, pairing),
                     _ if back => self.start(),
                     _ => {}
                 }
@@ -1872,12 +1879,15 @@ impl Shell {
         }
     }
 
-    fn move_in(&mut self, incoming: Box<Store>, replace: bool) {
+    fn move_in(&mut self, incoming: Box<Store>, replace: bool, pairing: Arc<Pairing>) {
+        if let Err(e) = pairing.release() {
+            log::warn!("share: the pairing is not carried over: {e}");
+        }
         crate::log::seal();
         self.settings = None;
         self.return_to_settings = false;
         self.agent_server = None;
-        self.screen = Screen::Moving(Box::new(Moving::new(incoming, replace)));
+        self.screen = Screen::Moving(Box::new(Moving::new(incoming, replace, pairing)));
         self.store = None;
         self.attached = None;
     }
@@ -1896,6 +1906,7 @@ impl Shell {
                 *incoming,
                 Some(&*self.keychain),
                 moving.replace,
+                &moving.pairing,
             ) {
                 Ok(installed) => installed_lines(&installed),
                 Err(e) => {
@@ -1948,7 +1959,11 @@ impl Shell {
                     self.settings = None;
                 }
             }
-            SettingsEvent::Install { incoming, replace } => self.move_in(incoming, replace),
+            SettingsEvent::Install {
+                incoming,
+                replace,
+                pairing,
+            } => self.move_in(incoming, replace, pairing),
             SettingsEvent::AddAccount => {
                 self.settings = None;
                 self.return_to_settings = true;
