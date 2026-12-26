@@ -69,3 +69,4 @@ tests/thread_drafts.rs	std::thread::sleep(Duration::from_millis(10));	poll step 
 tests/thread_recipients.rs	std::thread::sleep(Duration::from_millis(10));	poll step inside a loop bounded by a deadline or a state check
 tests/threads.rs	std::thread::sleep(Duration::from_millis(10));	poll step inside a loop bounded by a deadline or a state check
 tests/common/mod.rs	std::thread::sleep(REFRESH_INTERVAL);	poll step inside a loop bounded by a deadline or a state check
+tests/share_ui.rs	std::thread::sleep(Duration::from_millis(20));	poll step inside a loop bounded by a deadline or a state check

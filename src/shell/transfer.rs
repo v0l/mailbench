@@ -423,7 +423,8 @@ fn send_now(
     let outgoing = share::prepare(store, dir, false)?;
     let node = share::node(dir, &share::machine_name(), Arc::new(voice.clone()))?;
     voice.say(format!("Sending {}", share::size_text(outgoing.size)));
-    crate::runtime::block_on(share::send(&node, dir, &target, &outgoing))
+    crate::runtime::block_on(share::send(&node, dir, &target, &outgoing))?;
+    Ok(())
 }
 
 impl Drop for TransferPanel {

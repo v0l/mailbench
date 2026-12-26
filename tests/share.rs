@@ -4,6 +4,9 @@ use common::failing::MemKeychain;
 use mailbench::share;
 use mailbench::store::{KdfParams, Store, StoreError, Unlock};
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use tokio::io::AsyncReadExt;
 
 const PASSWORD: &str = "canary-store-password";
 
@@ -200,6 +203,97 @@ fn an_unreachable_machine_leaves_no_copy_to_go_stale() {
 
     assert!(sent.is_err());
     assert!(!share::resumable(a.path()), "a stale copy was left behind");
+    assert!(
+        !share::share_dir(a.path()).join("identity.pem").exists(),
+        "a failed send left the pairing key behind"
+    );
+}
+
+struct Agrees;
+
+impl share::Talk for Agrees {
+    fn say(&self, _: String) {}
+    fn ask(&self, _: String) -> bool {
+        true
+    }
+}
+
+async fn relay(to: std::net::SocketAddr, cut_after: Arc<AtomicUsize>) -> std::net::SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (near, _) = listener.accept().await.unwrap();
+            let far = tokio::net::TcpStream::connect(to).await.unwrap();
+            let (mut from_near, mut to_near) = near.into_split();
+            let (mut from_far, mut to_far) = far.into_split();
+            let budget = cut_after.load(Ordering::SeqCst) as u64;
+            let back = tokio::spawn(async move {
+                let _ = tokio::io::copy(&mut from_far, &mut to_near).await;
+            });
+            tokio::spawn(async move {
+                let mut limited = (&mut from_near).take(budget);
+                let _ = tokio::io::copy(&mut limited, &mut to_far).await;
+                if limited.limit() == 0 {
+                    back.abort();
+                }
+            });
+        }
+    });
+    addr
+}
+
+#[test]
+fn an_emptied_staging_folder_does_not_keep_the_pairing_key() {
+    let a = tempfile::tempdir().unwrap();
+    let share_dir = share::share_dir(a.path());
+    std::fs::create_dir_all(share_dir.join("partial").join("peer")).unwrap();
+    std::fs::write(share_dir.join("identity.pem"), "key").unwrap();
+
+    std::fs::write(share_dir.join("partial/peer/cut"), "half").unwrap();
+    share::tidy(a.path());
+    assert!(share_dir.join("identity.pem").exists());
+
+    std::fs::remove_file(share_dir.join("partial/peer/cut")).unwrap();
+    share::tidy(a.path());
+    assert!(!share_dir.join("identity.pem").exists());
+}
+
+#[test]
+fn a_cut_transfer_carries_on_where_it_stopped() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let kc = MemKeychain::default();
+    let from = sender(a.path(), &kc, Some(PASSWORD));
+    from.put("local", "big", &vec![7u8; 4_000_000]).unwrap();
+    let cut_after = Arc::new(AtomicUsize::new(usize::MAX));
+    mailbench::runtime::block_on(async {
+        let listen = "127.0.0.1:0".parse().unwrap();
+        let receiving = share::receive(b.path(), "there", listen, Arc::new(Agrees))
+            .await
+            .unwrap();
+        let through = relay(receiving.addr, cut_after.clone()).await;
+        let target = share::find(&through.to_string()).unwrap();
+        let node = share::node(a.path(), "here", Arc::new(Agrees)).unwrap();
+        share::pair(&node, &target).await.unwrap();
+        let outgoing = share::prepare(&from, a.path(), false).unwrap();
+
+        cut_after.store(1_500_000, Ordering::SeqCst);
+        let cut = share::send(&node, a.path(), &target, &outgoing).await;
+        assert!(cut.is_err(), "the relay did not cut the transfer");
+        assert!(share::resumable(a.path()));
+
+        cut_after.store(usize::MAX, Ordering::SeqCst);
+        let again = share::prepare(&from, a.path(), false).unwrap();
+        assert!(again.reused);
+        let report = share::send(&node, a.path(), &target, &again).await.unwrap();
+        assert!(report.resumed > 0, "it started over: {report:?}");
+        assert!(!share::resumable(a.path()));
+    });
+    let theirs = share::unlock_incoming(b.path(), PASSWORD).unwrap();
+    assert_eq!(
+        theirs.get("local", "big").unwrap().unwrap().len(),
+        4_000_000
+    );
 }
 
 #[test]

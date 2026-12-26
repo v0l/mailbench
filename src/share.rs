@@ -182,10 +182,17 @@ fn set_logs_aside(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn holds_a_file(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().any(|e| {
+            let path = e.path();
+            !path.is_dir() || holds_a_file(&path)
+        })
+    })
+}
+
 pub fn tidy(dir: &Path) {
-    let holds_a_cut_transfer = std::fs::read_dir(share_dir(dir).join("partial"))
-        .is_ok_and(|entries| entries.flatten().next().is_some())
-        || resumable(dir);
+    let holds_a_cut_transfer = holds_a_file(&share_dir(dir).join("partial")) || resumable(dir);
     if !holds_a_cut_transfer && let Err(e) = forget_pairing(dir) {
         log::warn!("share: the pairing files were not removed: {e}");
     }
@@ -400,7 +407,12 @@ pub async fn pair(node: &Node, target: &Target) -> Result<String> {
     Ok(node.pair(&target.addrs).await?.name)
 }
 
-pub async fn send(node: &Node, dir: &Path, target: &Target, outgoing: &Outgoing) -> Result<()> {
+pub async fn send(
+    node: &Node,
+    dir: &Path,
+    target: &Target,
+    outgoing: &Outgoing,
+) -> Result<sharebench::Report> {
     let began = Instant::now();
     log::info!("share: sending {}", size_text(outgoing.size));
     let item = Item::from_path(&outgoing.path, KIND)?;
@@ -426,9 +438,8 @@ pub async fn send(node: &Node, dir: &Path, target: &Target, outgoing: &Outgoing)
     if !resumable {
         forget(&outgoing_path(dir))?;
     }
-    sent?;
     tidy(dir);
-    Ok(())
+    Ok(sent?)
 }
 
 pub fn resumable(dir: &Path) -> bool {

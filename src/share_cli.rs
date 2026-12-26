@@ -180,6 +180,7 @@ fn receive(args: &ReceiveArgs) -> Result<(), String> {
     std::thread::sleep(RESPONSE_FLUSH);
     let opened = open(&args.open);
     drop(receiving);
+    share::tidy(&dir);
     opened.map_err(|e| format!("{e}. Run `mailbench share open` to try again"))
 }
 

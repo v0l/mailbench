@@ -17,3 +17,4 @@ tests/mcp_transport.rs	origin: Some("http://localhost:7480"),	origin header valu
 tests/settings.rs	accounts::nostr_config(&"0a".repeat(32), vec!["ws://127.0.0.1:1".into()]).unwrap();	port 1 never listens, the config is only stored
 tests/settings_page.rs	let mut c = accounts::jmap_config("http://127.0.0.1:1/jmap", "ann@fast.test", "ann", "pw");	port 1 never listens, the config is only stored
 tests/settings_page.rs	let mut c = accounts::nostr_config(&"0a".repeat(32), vec!["ws://127.0.0.1:1".into()]).unwrap();	port 1 never listens, the config is only stored
+tests/share.rs	let unreachable = share::find("127.0.0.1:1").unwrap();	port 1 never listens, the test needs a refused connection
