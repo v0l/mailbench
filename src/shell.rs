@@ -1806,6 +1806,11 @@ impl Shell {
                 if form.show(ui) {
                     self.submit_first();
                 } else if std::mem::take(&mut form.copy_wanted) {
+                    let level = applog::current_level().to_level_filter();
+                    if let Err(e) = applog::start(&self.dir, level, Vec::new()) {
+                        log::warn!("the log could not start: {e}");
+                    }
+                    applog::startup_block(&self.dir);
                     let panel =
                         TransferPanel::new(self.dir.clone(), self.share_listen, ui.ctx().clone());
                     self.screen = Screen::Transfer(Box::new(panel));

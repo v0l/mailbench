@@ -127,6 +127,10 @@ fn send_from_settings_to_a_first_run(size: egui::Vec2, prefix: &str) {
     let mut receiver = harness(size, shell(b.path(), kc.clone()));
     click(&mut receiver, "copy from another machine");
     fits(&mut receiver, &format!("{prefix}copy-first-run"));
+    assert!(
+        mailbench::log::path_in(b.path()).exists(),
+        "a first run receive has nowhere to log"
+    );
     click(&mut receiver, "receive on this machine");
     wait(&mut receiver, "the address", |h| {
         h.state_mut()
