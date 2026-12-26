@@ -1790,6 +1790,19 @@ fn rebound_archive_key_archives_and_the_hint_bar_shows_it() {
 }
 
 #[test]
+fn a_long_notice_stays_on_one_line_in_the_footer() {
+    let mut h = harness(FakeStore::concept());
+    let rows = h.state().1.rendered_rows;
+    h.state_mut().1.notice = Some(format!(
+        "Opened a plain copy of older-notes.pdf at /{} . It is deleted on close or on focus after 10 minutes.",
+        "very-long-directory-name/".repeat(30)
+    ));
+    h.run();
+    h.run();
+    assert_eq!(h.state().1.rendered_rows, rows);
+}
+
+#[test]
 fn never_policy_hides_the_load_once_button() {
     let mut h = harness(FakeStore::concept());
     h.state_mut().1.prefs.reading.remote_images = mailbench::prefs::RemoteImages::Never;

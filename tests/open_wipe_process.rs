@@ -22,10 +22,20 @@ fn headless_sway() -> Option<Sway> {
     if Command::new("sway").arg("--version").output().is_err() {
         return None;
     }
+    let mut bases: Vec<PathBuf> = Vec::new();
+    bases.push(PathBuf::from("/tmp"));
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+        bases.push(PathBuf::from(dir));
+    }
+    bases.push(std::env::temp_dir());
+    bases.into_iter().find_map(|base| start_sway(&base))
+}
+
+fn start_sway(base: &Path) -> Option<Sway> {
     let root = tempfile::Builder::new()
         .prefix("mbsway")
-        .tempdir()
-        .unwrap()
+        .tempdir_in(base)
+        .ok()?
         .keep();
     {
         use std::os::unix::fs::PermissionsExt;
@@ -48,15 +58,26 @@ fn headless_sway() -> Option<Sway> {
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    let sway = Sway { child, root };
+    let mut sway = Sway { child, root };
     let deadline = Instant::now() + Duration::from_secs(20);
-    while !sway.root.join("wayland-1").exists() {
+    loop {
+        if sway.child.try_wait().ok().flatten().is_some() {
+            return None;
+        }
+        let socket = std::fs::read_dir(&sway.root)
+            .map(|d| {
+                d.flatten()
+                    .any(|e| e.file_name().to_string_lossy().starts_with("sway-ipc."))
+            })
+            .unwrap_or(false);
+        if socket && sway.root.join("wayland-1").exists() {
+            return Some(sway);
+        }
         if Instant::now() > deadline {
             return None;
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Some(sway)
 }
 
 struct Run {
@@ -110,7 +131,7 @@ impl Run {
             match self.lines.recv_timeout(Duration::from_millis(200)) {
                 Ok(l) if l == "hook copy written" => return,
                 Ok(_) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-                Err(_) => return,
+                Err(_) => panic!("the app exited before writing the copy"),
             }
             assert!(Instant::now() < deadline, "app never wrote the copy");
         }

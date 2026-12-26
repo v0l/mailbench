@@ -230,7 +230,7 @@ pub fn keycap_bar(ui: &mut Ui, items: &[(&str, &str)], status: Option<(&str, Col
         }
         if let Some((text, tint)) = status {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                Line::new().value(text).tint(tint).size(11.0).show(ui);
+                Line::new().value(text).tint(tint).size(11.0).elided(ui);
             });
         }
     });
