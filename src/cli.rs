@@ -81,6 +81,11 @@ pub enum Command {
 
     #[command(subcommand)]
     Rules(RulesCmd),
+    #[command(
+        subcommand,
+        about = "Copy accounts, settings and mail to another machine"
+    )]
+    Share(crate::share_cli::ShareCmd),
     Junk(Ids),
     NotJunk(Ids),
 
@@ -1741,6 +1746,7 @@ fn dispatch(cli: &Cli, command: &Command) -> Res<()> {
         Command::Log(c) => log_cmd(c),
         Command::Config(c) => config_cmd(c),
         Command::Rules(c) => rules_cmd(c),
+        Command::Share(c) => crate::share_cli::run(c, open_store),
         Command::Junk(i) => change_cmd(cli, &i.ids, |r, ids| r.bulk_move(ids, Folder::Junk)),
         Command::NotJunk(i) => change_cmd(cli, &i.ids, |r, ids| r.bulk_move(ids, Folder::Inbox)),
         Command::Contacts(ContactsCmd::Import(a)) => contacts_import_cmd(a),

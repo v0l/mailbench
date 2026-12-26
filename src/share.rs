@@ -131,15 +131,17 @@ pub fn adopt(
     drop(incoming);
     let kept = exists.then(|| unused_name(&db));
     if let Some(kept) = &kept {
-        std::fs::rename(&db, kept)?;
+        move_store(&db, kept)?;
         log::info!("share: the old store is kept at {}", kept.display());
+        set_logs_aside(dir)?;
     }
     if let Err(e) = std::fs::rename(&waiting, &db) {
         if let Some(kept) = &kept {
-            std::fs::rename(kept, &db)?;
+            move_store(kept, &db)?;
         }
         return Err(e.into());
     }
+    forget_pairing(dir)?;
     log::info!(
         "share: store installed, keychain unlock added: {keychain_added}, queued mail held back: {held_sends}"
     );
@@ -157,6 +159,31 @@ pub fn install(
     replace: bool,
 ) -> Result<Installed> {
     adopt(dir, unlock_incoming(dir, password)?, keychain, replace)
+}
+
+fn move_store(from: &Path, to: &Path) -> io::Result<()> {
+    for tail in ["-wal", "-shm"] {
+        let side = |p: &Path| PathBuf::from(format!("{}{tail}", p.display()));
+        if side(from).exists() {
+            std::fs::rename(side(from), side(to))?;
+        }
+    }
+    std::fs::rename(from, to)
+}
+
+fn set_logs_aside(dir: &Path) -> io::Result<()> {
+    for plain in crate::log::plain_files(dir) {
+        let sealed = plain.with_extension("sealed");
+        if sealed.exists() {
+            std::fs::rename(&sealed, plain.with_extension("sealed-old-store"))?;
+        }
+    }
+    Ok(())
+}
+
+fn forget_pairing(dir: &Path) -> io::Result<()> {
+    forget(&share_dir(dir).join("identity.pem"))?;
+    forget(&share_dir(dir).join("peers.json"))
 }
 
 fn unused_name(db: &Path) -> PathBuf {
@@ -284,16 +311,19 @@ impl Receiving {
     }
 }
 
+pub fn local_only(listen: SocketAddr) -> bool {
+    listen.ip().is_loopback()
+}
+
 pub async fn receive(
     dir: &Path,
     name: &str,
     listen: SocketAddr,
     talk: Arc<dyn Talk>,
-    announce: bool,
 ) -> Result<Receiving> {
     let node = node(dir, name, talk)?;
     let listening = node.listen(listen).await?;
-    let advert = announce
+    let advert = (!local_only(listen))
         .then(|| discovery::advertise(&node, listening.addr.port()))
         .and_then(|a| {
             a.inspect_err(|e| log::warn!("share: not announced on the network: {e}"))
@@ -312,6 +342,10 @@ pub async fn receive(
         listening,
         _advert: advert,
     })
+}
+
+pub fn any_address() -> SocketAddr {
+    SocketAddr::from(([0, 0, 0, 0], 0))
 }
 
 pub fn look() -> Result<Vec<Found>> {
@@ -379,6 +413,7 @@ pub async fn send(node: &Node, dir: &Path, target: &Target, outgoing: &Outgoing)
         forget(&outgoing_path(dir))?;
     }
     sent?;
+    forget_pairing(dir)?;
     Ok(())
 }
 

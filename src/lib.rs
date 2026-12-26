@@ -43,6 +43,7 @@ pub mod selbench;
 pub mod settings;
 pub mod settings_page;
 pub mod share;
+pub mod share_cli;
 pub mod shell;
 #[cfg(smime)]
 pub mod smime;
