@@ -2099,6 +2099,25 @@ pub struct RealStore {
     tasks: Vec<tokio::task::JoinHandle<()>>,
 }
 
+pub fn hold_queued_sends(store: &Store, reason: &str) -> Result<usize, crate::store::StoreError> {
+    let mut held = 0;
+    for (key, op) in Shared::outbox_in(store) {
+        let Op::Send { local, .. } = op else { continue };
+        if let Some(raw) = store.get(LOCAL, &local)?
+            && let Ok(mut msg) = serde_json::from_slice::<LocalMsg>(&raw)
+            && !msg.sent_ok
+        {
+            msg.send_error = Some(reason.to_string());
+            if let Ok(raw) = serde_json::to_vec(&msg) {
+                store.put(LOCAL, &local, &raw)?;
+                held += 1;
+            }
+        }
+        store.delete(OUTBOX, &key)?;
+    }
+    Ok(held)
+}
+
 fn summary(e: &Entry, now: i64) -> Summary {
     summary_from(e, now, false)
 }

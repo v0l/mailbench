@@ -42,6 +42,7 @@ pub mod seed;
 pub mod selbench;
 pub mod settings;
 pub mod settings_page;
+pub mod share;
 pub mod shell;
 #[cfg(smime)]
 pub mod smime;

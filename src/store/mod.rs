@@ -52,6 +52,10 @@ pub enum StoreError {
     Keychain(String),
     #[error("kdf: {0}")]
     Kdf(String),
+    #[error(
+        "this store was written by a newer mailbench (schema {found}, this one reads up to {known}). Update mailbench first"
+    )]
+    Newer { found: u32, known: u32 },
     #[error("database: {0}")]
     Db(#[from] rusqlite::Error),
 }
@@ -248,6 +252,16 @@ pub enum Unlock<'a> {
 }
 
 impl Store {
+    pub const SCHEMA: u32 = 1;
+
+    pub fn schema(path: &Path) -> Result<u32> {
+        schema_of(&Connection::open(path)?)
+    }
+
+    pub fn check_schema(path: &Path) -> Result<()> {
+        refuse_newer(&Connection::open(path)?)
+    }
+
     pub fn create(
         path: &Path,
         keychain: Option<&dyn Keychain>,
@@ -283,6 +297,7 @@ impl Store {
 
     pub fn open(path: &Path, methods: &[Unlock]) -> Result<Self> {
         let conn = Connection::open(path)?;
+        refuse_newer(&conn)?;
         tune(&conn)?;
         init_schema(&conn)?;
         let store_id: Vec<u8> = conn
@@ -314,6 +329,7 @@ impl Store {
 
     pub fn methods(path: &Path) -> Result<UnlockMethods> {
         let conn = Connection::open(path)?;
+        refuse_newer(&conn)?;
         let count = |name: &str| -> Result<bool> {
             let n: i64 = conn
                 .query_row(
@@ -521,6 +537,35 @@ impl Store {
             .ok_or_else(|| StoreError::Backup("the path is not valid text".into()))?;
         self.conn.execute("VACUUM INTO ?1", params![text])?;
         Ok(())
+    }
+
+    pub fn export_copy(&self, dest: &Path) -> Result<()> {
+        self.backup_to(dest)?;
+        let conn = Connection::open(dest)?;
+        conn.execute_batch("PRAGMA secure_delete=ON")?;
+        conn.execute("DELETE FROM wraps WHERE name = ?1", params![WRAP_KEYCHAIN])?;
+        conn.execute(
+            "UPDATE meta SET v = ?1 WHERE k = 'store_id'",
+            params![hex(&random::<16>()).as_bytes()],
+        )?;
+        conn.execute_batch("VACUUM")?;
+        Ok(())
+    }
+
+    pub fn in_use(path: &Path) -> Result<bool> {
+        let conn = Connection::open(path)?;
+        conn.busy_timeout(Duration::ZERO)?;
+        let claimed = conn
+            .execute_batch("PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE; SELECT COUNT(*) FROM meta; COMMIT");
+        match claimed {
+            Ok(()) => Ok(false),
+            Err(rusqlite::Error::SqliteFailure(e, _))
+                if e.code == rusqlite::ErrorCode::DatabaseBusy =>
+            {
+                Ok(true)
+            }
+            Err(e) => Err(e.into()),
+        }
     }
 
     pub fn clear_index(&self) -> Result<()> {
@@ -743,6 +788,24 @@ fn init_schema(conn: &Connection) -> Result<()> {
          CREATE TABLE IF NOT EXISTS changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, id TEXT NOT NULL);
          CREATE UNIQUE INDEX IF NOT EXISTS changes_by_record ON changes (kind, id);",
     )?;
+    if schema_of(conn)? < Store::SCHEMA {
+        conn.pragma_update(None, "user_version", Store::SCHEMA)?;
+    }
+    Ok(())
+}
+
+fn schema_of(conn: &Connection) -> Result<u32> {
+    Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+}
+
+fn refuse_newer(conn: &Connection) -> Result<()> {
+    let found = schema_of(conn)?;
+    if found > Store::SCHEMA {
+        return Err(StoreError::Newer {
+            found,
+            known: Store::SCHEMA,
+        });
+    }
     Ok(())
 }
 
