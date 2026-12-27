@@ -6,12 +6,32 @@ All notable changes to mailbench are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 ### Added
-- Copy accounts, settings and mail to another machine, from Settings, another machine, or with `mailbench share`. The copy opens there with your password. Pairing is remembered in the encrypted store.
-- The CLI can delete, move and junk mail, reply to and forward a message with `send`, and save attachments.
+- Copy accounts, settings and mail to another machine, from Settings, or with `mailbench share` (peers, pair, send, receive, open). The copy opens there with your password, and the pairing is sealed and remembered in the encrypted store.
+- Import Thunderbird address books with `mailbench contacts import`.
+- Mail rules and junk: `mailbench rules add`, list and remove, and `junk` and `not-junk` for a message.
+- The CLI can delete, move and junk mail, reply to and forward a message with `send`, and save attachments with `save-attachments`.
+- mailto: links open the composer with the address, subject and body filled in.
+- Start at login and close to tray, both in Settings.
+- A fault card on a sign in or fetch failure that retries and takes you back to the account.
+
+### Changed
+- The app shows the real sync state instead of sample mail.
+- Arriving mail no longer takes the selection away from you.
+- Compose and reply put the cursor in the first field when they open.
 
 ### Fixed
+- The window redraws as soon as mail syncs.
+- Opening a message marks it read again, off the UI thread, and selection is much faster on a large mailbox.
+- Opening a new or just sent mail shows the message instead of "Could not load this message".
+- HTML only mail is quoted without stray blocks and spaces.
+- Mail that carries no date now sorts and displays correctly.
 - Mail removed by another client leaves the list as soon as the sync sees it.
+- A dropped IMAP connection is retried and the message is fetched again.
+- Sending refuses a recipient that has no address.
+- The footer status stays on one line.
 
 ## [0.2.1] - 2026-12-22
 

@@ -44,8 +44,11 @@ mailbench rules remove <rule-id>
 mailbench log path|tail|export FILE|level NAME
 mailbench config get|set KEY VALUE|export FILE|import FILE
 mailbench contacts import THUNDERBIRD_PROFILE_DIR
+mailbench share peers            # list machines waiting to receive on this network
+mailbench share pair <name|ip:port>   # pair with a receiving machine
 mailbench share receive          # on the new machine
 mailbench share send <name|ip:port>   # on the old one, needs a store password
+mailbench share open             # open a copy that has already arrived
 ```
 
 The CLI opens the same encrypted store as the app (WAL, so both can run at once). It unlocks with the keychain, then `MAILBENCH_PASSWORD`, then a prompt. The agent skill is in `skills/mailbench/SKILL.md`.
@@ -114,6 +117,6 @@ A release is a pushed `v*` tag. `.github/workflows/release.yml` checks the tag a
 - Windows x86_64: `.zip` and `.msi`
 - Android arm64: a signed `.apk`, built by the `android` job
 
-Each archive holds the `mailbench` binary (GUI and CLI are the same binary), `README.md`, `LICENSE` and `skills/`. Every artifact has a `.sha256` file, and the release also carries a source archive and `SHA256SUMS`. A `workflow_dispatch` run with a `tag` input builds everything and publishes nothing. Settings has a check for updates button that reads the GitHub releases.
+Each archive holds the `mailbench` binary (GUI and CLI are the same binary), `README.md`, `LICENSE` and `skills/`. Every artifact has a `.sha256` file, and the release also carries a source archive and `SHA256SUMS`. A `workflow_dispatch` run with a `tag` input builds everything and publishes nothing. On a tag push the release job also publishes the `.deb` files to apt.v0l.io and the Arch package to the AUR as mailbench-bin. Settings has a check for updates button that reads the GitHub releases.
 
 `.github/workflows/ci.yml` runs on pushes to main and on pull requests: build and unit tests on Linux, macOS and Windows, then `cargo fmt --check`, clippy and the full test suite on Linux, and a `cargo ndk check` of the Android target.
