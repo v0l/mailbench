@@ -53,6 +53,7 @@ peniko = "0.6"
 percent-encoding = "2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 url = "2"
+linkify = "0.10"
 
 zip = { version = "9.7.3", default-features = false, features = ["deflate"] }
 

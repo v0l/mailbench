@@ -553,7 +553,23 @@ pub fn html_body(
                 && l.y <= k.rect[1] + k.rect[3]
         })
     };
-    let hovered = resp.hover_pos().and_then(hit);
+    let pressed = resp
+        .interact_pointer_pos()
+        .or_else(|| ui.input(|i| i.pointer.interact_pos()))
+        .and_then(hit);
+    let under = pressed.map(|l| (l.href.as_str(), l.mismatch.is_some()));
+    let opened = link_menu(&resp, under).map(|href| LinkClick {
+        mismatch: page
+            .links
+            .iter()
+            .filter(|l| l.href == href)
+            .find_map(|l| l.mismatch.clone()),
+        href,
+    });
+    let hovered = resp
+        .hover_pos()
+        .and_then(hit)
+        .filter(|_| !resp.context_menu_opened());
     if let Some(link) = hovered {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         let tip = match &link.mismatch {
@@ -598,7 +614,7 @@ pub fn html_body(
                 mismatch: l.mismatch.clone(),
             });
     }
-    None
+    opened
 }
 
 fn paint_tiles(
@@ -682,7 +698,65 @@ pub fn body_text(ui: &mut Ui, text: &str, zoom: f32) {
 
 pub const PLAIN_BODY: &str = "plain-body";
 
-pub fn plain_body(ui: &mut Ui, text: &str, zoom: f32, id: egui::Id) -> Option<String> {
+#[derive(Default)]
+pub struct PlainBody {
+    pub selected: Option<String>,
+    pub open: Option<String>,
+}
+
+fn text_link_menu(
+    resp: &egui::Response,
+    text: &str,
+    galley: &egui::Galley,
+    at: Pos2,
+) -> Option<String> {
+    let pressed = resp
+        .interact_pointer_pos()
+        .or_else(|| resp.ctx.input(|i| i.pointer.interact_pos()))
+        .and_then(|p| link_in_galley(text, galley, (p - at).to_pos2()));
+    link_menu(resp, pressed.map(|url| (url, false)))
+}
+
+fn link_in_galley<'a>(text: &'a str, galley: &egui::Galley, p: Pos2) -> Option<&'a str> {
+    let mut index = 0;
+    let hit = galley.rows.iter().find_map(|row| {
+        let local = p - row.pos.to_vec2();
+        let found = row
+            .glyphs
+            .iter()
+            .position(|g| g.logical_rect().contains(local))
+            .map(|n| index + n);
+        index += row.glyphs.len() + usize::from(row.ends_with_newline);
+        found
+    })?;
+    let byte = text.char_indices().nth(hit)?.0;
+    linkify::LinkFinder::new()
+        .links(text)
+        .find(|l| (l.start()..l.end()).contains(&byte))
+        .map(|l| l.as_str())
+        .filter(|u| crate::richtext::safe_url(u))
+}
+
+pub fn quoted_line(ui: &mut Ui, line: &str) -> Option<String> {
+    let text = egui::RichText::new(line)
+        .font(body_italic(13.0))
+        .color(LEGEND);
+    let (at, galley, resp) = egui::Label::new(text)
+        .sense(Sense::click_and_drag())
+        .layout_in_ui(ui);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, line));
+    egui::text_selection::LabelSelectionState::label_text_selection(
+        ui,
+        &resp,
+        at,
+        galley.clone(),
+        LEGEND,
+        Stroke::NONE,
+    );
+    text_link_menu(&resp, line, &galley, at)
+}
+
+pub fn plain_body(ui: &mut Ui, text: &str, zoom: f32, id: egui::Id) -> PlainBody {
     let mut shown = text;
     let out = egui::TextEdit::multiline(&mut shown)
         .id(id)
@@ -695,8 +769,13 @@ pub fn plain_body(ui: &mut Ui, text: &str, zoom: f32, id: egui::Id) -> Option<St
     let label = format!("message body: {text}");
     ui.ctx()
         .accesskit_node_builder(out.response.id, |node| node.set_label(label));
-    let range = out.cursor_range?;
-    let [a, b] = range.sorted_cursors();
+    let open = text_link_menu(&out.response, text, &out.galley, out.galley_pos);
+    let selected = selected_range(text, out.cursor_range);
+    PlainBody { selected, open }
+}
+
+fn selected_range(text: &str, range: Option<egui::text::CCursorRange>) -> Option<String> {
+    let [a, b] = range?.sorted_cursors();
     let (a, b) = (a.index.0, b.index.0);
     (a != b)
         .then(|| text.chars().skip(a).take(b - a).collect::<String>())

@@ -302,6 +302,12 @@ impl FakeStore {
         }
     }
 
+    pub fn set_quoted(&mut self, index: usize, quoted: Vec<String>) {
+        if let Some(m) = self.messages.get_mut(index) {
+            m.quoted = quoted;
+        }
+    }
+
     pub fn with_older_attachment(mut self, head: MessageId, index: usize, name: &str) -> FakeStore {
         let id = self
             .older

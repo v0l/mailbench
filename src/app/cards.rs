@@ -407,6 +407,8 @@ impl App {
                 egui::Id::unique((PLAIN_BODY, id.0))
             };
             let picked = plain_body(ui, &text, self.prefs.reading.zoom(), body_id);
+            actions.extend(picked.open.map(Action::OpenLink));
+            let picked = picked.selected;
             if picked.is_some() || (focused && ui.ctx().memory(|mem| mem.focused().is_none())) {
                 self.html_state.selected_text = picked.map(|t| (id.0, t));
             }
@@ -416,11 +418,7 @@ impl App {
             }
             if shown {
                 for line in &quoted {
-                    ui.add(egui::Label::new(
-                        egui::RichText::new(line)
-                            .font(body_italic(13.0))
-                            .color(LEGEND),
-                    ));
+                    actions.extend(quoted_line(ui, line).map(Action::OpenLink));
                 }
             }
         } else {
