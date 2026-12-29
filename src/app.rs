@@ -723,9 +723,10 @@ fn unsubscribe(u: Unsubscribe) -> (String, Option<Receiver<String>>) {
                 None,
             );
         }
-        let notice = match open::that(&u.target) {
-            Ok(()) => "Unsubscribe page opened",
-            Err(_) => "Could not open the unsubscribe link",
+        let notice = if crate::opener::link(&u.target) {
+            "Unsubscribe page opened"
+        } else {
+            "Could not open the unsubscribe link"
         };
         (notice.into(), None)
     }
@@ -935,7 +936,7 @@ impl App {
             applied_theme: None,
             open_dir: crate::attach::default_open_dir(),
             save_picker: rfd_picker(),
-            opener: Box::new(|p| open::that(p).is_ok()),
+            opener: Box::new(crate::opener::file),
             previews: None,
             thumbs: std::collections::HashMap::new(),
             avatar_textures: std::collections::HashMap::new(),
@@ -1713,7 +1714,9 @@ impl App {
                 Action::ToggleQuotes => {}
                 Action::ToggleHeaders => self.headers_open = !self.headers_open,
                 Action::OpenLink(link) => {
-                    let _ = open::that(link);
+                    if !crate::opener::link(&link) {
+                        self.notice = Some("Could not open the link".into());
+                    }
                 }
                 Action::Unsubscribe => {
                     if let Some(u) = v

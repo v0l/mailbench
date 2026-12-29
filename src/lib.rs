@@ -31,6 +31,7 @@ pub mod mcp;
 pub mod net;
 pub mod notify;
 pub mod oauth;
+pub mod opener;
 pub mod openpgp;
 pub mod prefs;
 pub mod real;

@@ -318,7 +318,7 @@ impl SettingsForm {
                         self.updater.check(ui.ctx());
                     }
                     if ui.add(Key::new("releases page").outline(VALUE)).clicked() {
-                        let _ = open::that(self.updater.page());
+                        crate::opener::link(&self.updater.page());
                     }
                 });
                 self.updater.status(ui);

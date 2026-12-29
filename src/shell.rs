@@ -30,7 +30,7 @@ impl Env {
         Env {
             net: Arc::new(autodetect::Live),
             opener: Arc::new(|url| {
-                let _ = open::that(url);
+                crate::opener::link(url);
             }),
         }
     }

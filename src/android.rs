@@ -193,6 +193,7 @@ fn android_main(app: android_activity::AndroidApp) {
         opts,
         Box::new(|cc| {
             crate::kit::setup(&cc.egui_ctx);
+            egui_bench::system::android::attach(&cc.egui_ctx);
             let shell = Shell::new(default_data_dir(), Rc::new(OsKeychain), Env::live(), None);
             Ok(Box::new(Insetted {
                 shell,

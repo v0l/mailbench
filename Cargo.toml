@@ -17,7 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 egui = "0.37"
-egui_bench = { git = "https://github.com/v0l/egui_bench", rev = "730df68f531ebff4d0f10fd32cfd6622e19370c5", features = ["update"] }
+egui_bench = { git = "https://github.com/v0l/egui_bench", rev = "63a1a32b72e46fd86d4da6d5ce746b72b4487d84", features = ["update"] }
 
 chacha20poly1305 = "0.10"
 argon2 = "0.5"
