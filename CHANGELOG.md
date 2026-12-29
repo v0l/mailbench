@@ -6,6 +6,9 @@ All notable changes to mailbench are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Opening an attachment on Android hands it to another app.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

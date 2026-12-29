@@ -18,6 +18,7 @@ class MainActivity : NativeActivity() {
     private var focus: Long = -1L
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        android.system.Os.setenv("TMPDIR", cacheDir.path, true)
         super.onCreate(savedInstanceState)
         remember(intent)
     }
@@ -108,6 +109,19 @@ class MainActivity : NativeActivity() {
         }
     } catch (e: Exception) {
         e.message ?: e.toString()
+    }
+
+    fun viewFile(path: String): Boolean {
+        val uri = AttachmentProvider.uriFor(this, path) ?: return false
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, contentResolver.getType(uri))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            startActivity(view)
+            true
+        } catch (e: android.content.ActivityNotFoundException) {
+            false
+        }
     }
 
     fun requestNotifications() {

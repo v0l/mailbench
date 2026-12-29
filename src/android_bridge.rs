@@ -74,6 +74,19 @@ fn wait_for_picked() -> Result<Vec<String>, String> {
     Err("the file picker timed out".into())
 }
 
+pub fn view_file(path: &str) -> Result<bool, String> {
+    with_activity(|env, a| {
+        let jpath = env.new_string(path)?;
+        env.call_method(
+            a,
+            "viewFile",
+            "(Ljava/lang/String;)Z",
+            &[JValue::Object(&jpath)],
+        )?
+        .z()
+    })
+}
+
 fn call_string(
     env: &mut JNIEnv,
     a: &JObject,
