@@ -107,7 +107,6 @@ fn call_string(
 
 pub struct Picked {
     pub name: String,
-    pub mime: Option<String>,
     pub data: Result<Vec<u8>, String>,
 }
 
@@ -115,9 +114,8 @@ pub fn open_documents() -> Result<Vec<Picked>, String> {
     with_activity(|env, a| env.call_method(a, "openDocuments", "()V", &[]).map(|_| ()))?;
     let mut out = Vec::new();
     for uri in wait_for_picked()? {
-        let (name, mime, data) = with_activity(|env, a| {
+        let (name, data) = with_activity(|env, a| {
             let name = call_string(env, a, "documentName", &uri)?;
-            let mime = call_string(env, a, "documentMime", &uri)?;
             let juri = env.new_string(&uri)?;
             let bytes = env
                 .call_method(
@@ -132,11 +130,10 @@ pub fn open_documents() -> Result<Vec<Picked>, String> {
             } else {
                 Some(env.convert_byte_array(JByteArray::from(bytes))?)
             };
-            Ok((name, mime, data))
+            Ok((name, data))
         })?;
         out.push(Picked {
             name: crate::documents::display_name(&uri, name.as_deref()),
-            mime,
             data: data.ok_or_else(|| format!("Could not read {uri}")),
         });
     }
@@ -182,11 +179,6 @@ pub fn request_notification_permission() {
         env.call_method(a, "requestNotifications", "()V", &[])
             .map(|_| ())
     });
-}
-
-pub fn notifications_allowed() -> bool {
-    with_activity(|env, a| env.call_method(a, "notificationsAllowed", "()Z", &[])?.z())
-        .unwrap_or(false)
 }
 
 pub fn post_notification(

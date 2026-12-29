@@ -1852,7 +1852,6 @@ impl App {
                 item.data.as_ref().clone(),
                 "Saved the attachment",
             ));
-            return;
         }
         #[cfg(not(target_os = "android"))]
         {

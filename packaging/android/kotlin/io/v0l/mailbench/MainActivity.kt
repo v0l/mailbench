@@ -87,12 +87,6 @@ class MainActivity : NativeActivity() {
         null
     }
 
-    fun documentMime(uri: String): String? = try {
-        contentResolver.getType(Uri.parse(uri))
-    } catch (e: Exception) {
-        null
-    }
-
     fun readDocument(uri: String): ByteArray? = try {
         contentResolver.openInputStream(Uri.parse(uri))?.use { it.readBytes() }
     } catch (e: Exception) {
@@ -128,11 +122,6 @@ class MainActivity : NativeActivity() {
         if (Build.VERSION.SDK_INT < 33) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
         runOnUiThread { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFY) }
-    }
-
-    fun notificationsAllowed(): Boolean {
-        if (Build.VERSION.SDK_INT < 33) return true
-        return checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     }
 
     fun postNotification(account: Int, title: String, body: String, focus: Long) {

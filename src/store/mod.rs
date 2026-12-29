@@ -31,6 +31,7 @@ impl Keychain for OsKeychain {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 const KEYCHAIN_SERVICE: &str = "mailbench";
 const NONCE_LEN: usize = 24;
 const WRAP_KEYCHAIN: &str = "keychain";
