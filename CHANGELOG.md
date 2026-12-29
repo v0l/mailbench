@@ -6,10 +6,7 @@ All notable changes to mailbench are listed here. The format follows
 
 ## [Unreleased]
 
-### Fixed
-- Opening an attachment on Android hands it to another app.
-
-## [0.3.0] - 2026-12-27
+## [0.3.0] - 2026-12-29
 
 ### Added
 - Copy accounts, settings and mail to another machine, from Settings, or with `mailbench share` (peers, pair, send, receive, open). The copy opens there with your password, and the pairing is sealed and remembered in the encrypted store.
@@ -19,6 +16,7 @@ All notable changes to mailbench are listed here. The format follows
 - mailto: links open the composer with the address, subject and body filled in.
 - Start at login and close to tray, both in Settings.
 - A fault card on a sign in or fetch failure that retries and takes you back to the account.
+- Right click a link in a message to copy it.
 
 ### Changed
 - The app shows the real sync state instead of sample mail.
@@ -35,6 +33,8 @@ All notable changes to mailbench are listed here. The format follows
 - A dropped IMAP connection is retried and the message is fetched again.
 - Sending refuses a recipient that has no address.
 - The footer status stays on one line.
+- Copying and opening a link work on Android.
+- Opening an attachment on Android hands it to another app.
 
 ## [0.2.1] - 2026-12-22
 
