@@ -228,14 +228,22 @@ async fn relay(to: std::net::SocketAddr, cut_after: Arc<AtomicUsize>) -> std::ne
             let (mut from_near, mut to_near) = near.into_split();
             let (mut from_far, mut to_far) = far.into_split();
             let budget = cut_after.load(Ordering::SeqCst) as u64;
+            let (cut, severed) = tokio::sync::oneshot::channel::<()>();
             let back = tokio::spawn(async move {
-                let _ = tokio::io::copy(&mut from_far, &mut to_near).await;
+                tokio::select! {
+                    _ = tokio::io::copy(&mut from_far, &mut to_near) => {}
+                    Ok(()) = severed => {
+                        let _ = tokio::io::copy(&mut from_far, &mut tokio::io::sink()).await;
+                    }
+                }
             });
             tokio::spawn(async move {
                 let mut limited = (&mut from_near).take(budget);
                 let _ = tokio::io::copy(&mut limited, &mut to_far).await;
                 if limited.limit() == 0 {
-                    back.abort();
+                    let _ = cut.send(());
+                    drop(to_far);
+                    let _ = back.await;
                 }
             });
         }
