@@ -25,6 +25,29 @@ pub fn link(url: &str) -> bool {
     }
 }
 
+#[cfg(not(target_os = "android"))]
+fn show(path: &Path) -> Result<(), String> {
+    open::that(path).map_err(|e| e.kind().to_string())
+}
+
+#[cfg(target_os = "android")]
+fn show(path: &Path) -> Result<(), String> {
+    let path = path.to_str().ok_or("the path is not UTF-8")?;
+    match crate::android_bridge::view_file(path)? {
+        true => Ok(()),
+        false => Err("no app accepted it".into()),
+    }
+}
+
 pub fn file(path: &Path) -> bool {
-    open::that(path).is_ok()
+    match show(path) {
+        Ok(()) => {
+            log::info!("handed an attachment to the system");
+            true
+        }
+        Err(e) => {
+            log::warn!("could not open an attachment: {e}");
+            false
+        }
+    }
 }
