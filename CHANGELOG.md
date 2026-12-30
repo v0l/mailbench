@@ -6,7 +6,7 @@ All notable changes to mailbench are listed here. The format follows
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-12-29
+## [0.3.0] - 2026-12-30
 
 ### Added
 - Copy accounts, settings and mail to another machine, from Settings, or with `mailbench share` (peers, pair, send, receive, open). The copy opens there with your password, and the pairing is sealed and remembered in the encrypted store.
