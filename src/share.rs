@@ -267,7 +267,7 @@ fn move_store(from: &Path, to: &Path) -> io::Result<()> {
 fn set_logs_aside(dir: &Path) -> io::Result<()> {
     for sealed in crate::log::sealed_files(dir) {
         if sealed.exists() {
-            std::fs::rename(&sealed, sealed.with_extension("sealed-old-store"))?;
+            std::fs::rename(&sealed, unused_name(&sealed))?;
         }
     }
     Ok(())

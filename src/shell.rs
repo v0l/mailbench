@@ -1489,7 +1489,7 @@ impl Shell {
         let accounts = accounts::mail_accounts(&store);
         applog::apply_settings(&store);
         match applog::store_key(&store) {
-            Ok(key) => applog::init(key),
+            Ok(key) => applog::init(&self.dir, key),
             Err(e) => log::warn!("the log key could not be read: {e}"),
         }
         applog::startup_block(&self.dir);
@@ -1889,7 +1889,7 @@ impl Shell {
         if let Err(e) = pairing.release() {
             log::warn!("share: the pairing is not carried over: {e}");
         }
-        crate::log::seal();
+        crate::log::seal_in(&self.dir);
         self.settings = None;
         self.return_to_settings = false;
         self.agent_server = None;
@@ -1989,7 +1989,7 @@ impl Shell {
 impl Drop for Shell {
     fn drop(&mut self) {
         crate::attach::wipe_open_dir(&self.open_dir);
-        crate::log::seal();
+        crate::log::seal_in(&self.dir);
         crate::log::end_run();
     }
 }

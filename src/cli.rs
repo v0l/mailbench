@@ -1270,8 +1270,9 @@ fn log_tail_cmd(a: &TailArgs) -> Res<()> {
     let store = open_store()?;
     let key = log_key(&store)?;
     let dir = default_data_dir();
-    let lines = applog::tail(&dir, &key, a.lines).map_err(|e| e.to_string())?;
-    for line in lines {
+    let read = applog::tail(&dir, &key, a.lines).map_err(|e| e.to_string())?;
+    report_skipped(&read);
+    for line in read.lines {
         println!("{line}");
     }
     Ok(())
@@ -1280,22 +1281,34 @@ fn log_tail_cmd(a: &TailArgs) -> Res<()> {
 fn log_since_crash_cmd() -> Res<()> {
     let store = open_store()?;
     let key = log_key(&store)?;
-    let lines = applog::since_crash(&default_data_dir(), &key).map_err(|e| e.to_string())?;
-    if lines.is_empty() {
+    let read = applog::since_crash(&default_data_dir(), &key).map_err(|e| e.to_string())?;
+    report_skipped(&read);
+    if read.lines.is_empty() {
         println!("no panic and no unclean exit on record");
     }
-    for line in lines {
+    for line in read.lines {
         println!("{line}");
     }
     Ok(())
+}
+
+fn report_skipped(read: &applog::Tail) {
+    for skipped in &read.skipped {
+        eprintln!("warning: {skipped}");
+    }
 }
 
 fn log_export_cmd(a: &ExportArgs) -> Res<()> {
     let store = open_store()?;
     let key = log_key(&store)?;
     let dir = default_data_dir();
-    let count = applog::export(&dir, &a.dest, &key).map_err(|e| e.to_string())?;
-    println!("{count} lines written to {}", a.dest.display());
+    let read = applog::export(&dir, &a.dest, &key).map_err(|e| e.to_string())?;
+    report_skipped(&read);
+    println!(
+        "{} lines written to {}",
+        read.lines.len(),
+        a.dest.display()
+    );
     Ok(())
 }
 

@@ -95,14 +95,15 @@ pub fn max_bytes_from_env() -> u64 {
 static LEVEL: OnceLock<Mutex<Level>> = OnceLock::new();
 static HANDLE: OnceLock<Mutex<Option<log4rs::Handle>>> = OnceLock::new();
 static LOG_DIR: OnceLock<PathBuf> = OnceLock::new();
-static KEY: OnceLock<Mutex<Option<[u8; 32]>>> = OnceLock::new();
+type DirKey = (PathBuf, [u8; 32]);
+static KEY: OnceLock<Mutex<Option<DirKey>>> = OnceLock::new();
 pub const REDACTED: &str = "async_imap::imap_stream";
 
 fn level_cell() -> &'static Mutex<Level> {
     LEVEL.get_or_init(|| Mutex::new(level_from_env().unwrap_or(Level::Info)))
 }
 
-fn key_cell() -> &'static Mutex<Option<[u8; 32]>> {
+fn key_cell() -> &'static Mutex<Option<DirKey>> {
     KEY.get_or_init(|| Mutex::new(None))
 }
 
@@ -281,11 +282,38 @@ pub fn derive_key(secret: &[u8]) -> [u8; 32] {
     out
 }
 
-fn seal_file(from: &Path, to: &Path, key: &[u8; 32]) -> std::io::Result<()> {
+fn seal_file(from: &Path, dir: &Path, key: &[u8; 32]) -> std::io::Result<()> {
     let data = std::fs::read(from)?;
-    let bytes = seal_bytes(key, &data);
-    std::fs::write(to, bytes)?;
-    std::fs::remove_file(from).ok();
+    if !data.is_empty() {
+        let newest = sealed_for(&plain_path(dir));
+        let mut text = Vec::new();
+        if newest.exists() {
+            let room = max_bytes_from_env().saturating_sub(data.len() as u64);
+            match unseal(key, &std::fs::read(&newest)?) {
+                Some(held) if held.len() as u64 <= room => text = held,
+                _ => shift_sealed(dir)?,
+            }
+        }
+        text.extend(data);
+        let partial = newest.with_extension("sealing");
+        std::fs::write(&partial, seal_bytes(key, &text))?;
+        std::fs::rename(&partial, &newest)?;
+    }
+    std::fs::remove_file(from)
+}
+
+fn shift_sealed(dir: &Path) -> std::io::Result<()> {
+    let rotated =
+        |index: u32| sealed_for(&dir.join(ROTATED_NAME.replace("{}", &index.to_string())));
+    for index in (0..keep_from_env()).rev() {
+        let from = match index {
+            0 => sealed_for(&plain_path(dir)),
+            _ => rotated(index - 1),
+        };
+        if from.exists() {
+            std::fs::rename(from, rotated(index))?;
+        }
+    }
     Ok(())
 }
 
@@ -310,7 +338,7 @@ fn sealed_for(plain: &Path) -> PathBuf {
 pub fn seal_all(dir: &Path, key: &[u8; 32]) -> std::io::Result<()> {
     for plain in plain_files(dir) {
         if plain.exists() {
-            seal_file(&plain, &sealed_for(&plain), key)?;
+            seal_file(&plain, dir, key)?;
         }
     }
     Ok(())
@@ -508,12 +536,16 @@ fn spawn_resource_log(interval: std::time::Duration) {
     }
 }
 
-pub fn since_crash(dir: &Path, key: &[u8; 32]) -> std::io::Result<Vec<String>> {
+pub fn since_crash(dir: &Path, key: &[u8; 32]) -> std::io::Result<Tail> {
     let mut out: Vec<String> = stale_markers(dir)
         .into_iter()
         .map(|(_, info)| format!("run marker left behind, the process {UNCLEAN}: {info}"))
         .collect();
-    let lines = tail(dir, key, usize::MAX).unwrap_or_default();
+    let Tail { lines, skipped } = match tail(dir, key, usize::MAX) {
+        Ok(read) => read,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Tail::default(),
+        Err(e) => return Err(e),
+    };
     let at = lines
         .iter()
         .rposition(|l| l.contains(PANIC_MARK) || l.contains(UNCLEAN));
@@ -522,7 +554,10 @@ pub fn since_crash(dir: &Path, key: &[u8; 32]) -> std::io::Result<Vec<String>> {
         None if out.is_empty() => {}
         None => out.extend(last(&lines, CRASH_CONTEXT_LINES)),
     }
-    Ok(out)
+    Ok(Tail {
+        lines: out,
+        skipped,
+    })
 }
 
 pub fn recovered_from_panic() {
@@ -575,10 +610,17 @@ fn rolling_appender(
         .build(plain, Box::new(policy))
 }
 
-pub fn init(key: [u8; 32]) {
-    let dir = crate::shell::default_data_dir();
-    init_with(&dir, key, current_level().to_level_filter(), Vec::new())
-        .unwrap_or_else(|e| log::error!("the log could not start: {e}"));
+pub fn init(dir: &Path, key: [u8; 32]) {
+    if LOG_DIR.get().is_some_and(|started| started == dir) {
+        set_key(dir, key);
+        return;
+    }
+    init_with(dir, key, current_level().to_level_filter(), Vec::new())
+        .unwrap_or_else(|e| log::error!("the log in {} is not sealed: {e}", dir.display()));
+}
+
+fn set_key(dir: &Path, key: [u8; 32]) {
+    *key_cell().lock().unwrap_or_else(|e| e.into_inner()) = Some((dir.to_path_buf(), key));
 }
 
 pub fn init_with(
@@ -588,7 +630,7 @@ pub fn init_with(
     extra: Vec<log4rs::config::Appender>,
 ) -> Result<(), String> {
     start(dir, level, extra)?;
-    *key_cell().lock().unwrap_or_else(|e| e.into_inner()) = Some(key);
+    set_key(dir, key);
     Ok(())
 }
 
@@ -609,21 +651,21 @@ pub fn start(
     Ok(())
 }
 
-pub fn seal() {
-    let dir = crate::shell::default_data_dir();
-    seal_in(&dir);
-}
-
 pub fn seal_in(dir: &Path) {
     let key = {
         let cell = key_cell().lock().unwrap_or_else(|e| e.into_inner());
-        cell.as_ref().copied()
+        cell.as_ref()
+            .filter(|(owned, _)| owned == dir)
+            .map(|(_, key)| *key)
     };
-    if let Some(key) = key
-        && let Err(e) = seal_all(dir, &key)
-    {
+    let Some(key) = key else {
+        return;
+    };
+    log::logger().flush();
+    if let Err(e) = seal_all(dir, &key) {
         log::error!("the log could not be sealed: {e}");
     }
+    set_level(current_level());
 }
 
 pub fn path() -> PathBuf {
@@ -639,27 +681,35 @@ fn last(items: &[String], lines: usize) -> Vec<String> {
     items[start..].to_vec()
 }
 
-pub fn tail(dir: &Path, key: &[u8; 32], lines: usize) -> std::io::Result<Vec<String>> {
+#[derive(Debug, Default)]
+pub struct Tail {
+    pub lines: Vec<String>,
+    pub skipped: Vec<String>,
+}
+
+pub fn tail(dir: &Path, key: &[u8; 32], lines: usize) -> std::io::Result<Tail> {
     let mut all: Vec<String> = Vec::new();
-    for sealed in log_files(dir, "sealed") {
-        if sealed.exists() {
-            let blob = std::fs::read(&sealed)?;
-            let text = unseal(key, &blob).ok_or_else(|| {
-                std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    "the sealed log could not be opened",
-                )
-            })?;
-            all.extend(String::from_utf8_lossy(&text).lines().map(str::to_string));
+    let mut skipped = Vec::new();
+    let sealed = sealed_files(dir).into_iter().map(|path| (path, true));
+    let plain = plain_files(dir).into_iter().map(|path| (path, false));
+    for (path, is_sealed) in sealed.chain(plain) {
+        if !path.exists() {
+            continue;
+        }
+        let text =
+            std::fs::read(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|bytes| match is_sealed {
+                    true => unseal(key, &bytes)
+                        .ok_or_else(|| "it does not open with this store's log key".to_string()),
+                    false => Ok(bytes),
+                });
+        match text {
+            Ok(text) => all.extend(String::from_utf8_lossy(&text).lines().map(str::to_string)),
+            Err(why) => skipped.push(format!("skipped {}: {why}", path.display())),
         }
     }
-    for plain in plain_files(dir) {
-        if plain.exists() {
-            let text = std::fs::read_to_string(&plain)?;
-            all.extend(text.lines().map(str::to_string));
-        }
-    }
-    if all.is_empty() {
+    if all.is_empty() && skipped.is_empty() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
             format!(
@@ -668,15 +718,18 @@ pub fn tail(dir: &Path, key: &[u8; 32], lines: usize) -> std::io::Result<Vec<Str
             ),
         ));
     }
-    Ok(last(&all, lines))
+    Ok(Tail {
+        lines: last(&all, lines),
+        skipped,
+    })
 }
 
-pub fn export(dir: &Path, dest: &Path, key: &[u8; 32]) -> std::io::Result<usize> {
-    let lines = tail(dir, key, usize::MAX)?;
-    let mut text = lines.join("\n");
+pub fn export(dir: &Path, dest: &Path, key: &[u8; 32]) -> std::io::Result<Tail> {
+    let read = tail(dir, key, usize::MAX)?;
+    let mut text = read.lines.join("\n");
     text.push('\n');
     std::fs::write(dest, text)?;
-    Ok(lines.len())
+    Ok(read)
 }
 
 #[cfg(test)]
@@ -730,7 +783,7 @@ mod tests {
             format!("pid {dead} version 0 started 1"),
         )
         .unwrap();
-        let lines = since_crash(dir.path(), &key()).unwrap();
+        let lines = since_crash(dir.path(), &key()).unwrap().lines;
         assert!(lines[0].contains("ended uncleanly"), "{lines:?}");
         assert!(lines[0].contains(&format!("pid {dead}")), "{lines:?}");
     }
@@ -744,7 +797,7 @@ mod tests {
         assert_eq!(marker_paths(dir.path()).len(), 1);
         end_run();
         assert!(marker_paths(dir.path()).is_empty());
-        assert!(since_crash(dir.path(), &key()).unwrap().is_empty());
+        assert!(since_crash(dir.path(), &key()).unwrap().lines.is_empty());
     }
 
     #[test]
@@ -785,8 +838,37 @@ mod tests {
         assert!(!plain_path(dir.path()).exists());
         let sealed = std::fs::read(sealed_for(&plain_path(dir.path()))).unwrap();
         assert!(!sealed.windows(4).any(|w| w == b"sync"));
-        let lines = tail(dir.path(), &key(), 10).unwrap();
+        let lines = tail(dir.path(), &key(), 10).unwrap().lines;
         assert_eq!(lines, vec!["sync done".to_string()]);
+    }
+
+    #[test]
+    fn sealing_again_keeps_the_earlier_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        for line in ["panic at noon\n", "started again\n"] {
+            std::fs::write(plain_path(dir.path()), line).unwrap();
+            seal_all(dir.path(), &key()).unwrap();
+        }
+        let lines = tail(dir.path(), &key(), 10).unwrap().lines;
+        assert_eq!(lines, ["panic at noon", "started again"]);
+    }
+
+    #[test]
+    fn one_unreadable_file_does_not_hide_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("log.0.sealed"),
+            b"not sealed with this key at all",
+        )
+        .unwrap();
+        std::fs::write(plain_path(dir.path()), b"sync done\n").unwrap();
+        let read = tail(dir.path(), &key(), 10).unwrap();
+        assert_eq!(read.lines, ["sync done"]);
+        assert!(read.skipped[0].contains("log.0.sealed"));
+        assert_eq!(
+            since_crash(dir.path(), &key()).unwrap().skipped,
+            read.skipped
+        );
     }
 
     #[test]

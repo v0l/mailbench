@@ -12,6 +12,38 @@ fn run(dir: &Path, args: &[&str]) -> std::process::Output {
         .unwrap()
 }
 
+#[test]
+fn log_commands_report_and_skip_a_file_sealed_with_another_key() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(
+        mailbench::store::Store::create(
+            &dir.path().join("mail.db"),
+            None,
+            Some(("pw", mailbench::store::KdfParams::fast())),
+        )
+        .unwrap(),
+    );
+    std::fs::write(dir.path().join("log.plain"), "kept line\n").unwrap();
+    mailbench::log::seal_all(dir.path(), &[7; 32]).unwrap();
+    std::fs::write(dir.path().join("log.plain"), "open line\n").unwrap();
+    let dest = dir.path().join("export.txt");
+    for args in [
+        vec!["log", "tail"],
+        vec!["log", "since-crash"],
+        vec!["log", "export", dest.to_str().unwrap()],
+    ] {
+        let out = run(dir.path(), &args);
+        let err = String::from_utf8_lossy(&out.stderr);
+        println!("{args:?}: {}{err}", String::from_utf8_lossy(&out.stdout));
+        assert!(out.status.success(), "{args:?}: {err}");
+        assert!(
+            err.contains("skipped") && err.contains("log.sealed"),
+            "{err}"
+        );
+    }
+    assert_eq!(std::fs::read_to_string(dest).unwrap(), "open line\n");
+}
+
 fn serve(dir: &Path) -> Child {
     Command::new(env!("CARGO_BIN_EXE_mailbench"))
         .args(["mcp", "serve", "--port", "0"])

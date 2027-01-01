@@ -177,7 +177,7 @@ fn the_log_still_reads_after_a_store_with_another_key_replaces_this_one() {
     assert_ne!(new_key, old_key);
     std::fs::write(&plain, "written since\n").unwrap();
     let left = mailbench::log::tail(b.path(), &new_key, 10);
-    assert_eq!(left.unwrap(), ["written since"]);
+    assert_eq!(left.unwrap().lines, ["written since"]);
 }
 
 struct Silent;
