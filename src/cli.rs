@@ -1304,11 +1304,7 @@ fn log_export_cmd(a: &ExportArgs) -> Res<()> {
     let dir = default_data_dir();
     let read = applog::export(&dir, &a.dest, &key).map_err(|e| e.to_string())?;
     report_skipped(&read);
-    println!(
-        "{} lines written to {}",
-        read.lines.len(),
-        a.dest.display()
-    );
+    println!("{} lines written to {}", read.lines.len(), a.dest.display());
     Ok(())
 }
 
