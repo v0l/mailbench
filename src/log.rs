@@ -172,8 +172,7 @@ fn config(
     level: LevelFilter,
     extra: Vec<log4rs::config::Appender>,
 ) -> Result<log4rs::Config, String> {
-    let appender =
-        shared_log(dir).map_err(|e| format!("the log file could not be opened: {e}"))?;
+    let appender = shared_log(dir).map_err(|e| format!("the log file could not be opened: {e}"))?;
     let mut root = log4rs::config::Root::builder().appender("mailbench");
     if !extra.is_empty() {
         root = root.appender("capture");
@@ -334,6 +333,19 @@ fn sealed_for(plain: &Path) -> PathBuf {
 static FILES: Mutex<()> = Mutex::new(());
 const LOCK_NAME: &str = "log.lock";
 
+pub(crate) struct FilesLock {
+    _processes: Option<std::fs::File>,
+    _threads: std::sync::MutexGuard<'static, ()>,
+}
+
+pub(crate) fn lock_files(dir: &Path) -> std::io::Result<FilesLock> {
+    let threads = FILES.lock().unwrap_or_else(|e| e.into_inner());
+    Ok(FilesLock {
+        _processes: lock_across_processes(dir)?,
+        _threads: threads,
+    })
+}
+
 fn lock_across_processes(dir: &Path) -> std::io::Result<Option<std::fs::File>> {
     let file = std::fs::OpenOptions::new()
         .create(true)
@@ -351,8 +363,7 @@ pub fn seal_all(dir: &Path, key: &[u8; 32]) -> std::io::Result<()> {
     if !dir.exists() {
         return Ok(());
     }
-    let _threads = FILES.lock().unwrap_or_else(|e| e.into_inner());
-    let _processes = lock_across_processes(dir)?;
+    let _files = lock_files(dir)?;
     for plain in plain_files(dir) {
         if plain.exists() {
             seal_file(&plain, dir, key)?;
@@ -612,8 +623,7 @@ struct SharedLog {
 
 impl log4rs::append::Append for SharedLog {
     fn append(&self, record: &log::Record) -> anyhow::Result<()> {
-        let _threads = FILES.lock().unwrap_or_else(|e| e.into_inner());
-        let _processes = lock_across_processes(&self.dir)?;
+        let _files = lock_files(&self.dir)?;
         rolling_appender(&self.dir)?.append(record)
     }
 
@@ -728,11 +738,7 @@ pub struct Tail {
 pub fn tail(dir: &Path, key: &[u8; 32], lines: usize) -> std::io::Result<Tail> {
     let mut all: Vec<String> = Vec::new();
     let mut skipped = Vec::new();
-    let _threads = FILES.lock().unwrap_or_else(|e| e.into_inner());
-    let _processes = dir
-        .exists()
-        .then(|| lock_across_processes(dir))
-        .transpose()?;
+    let _files = dir.exists().then(|| lock_files(dir)).transpose()?;
     let sealed = sealed_files(dir).into_iter().map(|path| (path, true));
     let plain = plain_files(dir).into_iter().map(|path| (path, false));
     for (path, is_sealed) in sealed.chain(plain) {
