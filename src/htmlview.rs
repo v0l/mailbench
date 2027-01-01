@@ -1,6 +1,8 @@
+mod tables;
+
 use anyrender::{PaintScene, render_to_buffer};
 use anyrender_vello_cpu::VelloCpuImageRenderer;
-use blitz_dom::{BaseDocument, DocumentConfig, local_name};
+use blitz_dom::{BaseDocument, DocumentConfig, QualName, local_name, ns};
 use blitz_html::HtmlDocument;
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, Request};
 use blitz_traits::shell::{ColorScheme, Viewport};
@@ -495,9 +497,36 @@ fn document(body: &HtmlBody, key: &RenderKey, dark: bool) -> (BaseDocument, Arc<
     (doc.into_inner(), resources)
 }
 
+fn fit_body(doc: &mut BaseDocument) {
+    let Ok(Some(body)) = doc.query_selector("body") else {
+        return;
+    };
+    let Some(page) = doc.try_root_element().map(|r| r.final_layout().size.width) else {
+        return;
+    };
+    let Some(node) = doc.get_node(body) else {
+        return;
+    };
+    let layout = node.final_layout();
+    let overflows = layout.size.width + layout.margin.left + layout.margin.right > page + 0.5;
+    if !overflows || (layout.size.width - page).abs() > 0.5 {
+        return;
+    }
+    let own = node.attr(local_name!("style")).unwrap_or_default();
+    let style = format!("{own};width:auto !important");
+    doc.mutate().set_attribute(
+        body,
+        QualName::new(None, ns!(), local_name!("style")),
+        &style,
+    );
+    doc.resolve(0.0);
+}
+
 fn settle(doc: &mut BaseDocument, resources: &Resources) {
     let deadline = Instant::now() + REMOTE_TIMEOUT + Duration::from_secs(1);
+    tables::resolve(doc);
     doc.resolve(0.0);
+    fit_body(doc);
     while *resources.pending.lock().unwrap_or_else(|e| e.into_inner()) > 0
         && Instant::now() < deadline
     {
@@ -757,6 +786,10 @@ pub fn page_image(body: &HtmlBody, width: u32) -> Option<image::RgbaImage> {
 fn paint_tile(state: &mut DocState, top: u32, h: u32) -> Tile {
     let (paint, px_w, fill) = (state.paint, state.px_w, state.fill);
     let doc = &mut state.doc;
+    doc.set_viewport_scroll(blitz_dom::Point {
+        x: 0.0,
+        y: f64::from(top) / f64::from(paint),
+    });
     let rgba = render_to_buffer::<VelloCpuImageRenderer, _>(
         |scene| {
             scene.fill(
@@ -766,7 +799,7 @@ fn paint_tile(state: &mut DocState, top: u32, h: u32) -> Tile {
                 None,
                 &peniko::kurbo::Rect::new(0.0, 0.0, px_w as f64, h as f64),
             );
-            blitz_paint::paint_scene(scene, doc, paint as f64, px_w, h, 0, top);
+            blitz_paint::paint_scene(scene, doc, paint as f64, px_w, h, 0, 0);
         },
         px_w,
         h,
@@ -1128,6 +1161,90 @@ mod tests {
         let right = pixel(&r, 340.0, 36.0);
         assert!(left[0] > 200 && left[2] < 60, "left cell {left:?}");
         assert!(right[2] > 200 && right[0] < 60, "right cell {right:?}");
+    }
+
+    fn words(page: &Shot) -> HashMap<String, [f32; 2]> {
+        page.blocks
+            .iter()
+            .filter_map(|b| {
+                let g = b.glyphs.first()?;
+                Some((b.text.trim().to_string(), [g.rect[0], g.rect[1]]))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn table_parts_with_a_non_table_display_keep_their_content() {
+        let table = "<table width=\"100%\"><caption></caption><thead><tr><th class=\"h\">Head</th></tr></thead><tbody class=\"b\"><tr class=\"r\"><td class=\"c\"><p>Hello</p><table><tr><td>ZEBRA</td></tr></table></td></tr></tbody></table>";
+        for part in ["c", "h", "r", "b"] {
+            for display in ["block", "flex", "grid", "inline-block", "inline", "table"] {
+                for rule in [
+                    format!("tr>.{part},tbody>.{part},table>.{part}{{display:{display}}}"),
+                    format!(".{part}{{display:{display} !important}}"),
+                    format!("@media (max-width:600px){{.{part}{{display:{display}}}}}"),
+                ] {
+                    let page = shot(
+                        &body(&format!("<style>{rule}</style>{table}")),
+                        390,
+                        1.0,
+                        false,
+                    );
+                    let seen = words(&page);
+                    for word in ["Head", "Hello", "ZEBRA"] {
+                        assert!(seen.contains_key(word), "{rule}: no {word} in {seen:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn block_cells_stack_and_plain_cells_sit_side_by_side() {
+        let html = body(
+            "<style>@media (max-width:600px){td{display:block}}</style><table width=\"100%\"><tr><td>Left</td> <td>Right</td></tr></table>",
+        );
+        let narrow = words(&shot(&html, 390, 1.0, false));
+        assert!(narrow["Right"][1] > narrow["Left"][1], "{narrow:?}");
+        let desktop = words(&shot(&html, 900, 1.0, false));
+        assert_eq!(desktop["Right"][1], desktop["Left"][1], "{desktop:?}");
+        assert!(desktop["Right"][0] > desktop["Left"][0], "{desktop:?}");
+    }
+
+    #[test]
+    fn a_block_cell_keeps_its_own_width_and_margins() {
+        let html = body(
+            "<style>.c{display:block !important;max-width:200px;margin:0 auto !important}</style><table width=\"100%\"><tr><td class=\"c\">Hello</td></tr></table>",
+        );
+        let seen = words(&shot(&html, 800, 1.0, false));
+        assert!((290.0..320.0).contains(&seen["Hello"][0]), "{seen:?}");
+    }
+
+    #[test]
+    fn snapshot_is_the_whole_page_at_the_asked_width() {
+        let html = body("<div style=\"height:3000px;background:#ff0000\">a</div>");
+        let image = page_image(&html, 390).unwrap();
+        assert_eq!(image.width(), 390);
+        assert!(image.height() > 3000, "{}", image.height());
+        assert_eq!(image.get_pixel(200, 2500).0[..3], [255, 0, 0]);
+    }
+
+    #[test]
+    fn a_full_width_body_wider_than_the_view_is_scaled_to_fit_whole() {
+        let page = shot(
+            &body(
+                "<style>body{width:100% !important}</style><div style=\"width:380px\">a</div><div style=\"text-align:right\">END</div>",
+            ),
+            390,
+            1.0,
+            false,
+        );
+        let block = page.blocks.iter().find(|b| b.text.trim() == "END").unwrap();
+        let last = block.glyphs.last().unwrap().rect;
+        assert!(
+            last[0] + last[2] <= page.width,
+            "{last:?} in {}",
+            page.width
+        );
     }
 
     #[test]
