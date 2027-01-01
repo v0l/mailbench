@@ -69,6 +69,7 @@ pgp = { version = "0.21", default-features = false }
 log = "0.4"
 toml = "0.8"
 log4rs = { version = "1.4", features = ["pattern_encoder"] }
+anyhow = "1.0.105"
 tempfile = "3"
 html-to-markdown-rs = { version = "3.20.0", default-features = false }
 sharebench = { git = "https://github.com/v0l/sharebench", rev = "5b463be71761af1395b94b9b5bcb9e23932a7fda" }
@@ -82,7 +83,6 @@ nostr-relay-builder = "=0.44.1"
 egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.22"
-anyhow = "1.0.105"
 rusqlite = { version = "0.32", features = ["bundled"] }
 
 [profile.release]

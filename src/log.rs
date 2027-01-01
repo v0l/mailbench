@@ -173,7 +173,7 @@ fn config(
     extra: Vec<log4rs::config::Appender>,
 ) -> Result<log4rs::Config, String> {
     let appender =
-        rolling_appender(dir).map_err(|e| format!("the log file could not be opened: {e}"))?;
+        shared_log(dir).map_err(|e| format!("the log file could not be opened: {e}"))?;
     let mut root = log4rs::config::Root::builder().appender("mailbench");
     if !extra.is_empty() {
         root = root.appender("capture");
@@ -232,10 +232,6 @@ fn random_nonce() -> [u8; NONCE_LEN] {
     let mut n = [0u8; NONCE_LEN];
     rand::rngs::OsRng.fill_bytes(&mut n);
     n
-}
-
-pub fn plain_path_for(dir: &Path) -> PathBuf {
-    plain_path(dir)
 }
 
 fn seal_bytes(key: &[u8; 32], plain: &[u8]) -> Vec<u8> {
@@ -335,7 +331,28 @@ fn sealed_for(plain: &Path) -> PathBuf {
     plain.with_extension("sealed")
 }
 
+static FILES: Mutex<()> = Mutex::new(());
+const LOCK_NAME: &str = "log.lock";
+
+fn lock_across_processes(dir: &Path) -> std::io::Result<Option<std::fs::File>> {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .append(true)
+        .open(dir.join(LOCK_NAME))?;
+    match file.lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(e) if e.kind() == std::io::ErrorKind::Unsupported => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 pub fn seal_all(dir: &Path, key: &[u8; 32]) -> std::io::Result<()> {
+    if !dir.exists() {
+        return Ok(());
+    }
+    let _threads = FILES.lock().unwrap_or_else(|e| e.into_inner());
+    let _processes = lock_across_processes(dir)?;
     for plain in plain_files(dir) {
         if plain.exists() {
             seal_file(&plain, dir, key)?;
@@ -588,6 +605,28 @@ pub fn install_panic_hook() {
     }));
 }
 
+#[derive(Debug)]
+struct SharedLog {
+    dir: PathBuf,
+}
+
+impl log4rs::append::Append for SharedLog {
+    fn append(&self, record: &log::Record) -> anyhow::Result<()> {
+        let _threads = FILES.lock().unwrap_or_else(|e| e.into_inner());
+        let _processes = lock_across_processes(&self.dir);
+        rolling_appender(&self.dir)?.append(record)
+    }
+
+    fn flush(&self) {}
+}
+
+fn shared_log(dir: &Path) -> std::io::Result<SharedLog> {
+    rolling_appender(dir)?;
+    Ok(SharedLog {
+        dir: dir.to_path_buf(),
+    })
+}
+
 fn rolling_appender(
     dir: &Path,
 ) -> std::io::Result<log4rs::append::rolling_file::RollingFileAppender> {
@@ -665,7 +704,6 @@ pub fn seal_in(dir: &Path) {
     if let Err(e) = seal_all(dir, &key) {
         log::error!("the log could not be sealed: {e}");
     }
-    set_level(current_level());
 }
 
 pub fn path() -> PathBuf {
@@ -690,6 +728,11 @@ pub struct Tail {
 pub fn tail(dir: &Path, key: &[u8; 32], lines: usize) -> std::io::Result<Tail> {
     let mut all: Vec<String> = Vec::new();
     let mut skipped = Vec::new();
+    let _threads = FILES.lock().unwrap_or_else(|e| e.into_inner());
+    let _processes = dir
+        .exists()
+        .then(|| lock_across_processes(dir))
+        .transpose()?;
     let sealed = sealed_files(dir).into_iter().map(|path| (path, true));
     let plain = plain_files(dir).into_iter().map(|path| (path, false));
     for (path, is_sealed) in sealed.chain(plain) {
