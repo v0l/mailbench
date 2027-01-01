@@ -613,7 +613,7 @@ struct SharedLog {
 impl log4rs::append::Append for SharedLog {
     fn append(&self, record: &log::Record) -> anyhow::Result<()> {
         let _threads = FILES.lock().unwrap_or_else(|e| e.into_inner());
-        let _processes = lock_across_processes(&self.dir);
+        let _processes = lock_across_processes(&self.dir)?;
         rolling_appender(&self.dir)?.append(record)
     }
 
