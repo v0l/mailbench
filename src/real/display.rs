@@ -184,11 +184,16 @@ pub fn has_attachments(raw: &[u8]) -> bool {
 }
 
 fn html_of(msg: &mail_parser::Message) -> String {
+    if !msg.html_body().any(|p| matches!(p.kind(), PartKind::Html)) {
+        return String::new();
+    }
     msg.html_body()
-        .filter(|p| matches!(p.kind(), PartKind::Html))
-        .find_map(|p| p.text())
-        .map(|h| h.into_owned())
-        .unwrap_or_default()
+        .filter_map(|p| match (p.kind(), p.text()) {
+            (PartKind::Html, Some(html)) => Some(html.into_owned()),
+            (PartKind::Text, Some(text)) => Some(mail_parser::decoders::html::text_to_html(&text)),
+            _ => None,
+        })
+        .collect()
 }
 
 fn content_id(p: &mail_parser::MessagePart) -> Option<String> {
@@ -390,6 +395,17 @@ mod tests {
         assert!(b.html.html.contains("<b>friend</b>"));
         assert!(b.paragraphs.join(" ").contains("Hi"));
         assert_eq!(b.remote_images.as_deref(), Some("track.example.com"));
+    }
+
+    #[test]
+    fn every_part_of_a_split_html_body_is_shown() {
+        let raw = b"MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/html\r\n\r\n<div>Banner</div>\r\n--b\r\nContent-Type: text/html\r\n\r\n<table><tr><td>ZEBRA</td></tr></table>\r\n--b\r\nContent-Type: text/plain\r\n\r\nfooter <line>\r\n--b\r\nContent-Type: text/csv\r\nContent-Disposition: attachment; filename=r.csv\r\n\r\na,b\r\n--b--\r\n";
+        let body = parse_body(raw);
+        for want in ["Banner", "ZEBRA", "footer &lt;line&gt;"] {
+            assert!(body.html.html.contains(want), "{want}: {}", body.html.html);
+        }
+        assert!(!body.html.html.contains("a,b"), "{}", body.html.html);
+        assert_eq!(body.attachments.len(), 1);
     }
 
     #[test]

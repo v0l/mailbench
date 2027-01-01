@@ -4,6 +4,7 @@ use blitz_dom::{BaseDocument, DocumentConfig, local_name};
 use blitz_html::HtmlDocument;
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, Request};
 use blitz_traits::shell::{ColorScheme, Viewport};
+use lol_html::{RewriteStrSettings, element, rewrite_str};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -362,67 +363,27 @@ impl NetProvider for MailNet {
 }
 
 fn sanitize(html: &str) -> String {
-    let mut out = String::with_capacity(html.len().min(MAX_HTML));
-    let lower = html.to_ascii_lowercase();
-    let mut i = 0;
-    let bytes = html.as_bytes();
-    while i < html.len() && out.len() < MAX_HTML {
-        if bytes[i] == b'<' {
-            let rest = &lower[i..];
-            let blocked = [
-                "<script",
-                "<iframe",
-                "<object",
-                "<embed",
-                "<frame",
-                "<form",
-                "<input",
-                "<button",
-                "<textarea",
-                "<select",
-                "<meta",
-                "<base",
-                "<link",
-            ]
-            .into_iter()
-            .find(|t| {
-                rest.starts_with(t)
-                    && rest[t.len()..]
-                        .starts_with(|c: char| c.is_whitespace() || c == '>' || c == '/')
-            });
-            if let Some(tag) = blocked {
-                let name = &tag[1..];
-                let open_end = rest.find('>').map_or(html.len(), |e| i + e + 1);
-                let paired = matches!(
-                    name,
-                    "script" | "iframe" | "object" | "textarea" | "select" | "button" | "form"
-                );
-                i = if paired && name != "form" {
-                    let close = format!("</{name}");
-                    lower[open_end..].find(&close).map_or(html.len(), |c| {
-                        let after = open_end + c;
-                        lower[after..]
-                            .find('>')
-                            .map_or(html.len(), |e| after + e + 1)
-                    })
-                } else {
-                    open_end
-                };
-                continue;
+    let html = &html[..html.floor_char_boundary(MAX_HTML)];
+    let settings = RewriteStrSettings::new()
+        .append_element_content_handler(element!("script, iframe, textarea", |el| {
+            el.remove();
+            Ok(())
+        }))
+        .append_element_content_handler(element!(
+            "object, embed, frame, form, input, button, select, meta, base, link",
+            |el| {
+                el.remove_and_keep_content();
+                Ok(())
             }
-            if rest.starts_with("</form") {
-                i = rest.find('>').map_or(html.len(), |e| i + e + 1);
-                continue;
-            }
-        }
-        let ch = html[i..].chars().next().unwrap_or(' ');
-        out.push(ch);
-        i += ch.len_utf8();
-    }
-    out
+        ))
+        .with_strict(false);
+    rewrite_str(html, settings).unwrap_or_else(|error| {
+        log::warn!("html sanitise failed bytes={} error={error}", html.len());
+        String::new()
+    })
 }
 
-const MAIL_CSS: &str = "body { margin: 16px; color: #1a1a1a; font-family: sans-serif; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; } img { max-width: 100%; height: auto; } pre { white-space: pre-wrap; }";
+const MAIL_CSS: &str = "html, body { height: auto !important; max-height: none !important; } body { margin: 16px; color: #1a1a1a; font-family: sans-serif; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; } img { max-width: 100%; height: auto; } pre { white-space: pre-wrap; }";
 const LIGHT_SHEET: &str = "html { background: #ffffff; }";
 const DARK_SHEET: &str = "html { background: #16181c; } body { color: #d9dce1; } a { color: #82b4ff; } a:visited { color: #b9a2ff; }";
 pub const DARK_BG: [u8; 3] = [0x16, 0x18, 0x1c];
@@ -663,6 +624,16 @@ pub struct DocState {
     fill: [u8; 3],
 }
 
+fn page_height(doc: &BaseDocument) -> f32 {
+    doc.try_root_element().map_or(0.0, |r| {
+        let layout = r.final_layout();
+        layout
+            .size
+            .height
+            .max(layout.scrollable_overflow_rect.bottom)
+    })
+}
+
 const MIN_FIT: f32 = 0.7;
 
 pub fn render(body: &HtmlBody, key: &RenderKey) -> (Rendered, DocState) {
@@ -678,9 +649,7 @@ pub fn render(body: &HtmlBody, key: &RenderKey) -> (Rendered, DocState) {
     settle(&mut doc, &resources);
     let laid_out = started.elapsed();
     let content_w = doc.try_root_element().map_or(0.0, |_| widest(&doc));
-    let content_h = doc
-        .try_root_element()
-        .map_or(0.0, |r| r.final_layout().size.height);
+    let content_h = page_height(&doc);
     let wide = content_w > layout_width + 1.0;
     let fit = if wide {
         (layout_width / content_w).max(MIN_FIT)
@@ -702,12 +671,7 @@ pub fn render(body: &HtmlBody, key: &RenderKey) -> (Rendered, DocState) {
         ));
         doc.resolve(0.0);
     }
-    let content_h = if wide {
-        doc.try_root_element()
-            .map_or(content_h, |r| r.final_layout().size.height)
-    } else {
-        content_h
-    };
+    let content_h = if wide { page_height(&doc) } else { content_h };
     let height = content_h.clamp(1.0, MAX_HEIGHT);
     let paint = z * fit;
     let px_w = (width as f32 * scale).ceil() as u32;
@@ -768,6 +732,26 @@ pub fn render(body: &HtmlBody, key: &RenderKey) -> (Rendered, DocState) {
             fill,
         },
     )
+}
+
+pub fn page_image(body: &HtmlBody, width: u32) -> Option<image::RgbaImage> {
+    let key = RenderKey {
+        id: 0,
+        width,
+        scale_milli: 1000,
+        remote: false,
+        zoom_milli: 1000,
+        dark: false,
+    };
+    let (page, mut state) = render(body, &key);
+    let mut pixels = Vec::new();
+    let mut size = (0, 0);
+    for (top, height) in &page.tile_rows {
+        let tile = paint_tile(&mut state, *top, *height);
+        size = (tile.width, size.1 + tile.height);
+        pixels.extend(tile.rgba);
+    }
+    image::RgbaImage::from_raw(size.0, size.1, pixels)
 }
 
 fn paint_tile(state: &mut DocState, top: u32, h: u32) -> Tile {
@@ -1005,6 +989,99 @@ mod tests {
             html: html.into(),
             inline: Vec::new(),
         }
+    }
+
+    const DATA_TABLE: &str = "<table width=\"100%\"><thead><tr><th>Address</th><th>Count</th></tr></thead><tbody><tr><td>host-a</td><td>ZEBRA</td></tr></tbody></table>";
+
+    fn assert_table_is_on_the_page(name: &str, html: &str) {
+        for width in [900, 390] {
+            let r = shot(&body(html), width, 1.0, false);
+            let hits = r.find("ZEBRA");
+            let rect = hits.first().and_then(|h| h.rects.first());
+            let rect = rect.unwrap_or_else(|| panic!("{name} at {width}: table text is gone"));
+            assert!(
+                rect[1] + rect[3] <= r.height,
+                "{name} at {width}: table at {} is below the page end {}",
+                rect[1],
+                r.height
+            );
+        }
+    }
+
+    #[test]
+    fn a_table_below_a_full_height_wrapper_is_not_clipped() {
+        let banner = "<div style=\"height:900px\">Logo</div>";
+        let wrappers = [
+            ("html", "<html style=\"height:100%\"><body>{}</body></html>"),
+            (
+                "html and body",
+                "<style>html,body{height:100%;margin:0}</style><body>{}</body>",
+            ),
+            ("body", "<body style=\"height:100%\">{}</body>"),
+            (
+                "fixed body",
+                "<html style=\"height:600px\"><body style=\"height:600px\">{}</body></html>",
+            ),
+            (
+                "wrapper table",
+                "<html style=\"height:100%\"><body style=\"height:100%;width:100% !important\"><table width=\"100%\" height=\"100%\"><tr><td align=\"center\">{}</td></tr></table></body></html>",
+            ),
+            (
+                "fixed div",
+                "<html style=\"height:100%\"><body><div style=\"height:300px\">{}</div></body></html>",
+            ),
+        ];
+        for (name, wrapper) in wrappers {
+            let html = wrapper.replace("{}", &format!("{banner}{DATA_TABLE}"));
+            assert_table_is_on_the_page(name, &html);
+        }
+    }
+
+    #[test]
+    fn clipped_overflow_does_not_lengthen_the_page() {
+        let r = shot(
+            &body(
+                "<body style=\"margin:0\"><div style=\"height:50px;overflow:hidden\"><div style=\"height:5000px\"></div></div></body>",
+            ),
+            400,
+            1.0,
+            false,
+        );
+        assert!(r.height < 100.0, "height {}", r.height);
+    }
+
+    #[test]
+    fn a_blocked_tag_name_never_takes_the_rest_of_the_mail_with_it() {
+        let mut heads: Vec<String> = [
+            "<!--[if mso]><button x><![endif]-->",
+            "<!-- <script> -->",
+            "<style>/* <object <textarea */</style>",
+            "<div title=\"<iframe \">a</div>",
+        ]
+        .map(String::from)
+        .to_vec();
+        for tag in [
+            "object", "embed", "frame", "form", "input", "button", "select", "meta", "base", "link",
+        ] {
+            heads.push(format!("<{tag}>"));
+            heads.push(format!("<{tag} />"));
+        }
+        for head in heads {
+            assert_table_is_on_the_page(&head, &format!("{head}{DATA_TABLE}"));
+        }
+    }
+
+    #[test]
+    fn active_content_is_still_removed() {
+        let out = sanitize(
+            "<script>one</script><iframe>two</iframe><textarea>three</textarea><meta http-equiv=refresh><form action=x><button>go</button></form><p>kept</p>",
+        );
+        for gone in [
+            "one", "two", "three", "<script", "<meta", "<form", "<button",
+        ] {
+            assert!(!out.contains(gone), "{gone} in {out}");
+        }
+        assert!(out.contains("<p>kept</p>"), "{out}");
     }
 
     #[test]

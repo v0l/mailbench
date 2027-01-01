@@ -401,6 +401,40 @@ fn a_jmap_account_sends_and_lists_through_the_cli() {
 }
 
 #[test]
+fn read_png_paints_an_html_mail_without_a_window() {
+    if !common::greenmail() {
+        return;
+    }
+    let (name, dir) = seeded("png");
+    let d = dir.path();
+    let png = d.join("report.png");
+    common::deliver(&name, b"Subject: Plain one\r\n\r\ntext only");
+    let id = arrived(d, "Plain one");
+    let out = mailbench(d, &["read", &id, "--png", png.to_str().unwrap()]);
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(error.contains("has no HTML part"), "{error}");
+
+    common::deliver(
+        &name,
+        b"Subject: Table one\r\nContent-Type: text/html\r\n\r\n<table width=600><tr><td>cell</td></tr></table>",
+    );
+    let id = arrived(d, "Table one");
+    let said = ok(
+        d,
+        &[
+            "read",
+            &id,
+            "--png",
+            png.to_str().unwrap(),
+            "--width",
+            "390",
+        ],
+    );
+    assert!(said.contains("page="), "{said}");
+    assert!(image::open(&png).unwrap().width() >= 390);
+}
+
+#[test]
 fn send_dry_run_sends_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::create(

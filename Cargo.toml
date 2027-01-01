@@ -75,6 +75,7 @@ sharebench = { git = "https://github.com/v0l/sharebench", rev = "5b463be71761af1
 gethostname = "1"
 local-ip-address = "0.6"
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+lol_html = "3"
 
 [dev-dependencies]
 nostr-relay-builder = "=0.44.1"

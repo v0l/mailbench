@@ -375,6 +375,10 @@ pub struct ReadArgs {
     pub text: bool,
     #[arg(long)]
     pub json: bool,
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["raw", "text", "json"])]
+    pub png: Option<std::path::PathBuf>,
+    #[arg(long, default_value_t = 900, requires = "png")]
+    pub width: u32,
 }
 
 #[derive(Args, Debug)]
@@ -741,6 +745,23 @@ fn read_cmd(cli: &Cli, a: &ReadArgs) -> Res<()> {
         return Ok(());
     }
     let message = loaded(&s.real, id, &a.id)?;
+    if let Some(path) = &a.png {
+        if message.html.is_empty() {
+            return Err(format!("message {} has no HTML part", a.id));
+        }
+        let page = crate::htmlview::page_image(&message.html, a.width)
+            .ok_or("the page could not be painted")?;
+        page.save_with_format(path, image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
+        println!(
+            "html_bytes={} page={}x{} file={}",
+            message.html.html.len(),
+            page.width(),
+            page.height(),
+            path.display()
+        );
+        return Ok(());
+    }
     let body = message.paragraphs.join("\n\n");
     if a.json {
         print_json(&json!({

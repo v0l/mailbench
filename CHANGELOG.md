@@ -6,6 +6,12 @@ All notable changes to mailbench are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `mailbench read <id> --png FILE` paints the HTML view of a message without a window.
+
+### Fixed
+- HTML mail no longer loses everything below the logo when the page sets a full height, names a blocked tag inside a comment or style, or is split into several parts.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added

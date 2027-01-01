@@ -2,11 +2,10 @@ use mailbench::accounts::{self, AccountConfig, Credential};
 use mailbench::autodetect::ServerSettings;
 use mailbench::backend::Security;
 use mailbench::store::{KdfParams, Store};
-use std::io::{BufRead, BufReader, Write};
-use std::net::TcpStream;
 use std::path::PathBuf;
 
 mod common;
+use common::deliver;
 
 const BOUNDARY: &str = "soakbound";
 
@@ -25,37 +24,6 @@ fn config(name: &str) -> AccountConfig {
         notify: Default::default(),
         sync: Default::default(),
     }
-}
-
-fn expect(reader: &mut BufReader<TcpStream>, code: &str) {
-    loop {
-        let mut line = String::new();
-        reader.read_line(&mut line).unwrap();
-        assert!(line.starts_with(code), "{line}");
-        if line.as_bytes().get(3) != Some(&b'-') {
-            return;
-        }
-    }
-}
-
-fn deliver(to: &str, raw: &[u8]) {
-    let stream = TcpStream::connect(("127.0.0.1", 3025)).unwrap();
-    let mut reader = BufReader::new(stream.try_clone().unwrap());
-    let mut out = stream;
-    expect(&mut reader, "220");
-    out.write_all(b"HELO soak\r\n").unwrap();
-    expect(&mut reader, "250");
-    out.write_all(b"MAIL FROM:<soak@localhost>\r\n").unwrap();
-    expect(&mut reader, "250");
-    out.write_all(format!("RCPT TO:<{to}@localhost>\r\n").as_bytes())
-        .unwrap();
-    expect(&mut reader, "250");
-    out.write_all(b"DATA\r\n").unwrap();
-    expect(&mut reader, "354");
-    out.write_all(raw).unwrap();
-    out.write_all(b"\r\n.\r\n").unwrap();
-    expect(&mut reader, "250");
-    out.write_all(b"QUIT\r\n").unwrap();
 }
 
 fn headers(to: &str, n: usize, kind: &str) -> String {
