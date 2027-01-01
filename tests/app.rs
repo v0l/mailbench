@@ -1380,6 +1380,21 @@ fn autosave_files_a_draft_and_resaves_in_place() {
 }
 
 #[test]
+fn a_gpu_restart_keeps_the_unsaved_draft() {
+    let mut h = harness(FakeStore::concept());
+    let before = h.state().1.store.counts(&Query::new(Folder::Drafts)).all;
+    h.key_press(egui::Key::C);
+    h.run();
+    h.run();
+    h.state_mut().1.draft.as_mut().unwrap().subject = "unsaved".into();
+    h.state_mut().1.keep_draft();
+    assert_eq!(
+        h.state().1.store.counts(&Query::new(Folder::Drafts)).all,
+        before + 1
+    );
+}
+
+#[test]
 fn discarding_a_saved_draft_removes_it() {
     let mut h = harness(FakeStore::concept());
     let before = h.state().1.store.counts(&Query::new(Folder::Drafts)).all;

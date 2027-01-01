@@ -65,22 +65,33 @@ pub fn is_previewable_image(mime: &str) -> bool {
 }
 
 pub fn decode_image(data: &[u8]) -> Option<egui::ColorImage> {
-    let img = image::load_from_memory(data).ok()?;
+    Some(color_image(&image::load_from_memory(data).ok()?))
+}
+
+fn color_image(img: &image::DynamicImage) -> egui::ColorImage {
     let rgba = img.to_rgba8();
     let size = [rgba.width() as usize, rgba.height() as usize];
-    Some(egui::ColorImage::from_rgba_unmultiplied(
-        size,
-        rgba.as_raw(),
-    ))
+    egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw())
 }
 
 pub fn is_previewable(mime: &str, name: &str) -> bool {
     is_previewable_image(mime) || is_pdf(mime, name)
 }
 
-pub fn preview_image(mime: &str, name: &str, data: &[u8]) -> Option<egui::ColorImage> {
+pub fn preview_image(
+    mime: &str,
+    name: &str,
+    data: &[u8],
+    max_side: usize,
+) -> Option<egui::ColorImage> {
     if is_previewable_image(mime) {
-        decode_image(data)
+        let img = image::load_from_memory(data).ok()?;
+        let side = u32::try_from(max_side).unwrap_or(u32::MAX);
+        Some(if img.width().max(img.height()) > side {
+            color_image(&img.thumbnail(side, side))
+        } else {
+            color_image(&img)
+        })
     } else if is_pdf(mime, name) {
         render_pdf_first_page(data, 720.0)
     } else {
@@ -233,6 +244,18 @@ pub fn write_private(dir: &Path, name: &str, data: &[u8]) -> std::io::Result<Pat
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_preview_never_exceeds_the_texture_limit_of_the_device() {
+        let mut png = Vec::new();
+        image::RgbaImage::new(400, 100)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let small = preview_image("image/png", "a.png", &png, 128).unwrap();
+        assert_eq!(small.size, [128, 32]);
+        let whole = preview_image("image/png", "a.png", &png, 8192).unwrap();
+        assert_eq!(whole.size, [400, 100]);
+    }
 
     const TINY_PDF: &str = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/Contents 4 0 R/Resources<<>>>>endobj\n4 0 obj<</Length 30>>stream\n1 0 0 rg 0 0 100 100 re f\nendstream\nendobj\ntrailer<</Root 1 0 R/Size 5>>\n";
 

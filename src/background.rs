@@ -1,6 +1,7 @@
 use crate::mailto::Mailto;
 use crate::shell::{Env, Shell};
 use crate::store::OsKeychain;
+use egui_bench::gpu;
 use interprocess::local_socket::prelude::*;
 use interprocess::local_socket::{GenericNamespaced, ListenerOptions, Name, Stream};
 use sha2::{Digest, Sha256};
@@ -241,39 +242,58 @@ impl eframe::App for Window {
     }
 }
 
-fn open_window(host: &Rc<Host>, visible: bool) -> eframe::Result {
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1280.0, 800.0])
-            .with_title("mailbench")
-            .with_app_id("mailbench")
-            .with_visible(visible),
-        ..Default::default()
-    };
-    let inner = host.clone();
+fn open_window(host: &Rc<Host>, visible: bool) -> Result<(), gpu::Error> {
     host.closed_to_tray.set(false);
-    let result = eframe::run_native(
-        "mailbench",
-        options,
-        Box::new(move |cc| {
-            crate::kit::setup(&cc.egui_ctx);
-            set_window(Some(cc.egui_ctx.clone()));
-            if inner.shell.borrow().keeps_running() {
-                inner.add_icon();
+    let result = gpu::run(
+        |attempt| {
+            let options = eframe::NativeOptions {
+                viewport: egui::ViewportBuilder::default()
+                    .with_inner_size([1280.0, 800.0])
+                    .with_title("mailbench")
+                    .with_app_id("mailbench")
+                    .with_visible(visible),
+                ..Default::default()
+            };
+            let inner = host.clone();
+            eframe::run_native(
+                "mailbench",
+                attempt.options(options),
+                Box::new(move |cc| {
+                    crate::kit::setup(&cc.egui_ctx);
+                    set_window(Some(cc.egui_ctx.clone()));
+                    if inner.shell.borrow().keeps_running() {
+                        inner.add_icon();
+                    }
+                    let window = Window {
+                        host: inner,
+                        hide: !visible,
+                    };
+                    Ok(attempt.guard(cc, window))
+                }),
+            )
+        },
+        |_, _, how| {
+            set_window(None);
+            crate::log::recovered_from_panic();
+            host.shell.borrow_mut().keep_draft();
+            match how {
+                gpu::Restart::Window => host.shell.borrow_mut().reopen(),
+                gpu::Restart::Process => {
+                    crate::attach::wipe_open_dir(&crate::attach::default_open_dir());
+                    crate::log::end_run();
+                }
             }
-            Ok(Box::new(Window {
-                host: inner,
-                hide: !visible,
-            }))
-        }),
+        },
     );
     set_window(None);
     result
 }
 
-pub fn run(dir: PathBuf, background: bool, link: Option<Mailto>) -> eframe::Result {
-    let background = background && link.is_none();
+pub fn run(dir: PathBuf, background: bool, link: Option<Mailto>) -> Result<(), gpu::Error> {
+    let restarted = gpu::restarted();
+    let background = background && link.is_none() && !restarted;
     let handed = match &link {
+        _ if restarted => false,
         Some(link) => tell(&dir, link.link()),
         None => hand_over(&dir, !background),
     };
@@ -317,7 +337,14 @@ pub fn run(dir: PathBuf, background: bool, link: Option<Mailto>) -> eframe::Resu
                 Ok(Signal::Quit) | Err(_) => return Ok(()),
             }
         }
-        open_window(&host, visible)?;
+        if let Err(e) = open_window(&host, visible) {
+            if matches!(e, gpu::Error::GaveUp(_)) {
+                crate::log::recovered_from_panic();
+                host.shell.borrow_mut().keep_draft();
+                crate::notify::alert("mailbench cannot draw its window", &e.to_string());
+            }
+            return Err(e);
+        }
         visible = true;
         if !host.closed_to_tray.get() {
             return Ok(());
