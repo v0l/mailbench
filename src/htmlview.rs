@@ -1219,6 +1219,94 @@ mod tests {
         assert!((290.0..320.0).contains(&seen["Hello"][0]), "{seen:?}");
     }
 
+    fn left_of(table: &str, word: &str) -> f32 {
+        let html = body(&format!("<body style=\"margin:0\">{table}</body>"));
+        words(&shot(&html, 1280, 1.0, false))[word][0]
+    }
+
+    #[test]
+    fn an_empty_column_takes_no_width() {
+        for empty in [
+            "<td></td>",
+            "<td> \n </td>",
+            "<td><!-- x --></td>",
+            "<td><br></td>",
+            "<td><div><span></span></div></td>",
+            "<td><span style=\"display:none\">gone</span></td>",
+            "<td bgcolor=\"#ff0000\"></td>",
+            "<th></th>",
+            "<td></td><td></td>",
+        ] {
+            for table in [
+                format!(
+                    "<table width=\"100%\"><tr><td align=\"center\">text</td>{empty}</tr></table>"
+                ),
+                format!(
+                    "<table width=\"100%\"><tr>{empty}<td align=\"center\">text</td></tr></table>"
+                ),
+                format!(
+                    "<table width=\"100%\"><tr><td colspan=\"3\">wide</td></tr><tr><td align=\"center\">text</td>{empty}</tr></table>"
+                ),
+                format!(
+                    "<table width=\"100%\"><tbody><tr><td align=\"center\">text</td>{empty}</tr></tbody></table>"
+                ),
+            ] {
+                let x = left_of(&table, "text");
+                assert!((600.0..660.0).contains(&x), "{x} {table}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_column_with_content_or_a_width_keeps_it() {
+        for (rows, word, at) in [
+            (
+                "<tr><td align=\"center\">text</td><td></td></tr><tr><td></td><td>later</td></tr>",
+                "text",
+                200.0..450.0,
+            ),
+            (
+                "<tr><td align=\"center\">text</td><td>&nbsp;</td></tr>",
+                "text",
+                200.0..450.0,
+            ),
+            (
+                "<tr><td align=\"center\">text</td><td><div style=\"width:300px\"></div></td></tr>",
+                "text",
+                100.0..500.0,
+            ),
+            (
+                "<tr><td align=\"center\">text</td><td width=\"300\"></td></tr>",
+                "text",
+                450.0..510.0,
+            ),
+            (
+                "<tr><td></td><td width=\"600\">fixed</td><td></td></tr>",
+                "fixed",
+                300.0..380.0,
+            ),
+            (
+                "<tr><td></td><td></td></tr><tr><td></td><td align=\"right\">end</td></tr>",
+                "end",
+                1200.0..1280.0,
+            ),
+            (
+                "<tr><td>a</td><td colspan=\"2\" align=\"right\">end</td></tr>",
+                "end",
+                1200.0..1280.0,
+            ),
+            (
+                "<tr><td align=\"center\">text</td><td colspan=\"2\" width=\"300\"></td></tr>",
+                "text",
+                450.0..510.0,
+            ),
+        ] {
+            let table = format!("<table width=\"100%\">{rows}</table>");
+            let x = left_of(&table, word);
+            assert!(at.contains(&x), "{x} {table}");
+        }
+    }
+
     #[test]
     fn snapshot_is_the_whole_page_at_the_asked_width() {
         let html = body("<div style=\"height:3000px;background:#ff0000\">a</div>");
