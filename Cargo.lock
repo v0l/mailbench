@@ -2466,10 +2466,11 @@ dependencies = [
 
 [[package]]
 name = "egui_bench"
-version = "0.10.0"
-source = "git+https://github.com/v0l/egui_bench?rev=63a1a32b72e46fd86d4da6d5ce746b72b4487d84#63a1a32b72e46fd86d4da6d5ce746b72b4487d84"
+version = "0.11.0"
+source = "git+https://github.com/v0l/egui_bench?rev=bcfbee561995aef04d70d139e3f9bd9869f06c97#bcfbee561995aef04d70d139e3f9bd9869f06c97"
 dependencies = [
  "android_clipboard",
+ "eframe",
  "egui",
  "flate2",
  "gix",

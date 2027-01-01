@@ -525,6 +525,10 @@ pub fn since_crash(dir: &Path, key: &[u8; 32]) -> std::io::Result<Vec<String>> {
     Ok(out)
 }
 
+pub fn recovered_from_panic() {
+    PANICKED.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
 pub fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

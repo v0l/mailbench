@@ -1954,11 +1954,12 @@ impl App {
             return;
         }
         let data = self.store.attachments(m.summary.id).unwrap_or_default();
+        let max_side = ctx.input(|i| i.max_texture_side);
         let textures = data
             .iter()
             .enumerate()
             .map(|(i, d)| {
-                let image = crate::attach::preview_image(&d.mime, &d.name, &d.data)?;
+                let image = crate::attach::preview_image(&d.mime, &d.name, &d.data, max_side)?;
                 Some(ctx.load_texture(
                     format!("attachment-{}-{i}", m.summary.id.0),
                     image,
@@ -3638,6 +3639,12 @@ impl App {
             self.draft_focus = Some(DraftFocus::BodyAt(link.body.chars().count()));
         }
         log::info!("composer opened from a mailto link");
+    }
+
+    pub fn keep_draft(&mut self) {
+        if self.draft.as_ref().is_some_and(|d| d.is_dirty()) {
+            self.save_draft(None);
+        }
     }
 
     fn save_draft(&mut self, said: Option<&str>) {

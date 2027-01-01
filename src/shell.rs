@@ -1589,6 +1589,12 @@ impl Shell {
         }
     }
 
+    pub fn keep_draft(&mut self) {
+        if let Screen::Main(main) = &mut self.screen {
+            main.app.keep_draft();
+        }
+    }
+
     pub fn open_mailto(&mut self, link: Mailto) {
         self.mailto = Some(link);
     }

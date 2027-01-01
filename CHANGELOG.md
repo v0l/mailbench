@@ -11,6 +11,7 @@ All notable changes to mailbench are listed here. The format follows
 
 ### Fixed
 - HTML mail no longer loses everything below the logo when the page sets a full height, names a blocked tag inside a comment or style, or is split into several parts.
+- A full or lost GPU no longer crashes mailbench. The window is rebuilt, then drawn in software, and if that fails too a notification says why.
 
 ## [0.3.0] - 2026-12-30
 

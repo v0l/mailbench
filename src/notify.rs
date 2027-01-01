@@ -129,6 +129,19 @@ pub fn compose(batch: &[Incoming]) -> Notice {
     }
 }
 
+#[cfg(not(target_os = "android"))]
+pub fn alert(title: &str, body: &str) {
+    log::error!("{title}: {body}");
+    if let Err(e) = notify_rust::Notification::new()
+        .appname("mailbench")
+        .summary(title)
+        .body(body)
+        .show()
+    {
+        log::warn!("notification failed: {e}");
+    }
+}
+
 pub struct DesktopNotifier;
 
 impl Notifier for DesktopNotifier {
