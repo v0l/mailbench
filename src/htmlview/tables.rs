@@ -2,6 +2,8 @@ use blitz_dom::{
     BaseDocument, DocumentMutator, LocalName, NodeData, NodeId, QualName, local_name, ns,
 };
 
+mod columns;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Context {
     Flow,
@@ -25,6 +27,8 @@ pub(super) fn resolve(doc: &mut BaseDocument) {
     for fix in fixes {
         apply(&mut mutator, fix);
     }
+    drop(mutator);
+    columns::squeeze_empty(doc);
 }
 
 fn context_of(display: &str) -> Context {
@@ -113,6 +117,13 @@ fn flush(run: &mut Vec<NodeId>, context: Context, fixes: &mut Vec<Fix>) {
     }
 }
 
+fn anonymous(mutator: &mut DocumentMutator, css: &str) -> NodeId {
+    let name = QualName::new(None, ns!(html), LocalName::from("mailbench-box"));
+    let id = mutator.create_element(name, Vec::new());
+    mutator.set_attribute(id, QualName::new(None, ns!(), local_name!("style")), css);
+    id
+}
+
 fn apply(mutator: &mut DocumentMutator, fix: Fix) {
     let style = || QualName::new(None, ns!(), local_name!("style"));
     match fix {
@@ -126,15 +137,9 @@ fn apply(mutator: &mut DocumentMutator, fix: Fix) {
             mutator.set_attribute(id, style(), &forced);
         }
         Fix::Wrap(children, context) => {
-            let mut anonymous = |display: &str| {
-                let name = QualName::new(None, ns!(html), LocalName::from("mailbench-box"));
-                let id = mutator.create_element(name, Vec::new());
-                mutator.set_attribute(id, style(), &format!("display:{display} !important"));
-                id
-            };
-            let cell = anonymous("table-cell");
+            let cell = anonymous(mutator, "display:table-cell !important");
             let outer = if context == Context::Table {
-                let row = anonymous("table-row");
+                let row = anonymous(mutator, "display:table-row !important");
                 mutator.append_children(row, &[cell]);
                 row
             } else {
