@@ -19,7 +19,9 @@ enum Fix {
 const MAX_SPAN: u32 = 1000;
 
 fn parse_span(doc: &BaseDocument, id: NodeId, name: LocalName) -> Option<u32> {
-    doc.get_node(id).and_then(|n| n.attr(name)).and_then(|v| v.parse().ok())
+    doc.get_node(id)
+        .and_then(|n| n.attr(name))
+        .and_then(|v| v.parse().ok())
 }
 
 pub(super) fn clamp_spans(doc: &mut BaseDocument) {

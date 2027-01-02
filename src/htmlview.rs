@@ -1034,7 +1034,10 @@ mod tests {
         }
         many.push_str("</tr></table>");
         let cases: Vec<(&str, &str)> = vec![
-            ("plain", "<table><tr><td colspan=\"65535\">x</td><td>y</td></tr></table>"),
+            (
+                "plain",
+                "<table><tr><td colspan=\"65535\">x</td><td>y</td></tr></table>",
+            ),
             (
                 "fixed",
                 "<table style=\"table-layout:fixed\"><tr><td colspan=\"65535\">x</td><td>y</td></tr></table>",
@@ -1059,7 +1062,10 @@ mod tests {
                 .query_selector("table")
                 .ok()
                 .flatten()
-                .and_then(|t| doc.get_node(t).map(|n| n.children.iter().copied().collect()))
+                .and_then(|t| {
+                    doc.get_node(t)
+                        .map(|n| n.children.iter().copied().collect())
+                })
                 .unwrap_or_default();
             while let Some(id) = stack.pop() {
                 let Some(node) = doc.get_node(id) else {
@@ -1083,7 +1089,10 @@ mod tests {
                 }
                 stack.extend(node.children.iter().copied());
             }
-            assert!(worst_span <= 1000, "{name}: span {worst_span} after clamping");
+            assert!(
+                worst_span <= 1000,
+                "{name}: span {worst_span} after clamping"
+            );
         }
     }
 
@@ -1105,7 +1114,10 @@ mod tests {
             .query_selector("table")
             .ok()
             .flatten()
-            .and_then(|t| doc.get_node(t).map(|n| n.children.iter().copied().collect()))
+            .and_then(|t| {
+                doc.get_node(t)
+                    .map(|n| n.children.iter().copied().collect())
+            })
             .unwrap_or_default();
         while let Some(id) = stack.pop() {
             let Some(node) = doc.get_node(id) else {
@@ -1119,7 +1131,9 @@ mod tests {
         assert_eq!(cells, 500 * 6, "clamp dropped cells from a normal table");
         let r = shot(&body(&html), 900, 1.0, false);
         assert!(
-            r.find("r499c5").first().is_some_and(|h| !h.rects.is_empty()),
+            r.find("r499c5")
+                .first()
+                .is_some_and(|h| !h.rects.is_empty()),
             "last row of a 500 row table did not render"
         );
     }
