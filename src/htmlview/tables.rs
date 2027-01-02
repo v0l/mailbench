@@ -18,6 +18,10 @@ enum Fix {
 
 const MAX_SPAN: u32 = 1000;
 
+fn parse_span(doc: &BaseDocument, id: NodeId, name: LocalName) -> Option<u32> {
+    doc.get_node(id).and_then(|n| n.attr(name)).and_then(|v| v.parse().ok())
+}
+
 pub(super) fn clamp_spans(doc: &mut BaseDocument) {
     let tables: Vec<NodeId> = doc
         .tree()
@@ -28,7 +32,8 @@ pub(super) fn clamp_spans(doc: &mut BaseDocument) {
     let mut changes: Vec<(NodeId, LocalName, u32)> = Vec::new();
     let mut drops: Vec<NodeId> = Vec::new();
     for table in tables {
-        let mut budget = MAX_SPAN;
+        let mut col_budget = MAX_SPAN;
+        let mut rowspans: Vec<u32> = Vec::new();
         let mut stack: Vec<NodeId> = doc
             .get_node(table)
             .map(|n| n.children.iter().rev().copied().collect())
@@ -37,28 +42,56 @@ pub(super) fn clamp_spans(doc: &mut BaseDocument) {
             let Some(node) = doc.get_node(id) else {
                 continue;
             };
-            let tag = node.data.is_element_with_tag_name(&local_name!("td"))
-                || node.data.is_element_with_tag_name(&local_name!("th"));
-            let col = node.data.is_element_with_tag_name(&local_name!("col"));
-            if tag || col {
-                let name = if tag {
-                    local_name!("colspan")
-                } else {
-                    local_name!("span")
-                };
-                let raw = node.attr(name.clone()).and_then(|v| v.parse::<u32>().ok());
-                let value = raw.unwrap_or(1).clamp(1, MAX_SPAN);
-                let take = value.min(budget);
-                if take == 0 {
-                    if tag {
-                        drops.push(id);
-                    }
-                } else {
-                    if take != raw.unwrap_or(1) {
-                        changes.push((id, name, take));
-                    }
-                    budget -= take;
+            if node.data.is_element_with_tag_name(&local_name!("tr")) {
+                for remaining in rowspans.iter_mut() {
+                    *remaining = remaining.saturating_sub(1);
                 }
+                let mut col = 0u32;
+                for &cell in &node.children {
+                    let Some(cell_node) = doc.get_node(cell) else {
+                        continue;
+                    };
+                    if !(cell_node.data.is_element_with_tag_name(&local_name!("td"))
+                        || cell_node.data.is_element_with_tag_name(&local_name!("th")))
+                    {
+                        continue;
+                    }
+                    while rowspans.get(col as usize).is_some_and(|r| *r > 0) {
+                        col += 1;
+                    }
+                    let raw = parse_span(doc, cell, local_name!("colspan"));
+                    let value = raw.unwrap_or(1).clamp(1, MAX_SPAN);
+                    let take = value.min(MAX_SPAN.saturating_sub(col));
+                    if take == 0 {
+                        drops.push(cell);
+                        continue;
+                    }
+                    if take != raw.unwrap_or(1) {
+                        changes.push((cell, local_name!("colspan"), take));
+                    }
+                    let rowspan = parse_span(doc, cell, local_name!("rowspan"))
+                        .unwrap_or(1)
+                        .clamp(1, 65534);
+                    if rowspans.len() < col as usize + take as usize {
+                        rowspans.resize(col as usize + take as usize, 0);
+                    }
+                    for remaining in &mut rowspans[col as usize..col as usize + take as usize] {
+                        *remaining = rowspan - 1;
+                    }
+                    col += take;
+                }
+            }
+            if node.data.is_element_with_tag_name(&local_name!("col")) {
+                let raw = parse_span(doc, id, local_name!("span"));
+                let value = raw.unwrap_or(1).clamp(1, MAX_SPAN);
+                let take = value.min(col_budget);
+                if take == 0 {
+                    continue;
+                }
+                if take != raw.unwrap_or(1) {
+                    changes.push((id, local_name!("span"), take));
+                }
+                col_budget = col_budget.saturating_sub(take);
             }
             stack.extend(node.children.iter().rev().copied());
         }

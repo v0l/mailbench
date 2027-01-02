@@ -1054,7 +1054,7 @@ mod tests {
             );
             let mut doc = HtmlDocument::from_html(html, DocumentConfig::default()).into_inner();
             tables::clamp_spans(&mut doc);
-            let mut total = 0u32;
+            let mut worst_span = 0u32;
             let mut stack: Vec<blitz_dom::NodeId> = doc
                 .query_selector("table")
                 .ok()
@@ -1068,22 +1068,60 @@ mod tests {
                 if node.data.is_element_with_tag_name(&local_name!("td"))
                     || node.data.is_element_with_tag_name(&local_name!("th"))
                 {
-                    if let Some(v) = node.attr(local_name!("colspan")) {
-                        total += v.parse::<u32>().unwrap_or(0);
-                    }
+                    worst_span = worst_span.max(
+                        node.attr(local_name!("colspan"))
+                            .and_then(|v| v.parse::<u32>().ok())
+                            .unwrap_or(1),
+                    );
                 }
                 if node.data.is_element_with_tag_name(&local_name!("col")) {
-                    if let Some(v) = node.attr(local_name!("span")) {
-                        total += v.parse::<u32>().unwrap_or(0);
-                    }
+                    worst_span = worst_span.max(
+                        node.attr(local_name!("span"))
+                            .and_then(|v| v.parse::<u32>().ok())
+                            .unwrap_or(1),
+                    );
                 }
                 stack.extend(node.children.iter().copied());
             }
-            assert!(
-                total <= 1000,
-                "{name}: spans total {total} after clamping"
-            );
+            assert!(worst_span <= 1000, "{name}: span {worst_span} after clamping");
         }
+    }
+
+    #[test]
+    fn many_rows_of_small_columns_keep_every_cell() {
+        let mut html = String::from("<table>");
+        for row in 0..500 {
+            html.push_str("<tr>");
+            for col in 0..6 {
+                html.push_str(&format!("<td>r{row}c{col}</td>"));
+            }
+            html.push_str("</tr>");
+        }
+        html.push_str("</table>");
+        let mut doc = HtmlDocument::from_html(&html, DocumentConfig::default()).into_inner();
+        tables::clamp_spans(&mut doc);
+        let mut cells = 0;
+        let mut stack: Vec<blitz_dom::NodeId> = doc
+            .query_selector("table")
+            .ok()
+            .flatten()
+            .and_then(|t| doc.get_node(t).map(|n| n.children.iter().copied().collect()))
+            .unwrap_or_default();
+        while let Some(id) = stack.pop() {
+            let Some(node) = doc.get_node(id) else {
+                continue;
+            };
+            if node.data.is_element_with_tag_name(&local_name!("td")) {
+                cells += 1;
+            }
+            stack.extend(node.children.iter().copied());
+        }
+        assert_eq!(cells, 500 * 6, "clamp dropped cells from a normal table");
+        let r = shot(&body(&html), 900, 1.0, false);
+        assert!(
+            r.find("r499c5").first().is_some_and(|h| !h.rects.is_empty()),
+            "last row of a 500 row table did not render"
+        );
     }
 
     fn assert_table_is_on_the_page(name: &str, html: &str) {
