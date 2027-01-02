@@ -1,6 +1,8 @@
 use blitz_dom::{BaseDocument, NodeData, NodeId, local_name};
 
 const BLITZ_READS_ZERO_AS_AUTO: f32 = 0.001;
+const MAX_COLSPAN: u16 = 1000;
+const MAX_TABLE_COLUMNS: usize = 1000;
 
 #[derive(Clone, Default)]
 struct Column {
@@ -98,8 +100,11 @@ fn columns(doc: &BaseDocument, table: NodeId) -> Option<Vec<Column>> {
                     .unwrap_or(1)
                     .max(1)
             };
-            let across = usize::from(span(local_name!("colspan")));
-            let end = at + across;
+            let across = usize::from(span(local_name!("colspan")).min(MAX_COLSPAN));
+            let end = (at + across).min(MAX_TABLE_COLUMNS);
+            if end <= at {
+                continue;
+            }
             if columns.len() < end {
                 columns.resize(end, Column::default());
                 spanned.resize(end, 0);
@@ -163,4 +168,49 @@ fn has_content(doc: &BaseDocument, cell: NodeId) -> bool {
             _ => false,
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use blitz_dom::DocumentConfig;
+    use blitz_html::HtmlDocument;
+
+    fn document(html: &str) -> BaseDocument {
+        HtmlDocument::from_html(html, DocumentConfig::default()).into_inner()
+    }
+
+    #[test]
+    fn huge_colspan_does_not_expand_table_columns() {
+        let html = "<table><tr><td colspan=\"65535\">x</td><td>y</td></tr></table>";
+        let mut doc = document(html);
+        squeeze_empty(&mut doc);
+        let Ok(Some(table)) = doc.query_selector("table") else {
+            panic!("table missing");
+        };
+        let count = doc
+            .get_node(table)
+            .map(|n| n.children.len())
+            .unwrap_or_default();
+        assert!(count <= MAX_TABLE_COLUMNS, "created {count} children");
+    }
+
+    #[test]
+    fn many_wide_cells_stay_within_total_column_cap() {
+        let mut html = String::from("<table><tr>");
+        for _ in 0..2000 {
+            html.push_str("<td colspan=\"1000\">x</td>");
+        }
+        html.push_str("</tr></table>");
+        let mut doc = document(&html);
+        squeeze_empty(&mut doc);
+        let Ok(Some(table)) = doc.query_selector("table") else {
+            panic!("table missing");
+        };
+        let count = doc
+            .get_node(table)
+            .map(|n| n.children.len())
+            .unwrap_or_default();
+        assert!(count <= MAX_TABLE_COLUMNS, "created {count} children");
+    }
 }
