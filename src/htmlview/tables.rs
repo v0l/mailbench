@@ -16,7 +16,68 @@ enum Fix {
     Wrap(Vec<NodeId>, Context),
 }
 
+const MAX_SPAN: u32 = 1000;
+
+pub(super) fn clamp_spans(doc: &mut BaseDocument) {
+    let tables: Vec<NodeId> = doc
+        .tree()
+        .iter()
+        .filter(|(_, n)| n.data.is_element_with_tag_name(&local_name!("table")))
+        .map(|(id, _)| id)
+        .collect();
+    let mut changes: Vec<(NodeId, LocalName, u32)> = Vec::new();
+    let mut drops: Vec<NodeId> = Vec::new();
+    for table in tables {
+        let mut budget = MAX_SPAN;
+        let mut stack: Vec<NodeId> = doc
+            .get_node(table)
+            .map(|n| n.children.iter().rev().copied().collect())
+            .unwrap_or_default();
+        while let Some(id) = stack.pop() {
+            let Some(node) = doc.get_node(id) else {
+                continue;
+            };
+            let tag = node.data.is_element_with_tag_name(&local_name!("td"))
+                || node.data.is_element_with_tag_name(&local_name!("th"));
+            let col = node.data.is_element_with_tag_name(&local_name!("col"));
+            if tag || col {
+                let name = if tag {
+                    local_name!("colspan")
+                } else {
+                    local_name!("span")
+                };
+                let raw = node.attr(name.clone()).and_then(|v| v.parse::<u32>().ok());
+                let value = raw.unwrap_or(1).clamp(1, MAX_SPAN);
+                let take = value.min(budget);
+                if take == 0 {
+                    if tag {
+                        drops.push(id);
+                    }
+                } else {
+                    if take != raw.unwrap_or(1) {
+                        changes.push((id, name, take));
+                    }
+                    budget -= take;
+                }
+            }
+            stack.extend(node.children.iter().rev().copied());
+        }
+    }
+    if changes.is_empty() && drops.is_empty() {
+        return;
+    }
+    let mut mutator = doc.mutate();
+    for (id, name, value) in changes {
+        mutator.set_attribute(id, QualName::new(None, ns!(), name), &value.to_string());
+    }
+    for id in drops {
+        mutator.remove_node(id);
+    }
+    drop(mutator);
+}
+
 pub(super) fn resolve(doc: &mut BaseDocument) {
+    clamp_spans(doc);
     doc.resolve_stylist(0.0);
     let Some(root) = doc.try_root_element().map(|r| r.id) else {
         return;

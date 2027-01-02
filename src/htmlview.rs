@@ -1026,6 +1026,66 @@ mod tests {
 
     const DATA_TABLE: &str = "<table width=\"100%\"><thead><tr><th>Address</th><th>Count</th></tr></thead><tbody><tr><td>host-a</td><td>ZEBRA</td></tr></tbody></table>";
 
+    #[test]
+    fn hostile_colspan_tables_render_with_bounded_columns() {
+        let mut many = String::from("<table><tr>");
+        for _ in 0..2000 {
+            many.push_str("<td colspan=\"1000\">x</td>");
+        }
+        many.push_str("</tr></table>");
+        let cases: Vec<(&str, &str)> = vec![
+            ("plain", "<table><tr><td colspan=\"65535\">x</td><td>y</td></tr></table>"),
+            (
+                "fixed",
+                "<table style=\"table-layout:fixed\"><tr><td colspan=\"65535\">x</td><td>y</td></tr></table>",
+            ),
+            (
+                "colgroup",
+                "<table><colgroup><col span=\"65535\"></colgroup><tr><td>x</td></tr></table>",
+            ),
+            ("many", many.as_str()),
+        ];
+        for (name, html) in cases {
+            let r = shot(&body(html), 900, 1.0, false);
+            assert!(
+                r.height.is_finite() && r.height <= 10_000.0,
+                "{name}: hostile table produced height {}",
+                r.height
+            );
+            let mut doc = HtmlDocument::from_html(html, DocumentConfig::default()).into_inner();
+            tables::clamp_spans(&mut doc);
+            let mut total = 0u32;
+            let mut stack: Vec<blitz_dom::NodeId> = doc
+                .query_selector("table")
+                .ok()
+                .flatten()
+                .and_then(|t| doc.get_node(t).map(|n| n.children.iter().copied().collect()))
+                .unwrap_or_default();
+            while let Some(id) = stack.pop() {
+                let Some(node) = doc.get_node(id) else {
+                    continue;
+                };
+                if node.data.is_element_with_tag_name(&local_name!("td"))
+                    || node.data.is_element_with_tag_name(&local_name!("th"))
+                {
+                    if let Some(v) = node.attr(local_name!("colspan")) {
+                        total += v.parse::<u32>().unwrap_or(0);
+                    }
+                }
+                if node.data.is_element_with_tag_name(&local_name!("col")) {
+                    if let Some(v) = node.attr(local_name!("span")) {
+                        total += v.parse::<u32>().unwrap_or(0);
+                    }
+                }
+                stack.extend(node.children.iter().copied());
+            }
+            assert!(
+                total <= 1000,
+                "{name}: spans total {total} after clamping"
+            );
+        }
+    }
+
     fn assert_table_is_on_the_page(name: &str, html: &str) {
         for width in [900, 390] {
             let r = shot(&body(html), width, 1.0, false);
