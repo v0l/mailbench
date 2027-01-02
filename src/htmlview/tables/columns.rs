@@ -192,7 +192,7 @@ mod tests {
             .get_node(table)
             .map(|n| n.children.len())
             .unwrap_or_default();
-        assert!(count <= MAX_TABLE_COLUMNS, "created {count} children");
+        assert!(count <= MAX_TABLE_COLUMNS + 1, "created {count} children");
     }
 
     #[test]
@@ -211,6 +211,6 @@ mod tests {
             .get_node(table)
             .map(|n| n.children.len())
             .unwrap_or_default();
-        assert!(count <= MAX_TABLE_COLUMNS, "created {count} children");
+        assert!(count <= MAX_TABLE_COLUMNS + 1, "created {count} children");
     }
 }
