@@ -1486,7 +1486,7 @@ impl Shared {
         self.refresh();
     }
 
-    pub fn mark_send_failed(&self, local: &str, reason: &str) {
+    pub fn mark_send_failed(&self, key: &str, local: &str, reason: &str) {
         {
             let store = self.lock_store();
             let Some(raw) = store.get(LOCAL, local).ok().flatten() else {
@@ -1499,6 +1499,7 @@ impl Shared {
             if let Ok(raw) = serde_json::to_vec(&msg) {
                 let _ = store.put(LOCAL, local, &raw);
             }
+            let _ = store.delete(OUTBOX, key);
         }
         self.patch(stable_id(&format!("l\0{local}")), |e| {
             e.send_error = Some(reason.to_string())
